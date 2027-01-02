@@ -300,6 +300,7 @@ impl Table {
 
     pub(super) fn csv_signatures(&mut self) {
         let row = Ty::Owners(crate::OwnedItem::Text, None);
+        let records = Ty::Owners(crate::OwnedItem::StringSlice, None);
         let reader = (Mode::Shared, Ty::CsvReader);
         self.types.insert("csv.Reader".into(), Ty::CsvReader);
         self.register(
@@ -311,6 +312,11 @@ impl Table {
             "csv.Reader.Read",
             &[(Mode::Unique, Ty::CsvReader)],
             &[row, Ty::Error],
+        );
+        self.register(
+            "csv.Reader.ReadAll",
+            &[(Mode::Unique, Ty::CsvReader)],
+            &[records, Ty::Error],
         );
         self.register("csv.Reader.InputOffset", &[reader], &[Ty::INT]);
         self.register(
@@ -328,6 +334,11 @@ impl Table {
             &[Ty::CsvWriter],
         );
         self.register("csv.Writer.Write", &[writer, fields], &[Ty::Error]);
+        self.register(
+            "csv.Writer.WriteAll",
+            &[writer, (Mode::Shared, records)],
+            &[Ty::Error],
+        );
         self.register("csv.Writer.Flush", &[writer], &[]);
         self.register(
             "csv.Writer.Error",

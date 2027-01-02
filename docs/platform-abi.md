@@ -6,6 +6,8 @@ The [systems programming goal](go-reuse.md#systems-programming) covers byte acce
 
 The current version targets Windows, Linux and macOS. Run the [desktop suite](testing.md#desktop-acceptance) with native tools on each OS. The [CLI](../cmd/gown/src/main.rs) uses the platform executable suffix for temporary programs and default build names. It preserves the exact path supplied with `-o`. Windows with MSVC uses `legacy_stdio_definitions.lib` for calls to C standard I/O from LLVM IR. File operations use `_errno` on Windows, `__errno_location` on Linux and `__error` on macOS.
 
+The [Gown CLI build](../cmd/gown/build.rs) reserves an 8 MiB main stack on Windows. The compiler exhausted the default stack during the [JSON validation case](../tests/pass/go-json-valid.gown) in [run 281](https://github.com/tsmvision/gown/actions/runs/53224357144). Use Cargo's [binary-specific linker flag](https://doc.rust-lang.org/cargo/reference/build-scripts.html#rustc-link-arg-binbinflag) with the [MSVC stack option](https://learn.microsoft.com/en-us/cpp/build/reference/stack-stack-allocations) or the GNU stack option. Windows commits pages as needed. The setting affects only the compiler executable. Generated programs, parsing limits, test threads and task stacks retain their existing settings.
+
 The [verified desktop revision](testing.md#verified-desktop-revision) records the host architectures, compilers and native test results. The rest of this document records host ABI tests and optional cross-target experiments. The desktop release has no hardware or embedded validation requirement.
 
 ## Current evidence

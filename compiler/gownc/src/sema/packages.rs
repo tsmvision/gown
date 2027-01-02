@@ -372,6 +372,7 @@ impl Table {
                     standard_source!(
                         "encoding/csv/writer.gown",
                         "encoding/csv/reader.gown",
+                        "encoding/csv/batch.gown",
                         "internal/utf8.gown",
                     )
                 }
@@ -581,6 +582,9 @@ impl Table {
                 package_scope.register("setDefaultFlags", &[(Mode::Value, Ty::INT)], &[]);
                 package_scope.register("defaultPrefix", &[], &[Ty::String]);
             }
+            if package == "csv" {
+                package_scope.csv_signatures();
+            }
             if package == "slices" || package == "cmp" {
                 // Exchange moves text out of a slice in the sorter and cmp.Or.
                 package_scope
@@ -660,6 +664,8 @@ impl Table {
             let mut symbols = HashMap::new();
             for f in &functions {
                 let target = match (package, f.name.as_str()) {
+                    ("csv", "readAll") => "csv.Reader.ReadAll".into(),
+                    ("csv", "writeAll") => "csv.Writer.WriteAll".into(),
                     ("io", "discardWrite") => "internal.discard.Write".into(),
                     ("io", "discardWriteString") => "internal.discard.WriteString".into(),
                     ("io", "discardReadFrom") => "internal.discard.ReadFrom".into(),

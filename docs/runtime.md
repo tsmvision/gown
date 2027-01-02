@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## CSV batches
+
+[ReadAll and WriteAll](../src/encoding/csv/batch.gown) use the same buffered state as Read and Write. Each accepted record moves into the output slice. An error releases all accumulated rows and any partial record. An empty input returns an empty slice with no error. WriteAll iterates over shared row references and returns immediately on a failed Write. Otherwise it flushes even for zero records and returns the writer's error.
+
 ## CSV input
 
 [Read](../src/encoding/csv/reader.gown) consumes whole physical lines, keeps original byte counts and normalizes CRLF even in quoted fields. EOF with pending bytes completes a line. An incomplete quoted field produces ErrQuote unless LazyQuotes allows the abrupt end. A malformed field leaves the completed prefix available. A field count error retains the complete row. An underlying read failure remains observable with any completed fields. Lines, fields and rows release their temporary storage on every return.

@@ -1,0 +1,98 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/reader_test.go and writer_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+)
+
+type Batch struct { Rows [][]string; Label string }
+
+func parse(input &string) ([][]string, error) {
+	source := strings.NewReader(input)
+	r := csv.NewReader(&mut source)
+	return r.ReadAll()
+}
+
+func has(row &[]string, index int, expected &string) bool {
+	field := &row[index]
+	return field == expected
+}
+
+func snapshot(rows [][]string) [][]string {
+	var batches []Batch
+	batches = append(batches, Batch{Rows: rows, Label: "data"})
+	cloned := slices.Clone(batches)
+	owned := slices.Take(&mut cloned, 0)
+	original := slices.Take(&mut batches, 0)
+	first := slices.Take(&mut original.Rows, 0)
+	old := slices.Exchange(&mut first, 0, "changed")
+	if old != "a" { println("original") }
+	return slices.Clone(owned.Rows)
+}
+
+func encode(rows &[][]string) string {
+	var out bytes.Buffer
+	w := csv.NewWriter(&mut out)
+	w.UseCRLF = true
+	if w.WriteAll(rows) != nil { println("write") }
+	return out.String()
+}
+
+func accepted() {
+	rows, e := parse("a,b\n\"c,d\",\"e\"\"f\"\r\n")
+	if e != nil || len(rows) != 2 { println("parse"); return }
+	saved := snapshot(rows)
+	duplicate := slices.Clone(saved)
+	a := slices.Take(&mut duplicate, 0)
+	if !has(a, 0, "a") { println("copy") }
+	if encode(saved) != "a,b\r\n\"c,d\",\"e\"\"f\"\r\n" { println("format") }
+	if len(saved) != 2 { println("borrow") }
+}
+
+func partial() {
+	source := bytes.NewBufferString("a\nb\nc")
+	r := csv.NewReader(&mut source)
+	first, e := r.Read()
+	rows, status := r.ReadAll()
+	empty, end := r.ReadAll()
+	if e != nil || status != nil || end != nil || len(first) != 1 || len(rows) != 2 || len(empty) != 0 { println("remaining") }
+	line, col := r.FieldPos(0)
+	if line != 3 || col != 1 || r.InputOffset() != 5 { println("position") }
+	bad, err := parse("ok,record\nmissing")
+	if !errors.Is(err, csv.ErrFieldCount) || len(bad) != 0 { println("count") }
+	broken, quote := parse("a\nb\n\"oops")
+	if !errors.Is(quote, csv.ErrQuote) || len(broken) != 0 { println("quote") }
+}
+
+type Sink struct { Calls int }
+func (s &mut Sink) Write(data &[]byte) (int, error) {
+	s.Calls++
+	return 0, io.ErrUnexpectedEOF
+}
+
+func fails() {
+	var out Sink
+	w := csv.NewWriter(&mut out)
+	var records [][]string
+	one := []string{"no", "writes"}
+	records = append(records, one)
+	w.Comma = 10
+	if w.WriteAll(records) == nil { println("delimiter") }
+	w.Comma = 44
+	if !errors.Is(w.WriteAll(records), io.ErrUnexpectedEOF) { println("flush") }
+	if out.Calls != 1 { println("calls") }
+}
+
+func main() {
+	accepted()
+	partial()
+	fails()
+	println("ok")
+}

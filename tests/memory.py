@@ -78,6 +78,7 @@ CASES = [
     ("tests/pass/go-json-indent.gown", "acquired=64 released=64 resized=15", False),
     ("tests/pass/go-csv-writer.gown", "acquired=35 released=35 resized=0", False),
     ("tests/pass/go-csv-reader.gown", "acquired=78 released=78 resized=20", False),
+    ("tests/pass/go-csv-batch.gown", "acquired=96 released=96 resized=18", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

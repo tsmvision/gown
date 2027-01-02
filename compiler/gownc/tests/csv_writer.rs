@@ -53,7 +53,12 @@ func main() {
     if w.Write(row) != nil { return }
 }"#;
     let ir = emit_llvm(src).unwrap();
-    let calls = ir
+    // WriteAll also flushes. Check the two cleanup paths of this caller only.
+    let main = ir.split_once("define i32 @main() {").unwrap().1;
+    let calls = main
+        .split_once("\n}")
+        .unwrap()
+        .0
         .split("call void @gown.csv.Writer.Flush(")
         .skip(1)
         .collect::<Vec<_>>();

@@ -314,6 +314,10 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 [log.New](language.md#logging-to-a-writer) binds one exclusive writer and moves a string into the logger. The logger cannot move or escape to a deferred call or another task. Writer access resumes after the last use. The logger releases its current prefix during scope cleanup, before a borrowed file closes. Replacing a prefix first evaluates the replacement and then drops the old one. Discarding a newly created handle releases its owned storage immediately. Neither form closes the writer. See the [regression tests](../compiler/gownc/tests/logger.rs).
 
+## Nested string slices
+
+A [CSV batch](language.md#reading-and-writing-csv-batches) owns the outer slice, each row descriptor and every string. The caller can release the input and keep the result. A shared row loan prevents removal or growth while it remains live. Taking a row from an owned record field borrows the field exclusively for the operation and leaves the shortened slice in the record. Cloning a batch copies the rows and all strings independently. Cleanup visits each row exactly once, including on a failed ReadAll.
+
 ## CSV reader lifetimes
 
 [NewReader](language.md#reading-csv-records) takes an exclusive input loan. A reader cannot be moved, copied, returned or shared with a task. Its configuration occupies separate storage and borrows of the settings retain the input loan. Read requires exclusive access to replace positions. FieldPos and InputOffset return integers, so subsequent reads cannot invalidate the returned values. Each successful or partial row owns its strings. Moving that row while a field reference remains live fails with E201.

@@ -132,14 +132,24 @@ impl Builder<'_> {
         self.emit(pos, Action::Store(elem, replacement));
         Ok(CallResult::Value(old, item))
     }
-    pub(super) fn owner_source(&self, args: &[Expr]) -> Option<Slot> {
+    pub(super) fn owner_source(&self, args: &[Expr]) -> Option<Place> {
         let path = match &args.first()?.kind {
             Value::Read(path) | Value::Address(path, _) => path,
             _ => return None,
         };
         let &slot = self.vars.get(&path.name)?;
-        (matches!(path.part, Part::Whole) && matches!(self.out.locals[slot].ty, Ty::Owners(..)))
-            .then_some(slot)
+        let place = match &path.part {
+            Part::Whole => Place::local(slot),
+            Part::Field(field) => {
+                let index = self
+                    .table
+                    .field(self.out.locals[slot].ty, field, args[0].at)
+                    .ok()?;
+                Place::element(slot, Operand::Literal(index as i64))
+            }
+            _ => return None,
+        };
+        matches!(self.out.ty(place), Ty::Owners(..)).then_some(place)
     }
     pub(super) fn owners_operation(
         &mut self,
@@ -151,14 +161,20 @@ impl Builder<'_> {
         if !matches!(site, CallSite::Direct) {
             return Err(at.error("E205", "owner collection operations require a direct call"));
         }
-        let slot = self.owner_source(&args).unwrap();
-        let kind = self.out.locals[slot].ty;
+        let source = self.owner_source(&args).unwrap();
+        let kind = self.out.ty(source);
+        let slot = source.slot;
         let Ty::Owners(item,size)=kind else {unreachable!()};
         let t = self.temp();
         if name == "Clone" {
             if args.len() != 1 || matches!(args[0].kind, Value::Address(_, true)) {
                 return Err(at.error("E102", "slices.Clone requires one shared collection"));
             }
+            let slot = if source.index.is_some() {
+                self.inline_view(source, kind, None, Mode::Shared, args[0].at)
+            } else {
+                slot
+            };
             self.emit(at, Action::CloneOwners(t, slot));
             return Ok(CallResult::Value(Operand::Temp(t), kind));
         }
@@ -178,6 +194,13 @@ impl Builder<'_> {
                 )
                 .help("use slices.Take(&mut items, index)"));
         }
+        // Project a record field into a temporary borrow of the descriptor.
+        // The parent still owns the shortened slice after Take.
+        let slot = if source.index.is_some() {
+            self.inline_view(source, kind, None, Mode::Unique, args[0].at)
+        } else {
+            slot
+        };
         let e = args.into_iter().nth(1).unwrap();
         let pos = e.at;
         let i = self.wide_integer(e)?;

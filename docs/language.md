@@ -739,6 +739,34 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+## Reading and writing CSV batches
+
+Call `r.ReadAll()` to consume the remaining records. A clean end, including an empty file, returns an owned `[][]string` and a nil error. On a parse or input failure the reader releases any accumulated records and returns an empty slice with the error. A preceding `Read` still counts toward width inference and the input offset.
+
+```gown
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"strings"
+)
+
+func main() {
+	input := strings.NewReader("a,b\nc,d\n")
+	r := csv.NewReader(&mut input)
+	rows, err := r.ReadAll()
+	if err != nil { return }
+	var out bytes.Buffer
+	w := csv.NewWriter(&mut out)
+	w.Comma = 124
+	if w.WriteAll(rows) != nil { return }
+	if out.String() == "a|b\nc|d\n" { println(len(rows)) }
+}
+```
+
+This prints `2`. The writer borrows each row for reading and stops on the first write error. After writing every record, including an empty batch, it flushes and returns the buffered error. The caller retains the rows. Use `slices.Clone(rows)` for a deep copy or `slices.Take(&mut rows, i)` to transfer a row out of the batch. The [batch example](../tests/pass/go-csv-batch.gown) also covers a failed flush and a record with a slice of rows.
+
 ## Reading CSV records
 
 `csv.NewReader(&mut source)` exclusively borrows an input stream. `Read()` returns an owned `[]string` and an error. Keep a row after the next read, or return it from a function. Inspect the error even when the row has fields. A field count mismatch returns the whole row. A malformed field returns the completed prefix. End of input returns `io.EOF`.
@@ -2813,7 +2841,7 @@ Workers can share a context or cancellation handle. Cancellation leaves ownershi
 
 ## Collections of owners
 
-An array or slice can hold strings, byte buffers, integer buffers or records that own those values. A [nested record](../examples/nested.gown) may store an earlier owning record. Use a local borrow or a helper to access its fields. Keep files and custom cleanup outside these element and child types. Buffer and nested fields cannot use JSON tags or C layout. Collections of owners require the `alloc` or `std` profile.
+An array or slice can hold strings, string slices, byte buffers, integer buffers or records that own those values. For example, `[][]string` owns each row and every field in that row. A [nested record](../examples/nested.gown) may store an earlier owning record. Use a local borrow or a helper to access its fields. Keep files and custom cleanup outside these element and child types. Buffer and nested fields cannot use JSON tags or C layout. Collections of owners require the `alloc` or `std` profile.
 
 ```gown
 package main
@@ -2856,7 +2884,7 @@ This prints `one`, `1` and `one`. The [growth and replacement example](../exampl
 | `for i, item := range rows` | Copy the index and borrow the element for reading. A write through `item` fails with `E202`. |
 | `copy := slices.Clone(rows)` | Explicitly copy each owned field, including nested buffers. The result has the same type and its own storage. |
 
-For a record field such as `Names []string`, `len(a.Names)` and `cap(a.Names)` borrow the field while reading its descriptor. They preserve the owner and its elements.
+For a record field such as `Names []string`, `len(a.Names)` and `cap(a.Names)` borrow the field while reading its descriptor. They preserve the owner and its elements. `slices.Clone(a.Names)` copies the strings. `slices.Take(&mut a.Names, i)` removes one string from a field of an owned local. The parent retains the shortened slice.
 
 A slice index in a value context would duplicate an owner. Take or borrow the element explicitly. Moving a single field out of an owning record also fails with `E205`. Reading a [vacant fixed slot](../tests/fail/owner-hole.gown) fails with `E209`. A [live borrow across growth](../tests/fail/owner-loan.gown) fails with `E201`. The compiler checks known bounds before emission and guards dynamic indices before changing any descriptor.
 

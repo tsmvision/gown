@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## CSV batch checks
+
+Run the [batch fixture](../tests/pass/go-csv-batch.gown) at O0 and O2 and require `ok`, 96 acquisitions and releases and 18 resizes. Check an empty remainder, a partial read followed by ReadAll, cleanup on width and quote failures, independent nested copies, a delimiter error and a failed flush. [Compare 24,576 results](standard-library.md#reproduce-the-csv-batch-comparison) with Go. The 20 csvb cases must fail on all four compiler actions. The [compiler tests](../compiler/gownc/tests/csv_batch.rs) also cover package aliases, profiles, JSON conversion and helper emission for a zero-valued record.
+
 ## CSV reader checks
 
 Run [the fixture](../tests/pass/go-csv-reader.gown) at O0 and O2. Require `ok`, 78 acquisitions and releases and 20 resizes. Check comments, a quoted CRLF, a delimiter crossing a 4,096-byte boundary, retained rows, partial I/O, rejected UTF-8 and NUL, and the last field positions after EOF. [Compare 54,818 lines](standard-library.md#reproduce-the-csv-reader-comparison) with Go. The 22 csvr programs fail on four compiler actions. A negative or unrepresentable constant index fails with E104. The [desktop checks](../tests/desktop.py) trap at runtime for a dynamic negative index, the first index beyond the row and a large index that could overflow scaling.
@@ -645,6 +649,8 @@ The [shared desktop suite](../tests/desktop.py) builds from the repository root 
 | macOS | `python3 tests/desktop.py` | `build/<stem>` |
 
 The runner builds the workspace and runs the Rust suite. Native programs cover console output, control flow, borrowing, buffers, word encoding, UTF-8, JSON, file reads, [scalar channels](../examples/channels.gown) and [named workers](../examples/worker.gown). For each program it checks the source, emits IR, compares `run` output, builds an executable and starts that executable independently. A separate call resolves two local packages. The runner also tests a CRLF source with spaces and a dotted stem in its path and verifies that a failed second build preserves the original file.
+
+On Windows, [check the CLI](../tests/installed.py) before packaging and again after extraction. The amd64 [PE32+ optional header](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-windows-specific-fields-image-only) must reserve at least 8 MiB for the main stack. Run [JSON validation](../tests/pass/go-json-valid.gown) with this compiler. A stack overflow fails the job even if an earlier revision passed. Keep the 9,999, 10,000 and 10,001 nesting cases intact.
 
 The [nested package-call test](../compiler/gownc/tests/byte_order.rs) supplies 512 nested calls both at function scope and inside twenty blocks. Require the original `E002` expression limit on line five from both compiler entry points. A shallow pair reaches the ordinary argument check. Run these tests on the default test-thread stack, including Rust 1.68 on macOS. A process crash fails the test.
 

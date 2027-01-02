@@ -1,0 +1,12 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+	"slices"
+)
+func main() {
+	var records [][]string
+	var src bytes.Buffer
+	r := csv.NewReader(&mut src)
+	r.ReadAll(1)
+}

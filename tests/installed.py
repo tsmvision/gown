@@ -29,8 +29,26 @@ def assert_test_pass(text, package, *, cases=(), local=False, empty=False):
     assert re.fullmatch(pattern + "\n", text), (package, text)
 
 
+def check_windows_stack(gown):
+    """Read SizeOfStackReserve from the Windows amd64 PE32+ optional header."""
+    with Path(gown).open("rb") as image:
+        image.seek(0x3C)
+        pe = int.from_bytes(image.read(4), "little")
+        image.seek(pe)
+        assert image.read(4) == b"PE\0\0"
+        optional = pe + 24
+        image.seek(optional)
+        assert image.read(2) == b"\x0b\x02"
+        image.seek(optional + 72)
+        reserve = int.from_bytes(image.read(8), "little")
+        assert reserve >= 8 * 1024 * 1024, (gown, reserve)
+
+
 def check_cli(gown, version, work):
     """Check the same command contract before packaging and after extraction."""
+    if os.name == "nt":
+        check_windows_stack(gown)
+
     def run(*args, status=0):
         r = subprocess.run([gown, *args], cwd=work, capture_output=True, encoding="utf-8",
                            timeout=30, env=dict(os.environ, GOWN_CLANG=str(work / "absent clang")))
@@ -147,6 +165,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-json-indent.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-csv-writer.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-csv-reader.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-csv-batch.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

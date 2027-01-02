@@ -1,0 +1,31 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/reader.go and writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Transfer complete records into their own slice. A parse or I/O failure
+// releases both the partial record and all previously accumulated rows.
+func readAll(r &mut csv.Reader) ([][]string, error) {
+	var records [][]string
+	for {
+		row, err := r.Read()
+		if err == io.EOF { break }
+		if err != nil {
+			var empty [][]string
+			return empty, err
+		}
+		records = append(records, row)
+	}
+	return records, nil
+}
+
+// Each row stays borrowed. Stop immediately on a failed Write and report
+// the remembered output error even when the last record was empty.
+func writeAll(w &mut csv.Writer, records &[][]string) error {
+	for _, row := range records {
+		status := w.Write(row)
+		if status != nil { return status }
+	}
+	w.Flush()
+	return w.Error()
+}

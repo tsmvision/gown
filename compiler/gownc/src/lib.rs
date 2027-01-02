@@ -193,6 +193,7 @@ impl RecordLayout {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum OwnedItem {
     Text,
+    StringSlice,
     Buffer(Element),
     Record(usize, RecordLayout),
 }
@@ -201,7 +202,7 @@ impl OwnedItem {
     // allocation independently checks the target's actual stride.
     pub(crate) fn max_capacity(self, fields: &[mir::RecordInfo]) -> i64 {
         let words = match self {
-            Self::Text | Self::Buffer(_) => 3,
+            Self::Text | Self::StringSlice | Self::Buffer(_) => 3,
             Self::Record(id, _) => fields[id].words,
         };
         i64::MAX / (8 * words as i64)
@@ -209,6 +210,7 @@ impl OwnedItem {
     pub(crate) fn ty(self) -> Ty {
         match self {
             Self::Text => Ty::String,
+            Self::StringSlice => Ty::Owners(Self::Text, None),
             Self::Buffer(k) => Ty::Buffer(k),
             Self::Record(id, layout) => Ty::OwnedRecord(id, layout),
         }

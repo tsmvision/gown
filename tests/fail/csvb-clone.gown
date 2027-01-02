@@ -1,0 +1,12 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+	"slices"
+)
+func main() {
+	var records [][]string
+	ref := &mut records
+	saved := slices.Clone(records)
+	println(len(ref))
+}

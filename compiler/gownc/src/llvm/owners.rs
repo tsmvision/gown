@@ -13,6 +13,7 @@ pub(super) fn stride(k: OwnedItem) -> String {
 pub(super) fn symbol(k: OwnedItem) -> String {
     match k {
         OwnedItem::Text => "string".into(),
+        OwnedItem::StringSlice => "strings".into(),
         OwnedItem::Buffer(Element::Byte) => "bytes".into(),
         OwnedItem::Buffer(Element::Int) => "words".into(),
         OwnedItem::Record(id, _) => format!("record.{id}"),
@@ -113,6 +114,16 @@ copy:
         let w = match kind {
             Ty::String => 1,
             Ty::Buffer(e) => width(*e),
+            Ty::Owners(k, None) if path.is_empty() => {
+                writeln!(
+                    out,
+                    "  %copy{i} = call %buf @owners.clone.{}(ptr %p)",
+                    symbol(*k)
+                )
+                .unwrap();
+                prev = format!("%copy{i}");
+                continue;
+            }
             Ty::Owners(k, None) => {
                 // Clone nested slices from their original address. The
                 // shallow descriptor must never become a second owner.

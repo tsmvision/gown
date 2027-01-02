@@ -1,0 +1,13 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+	"slices"
+)
+func main() {
+	var records [][]string
+	var out bytes.Buffer
+	w := csv.NewWriter(&mut out)
+	out.Reset()
+	w.WriteAll(records)
+}

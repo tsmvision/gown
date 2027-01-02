@@ -1,0 +1,44 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/reader_test.go and writer_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+func inspect(s &string, comma, comment, expected int, lazy, trim, crlf bool) {
+	input := bytes.NewBufferString(s)
+	r := csv.NewReader(&mut input)
+	r.Comma = comma
+	r.Comment = comment
+	r.FieldsPerRecord = expected
+	r.LazyQuotes = lazy
+	r.TrimLeadingSpace = trim
+	rows, err := r.ReadAll()
+	var out bytes.Buffer
+	w := csv.NewWriter(&mut out)
+	w.Comma = comma
+	w.UseCRLF = crlf
+	status := w.WriteAll(rows)
+	fmt.Println(err == nil, errors.Is(err, csv.ErrBareQuote), errors.Is(err, csv.ErrQuote), errors.Is(err, csv.ErrFieldCount), len(rows), r.InputOffset(), status == nil, hex.EncodeToString(out.Bytes()))
+}
+
+func main() {
+	parts := []string{"", "a", "a,b,c\n", "a,b\r\nc,d\r\n", "a,b\rc,d\r\n", "a,b,c", "a;b;c\n", "\"two\nlines\",\"\"\"\"\n", "a,b,c\n\nd,e,f\n\n", " a,  b,   c\n", "#1,2,3\na,b,c\n#comment", "a \"word\",\"1\"2\",a\",\"b", "a\"\"b,c", "a ∑\"word\",\"b\"", "\"a\nb,c\n\"abc\nq,x", "\rc,\r\n,\"\"\r\n", "\"a\r\nb\",x\r\n", "π", "\"", "\"\"", "\"\"\"", " a \t", "한글π한국", "　, ", "\r", "\r\n", "\n", ",", "|", "#c\n", "\"a\",b,\"c\"", "π\"b\"π"}
+	for _, a := range parts {
+		for _, b := range parts {
+			data := strings.Clone(a) + strings.Clone(b)
+			for mode := 0; mode < 8; mode++ {
+				inspect(data, 44, 0, 0, mode%2 == 1, mode%4 >= 2, mode >= 4)
+				inspect(data, 124, 35, 2, mode%2 == 1, mode%4 >= 2, mode >= 4)
+				inspect(data, 960, 0, -1, mode%2 == 1, mode%4 >= 2, mode >= 4)
+			}
+		}
+	}
+}
