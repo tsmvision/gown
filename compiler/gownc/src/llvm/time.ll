@@ -365,7 +365,19 @@ define internal ptr @gown.time.NewTicker(i64 %period) {
 ; C is a read-only projection. Retain the channel independently of the
 ; unique timer owner, including when the channel escapes to a worker.
 define internal ptr @gown.time.timerOutput(ptr %holder) {
+entry:
   %p = load ptr, ptr %holder, align 8
+  %nil = icmp eq ptr %p, null
+  br i1 %nil, label %disabled, label %check
+check:
+  ; Only AfterFunc has a private capture destructor. Its C is always nil.
+  %cleanup = getelementptr i64, ptr %p, i64 7
+  %drop = load ptr, ptr %cleanup, align 8
+  %callback = icmp ne ptr %drop, null
+  br i1 %callback, label %disabled, label %retain
+disabled:
+  ret ptr null
+retain:
   %ch = call ptr @chan.retain(ptr %p)
   ret ptr %ch
 }
@@ -394,6 +406,7 @@ replace:
   %state = getelementptr i64, ptr %meta, i64 2
   %count = getelementptr i64, ptr %p, i64 4
   %cause = load i64, ptr %state, align 8
+  ; CHANGE_CALLBACK
   %unread = load i64, ptr %count, align 8
   %armed = icmp ne i64 %cause, 4
   %pending = icmp ne i64 %unread, 0

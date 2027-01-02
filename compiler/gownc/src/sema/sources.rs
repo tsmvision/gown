@@ -179,7 +179,10 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             ));
         }
         for inst in &mut f.code {
-            if let Action::Launch(target, _) | Action::PushDefer(_, target, _) = &mut inst.op {
+            if let Action::Launch(target, _)
+            | Action::AfterFunc(_, _, target, _)
+            | Action::PushDefer(_, target, _) = &mut inst.op
+            {
                 rename(target);
             }
             if let Action::Call(_, target, args) = &mut inst.op {

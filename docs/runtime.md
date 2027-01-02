@@ -86,6 +86,14 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Function timer ownership
+
+[AfterFunc](language.md#running-a-function-after-a-delay) schedules one waiter per armed function timer. The compiler evaluates the delay once and checks a named function or a literal with no parameters or results. Each capture must be a transferable copy or a shared handle. Borrowed values, live method receivers and unique owners cannot survive repeated or overlapping invocations. Gown reports the offending capture before emitting code.
+
+A private slot holds the deadline, state, launch adapter and typed capture values. It stays inaccessible through the nil C field. Under the selection lock the waiter distinguishes an active timer, an idle timer and a stopped timer awaiting retirement. Reset can reuse an existing waiter. An expired waiter marks the timer idle and releases the lock before starting the callback. A new invocation retains each shared handle independently. The waiter holds a share even after the user discards the timer. Last release drops the stored handles.
+
+The pool uses its timed suspension path. Native mode uses a waiting thread per pending function timer. Both check deadlines at approximately one millisecond intervals and may run later under load. Channel timers keep their demand-driven behavior. A program that returns from main can end before unfinished callbacks run.
+
 ## Storage for caller supplied time zones
 
 [The reader](../src/time/zonefile.gown) checks the TZif version, section lengths, type and abbreviation indices and abbreviation width before publishing the name and bytes. A Location carries a numeric key. The upper 31 bits of a dynamic address select an entry and the low 32 bits select a byte in its length-prefixed payload. The payload including two lengths must fit in 4,294,967,295 bytes. Archive offsets fit in the low word alone.

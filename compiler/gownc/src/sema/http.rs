@@ -177,6 +177,7 @@ fn qualify(fs: &mut [Function], module: &str, aliases: &[(&str, &str)]) {
             match &mut inst.op {
                 Action::Call(_, name, _)
                 | Action::Launch(name, _)
+                | Action::AfterFunc(_, _, name, _)
                 | Action::PushDefer(_, name, _) => {
                     if let Some(target) = names.get(name) {
                         name.clone_from(target);

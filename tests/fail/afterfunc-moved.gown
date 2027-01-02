@@ -1,0 +1,14 @@
+package main
+
+import "time"
+
+func work() {}
+func withParameter(n int) {}
+func withResult() int { return 1 }
+
+func main() {
+	t := time.AfterFunc(0, work)
+	u := t
+	t.Stop()
+	u.Stop()
+}

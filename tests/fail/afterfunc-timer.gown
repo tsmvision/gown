@@ -1,0 +1,12 @@
+package main
+
+import "time"
+
+func work() {}
+func withParameter(n int) {}
+func withResult() int { return 1 }
+
+func main() {
+	t := time.NewTimer(1)
+	time.AfterFunc(0, func() { t.Stop() })
+}

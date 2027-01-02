@@ -1,0 +1,32 @@
+package main
+
+import "time"
+
+func main() {
+	ready := make(chan int)
+	resume := make(chan int)
+	done := make(chan int)
+	enabled := true
+	stamp := time.Unix(42, 0)
+	start := time.Now()
+	timer := time.AfterFunc(3*time.Millisecond, func() {
+		if enabled { ready <- stamp.Unix() }
+		<-resume
+		done <- 1
+	})
+	if <-ready != 42 || time.Since(start) < 3*time.Millisecond { println("first"); return }
+	if timer.Stop() || timer.Reset(0) { println("running"); return }
+	select {
+	case <-timer.C: println("channel"); return
+	case n := <-ready:
+		if n != 42 { println("second"); return }
+	case <-time.After(5*time.Second):
+		println("reset waited")
+		return
+	}
+	if timer.Stop() { println("late stop") }
+	resume <- 1
+	resume <- 1
+	if <-done + <-done != 2 { println("count"); return }
+	println("ok")
+}

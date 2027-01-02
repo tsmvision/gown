@@ -240,6 +240,7 @@ CASES = {
     "tests/pass/go-locationdata.gown": "ok\n",
     "tests/pass/go-zonebounds.gown": "ok\n",
     "tests/pass/go-zonefile.gown": "ok\n",
+    "tests/pass/go-afterfunc.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

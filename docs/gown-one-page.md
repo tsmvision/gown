@@ -4117,6 +4117,27 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Running a function after a delay
+
+`timer := time.AfterFunc(d, f)` schedules a separate task to call a named Gown function or literal with signature `func()`. Nonpositive delays schedule the task immediately. Its `timer.C` is always nil. Use a channel to observe completion.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    done := make(chan int)
+    timer := time.AfterFunc(time.Hour, func() { done <- 42 })
+    timer.Reset(time.Millisecond)
+    println(<-done)
+}
+```
+
+This prints `42`. Stop returns true if it prevented a pending call. Reset returns true if it rescheduled a pending call. Otherwise it schedules a new call and returns false. A new invocation can overlap a previous one. Neither operation waits for an existing callback to finish. Discarding the timer handle leaves the scheduled call active while the program runs.
+
+The literal captures values at registration. Share channels or other shared handles to coordinate invocations. A borrowed local or an owner such as a byte slice cannot be retained for repeated calls. Create the owner inside the callback or receive it through a channel.
+
 ### Loading caller supplied time zone data
 
 `time.LoadLocationFromTZData(name, data)` borrows a string and a byte slice and returns a location and an error. It accepts TZif versions 1, 2 and 3. You can reuse the input after the call. The location keeps the supplied name even if it matches a built-in name.

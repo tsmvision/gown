@@ -7,7 +7,17 @@ pub(super) fn targets(fs: &[Function]) -> HashSet<&str> {
     fs.iter()
         .flat_map(|f| &f.code)
         .filter_map(|i| match &i.op {
-            Action::Launch(name, _) => Some(name.as_str()),
+            Action::Launch(name, _) | Action::AfterFunc(_, _, name, _) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(super) fn callbacks(fs: &[Function]) -> HashSet<&str> {
+    fs.iter()
+        .flat_map(|f| &f.code)
+        .filter_map(|i| match &i.op {
+            Action::AfterFunc(_, _, name, _) => Some(name.as_str()),
             _ => None,
         })
         .collect()
@@ -122,6 +132,7 @@ pub(super) fn runtime(
     abi: &BoolAbi<'_>,
     pool: bool,
     owned_zones: bool,
+    callbacks: &HashSet<&str>,
 ) {
     let blocking = if pool {
         blocking_targets(fs)
@@ -146,6 +157,9 @@ pub(super) fn runtime(
             .join(", ");
         let packet = format!("%task.args.{name}");
         writeln!(out, "{packet} = type {{ {} }}", fields.join(", ")).unwrap();
+        if callbacks.contains(name.as_str()) {
+            afterfunc::adapter(out, f, &fields, &params);
+        }
         writeln!(
             out,
             "define internal void @task.launch.{name}({params}) {{\nentry:"

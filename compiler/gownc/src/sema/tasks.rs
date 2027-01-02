@@ -54,6 +54,78 @@ impl Tasks {
 }
 
 impl Builder<'_> {
+    // Both APIs require a checked, zero-argument Gown worker. A name
+    // denotes an actual declaration, never an enclosing frame pointer.
+    fn zero_arg_worker(
+        &self,
+        arg: Expr,
+        invalid: impl Fn(Span) -> crate::Diagnostic,
+    ) -> Result<String> {
+        let target = match arg.kind {
+            Value::Function(n) => n,
+            Value::Read(Path {
+                name,
+                part: Part::Whole,
+            }) if !self.vars.contains_key(&name) => name,
+            Value::Read(Path {
+                name,
+                part: Part::Field(field),
+            }) if !self.vars.contains_key(&name) && self.table.package(&name).is_some() => self
+                .table
+                .qualified(&format!("{name}.{field}"), arg.at)?
+                .into_owned(),
+            _ => return Err(invalid(arg.at)),
+        };
+        let sig = self
+            .table
+            .functions
+            .get(&target)
+            .ok_or_else(|| arg.at.error("E101", "unknown worker function"))?;
+        if !sig.args.is_empty() || !sig.ret.is_empty() || !self.table.workers.contains(&target) {
+            return Err(invalid(arg.at));
+        }
+        Ok(target)
+    }
+
+    pub(super) fn after_func(
+        &mut self,
+        mut args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        match site {
+            CallSite::Go(start) => {
+                return Err(start.error("E207", "time.AfterFunc already starts an independent task"))
+            }
+            CallSite::Defer => {
+                return Err(at.error(
+                    "E206",
+                    "schedule the timer before deferring its Stop method",
+                ))
+            }
+            CallSite::Direct => (),
+        }
+        let invalid = |pos: Span| {
+            pos.error(
+                "E102",
+                "time.AfterFunc requires a duration and a Gown function with signature func()",
+            )
+        };
+        if args.len() != 2 {
+            return Err(invalid(at));
+        }
+        let callback = args.pop().unwrap();
+        let delay = self.expected(args.pop().unwrap(), Ty::INT)?;
+        let target = self.zero_arg_worker(callback, invalid)?;
+        let timer = self.temp();
+        if target.starts_with("literal.") {
+            self.worker_literal(target, vec![], at, None, Some((timer, delay)))?;
+        } else {
+            self.emit(at, Action::AfterFunc(timer, delay, target, vec![]));
+        }
+        Ok(CallResult::Value(Operand::Temp(timer), Ty::Timer))
+    }
+
     pub(super) fn group_go(
         &mut self,
         group: Slot,
@@ -89,29 +161,7 @@ impl Builder<'_> {
             return Err(invalid(at));
         }
         let arg = args.pop().unwrap();
-        let target = match arg.kind {
-            Value::Function(n) => n,
-            Value::Read(Path {
-                name,
-                part: Part::Whole,
-            }) => name,
-            Value::Read(Path {
-                name,
-                part: Part::Field(field),
-            }) if self.table.package(&name).is_some() => self
-                .table
-                .qualified(&format!("{name}.{field}"), arg.at)?
-                .into_owned(),
-            _ => return Err(invalid(arg.at)),
-        };
-        let sig = self
-            .table
-            .functions
-            .get(&target)
-            .ok_or_else(|| arg.at.error("E101", "unknown worker function"))?;
-        if !sig.args.is_empty() || !sig.ret.is_empty() || !self.table.workers.contains(&target) {
-            return Err(invalid(arg.at));
-        }
+        let target = self.zero_arg_worker(arg, invalid)?;
         // The first by-value parameter is released last, after deferred
         // calls, ordinary locals and all remaining captured owners.
         let guard = Local {
@@ -168,9 +218,20 @@ impl Builder<'_> {
     pub(super) fn launch_literal(
         &mut self,
         name: String,
+        args: Vec<(Operand, Ty)>,
+        at: Span,
+        guard: Option<Local>,
+    ) -> Result<()> {
+        self.worker_literal(name, args, at, guard, None)
+    }
+
+    fn worker_literal(
+        &mut self,
+        name: String,
         mut args: Vec<(Operand, Ty)>,
         at: Span,
         guard: Option<Local>,
+        timer: Option<(Temp, Operand)>,
     ) -> Result<()> {
         let literal = self.tasks.literals[&name].clone();
         self.tasks.captured.insert(name.clone());
@@ -247,6 +308,20 @@ impl Builder<'_> {
                     .note(pos, "capture crosses the task boundary here")
                     .help("pass an independent value or keep this operation synchronous"));
             }
+            // Reset may start a second invocation while the previous one is
+            // still using its arguments. Only repeatable captures are safe.
+            if timer.is_some() && ty.needs_release() && !ty.shared_handle() {
+                return Err(at
+                    .error(
+                        "E207",
+                        format!("time.AfterFunc cannot reuse captured owner '{n}'"),
+                    )
+                    .note(local.at, "this value has one owner")
+                    .note(pos, "Reset can run the callback again before it returns")
+                    .help(
+                        "send values through a channel or create a new owner inside the callback",
+                    ));
+            }
             if !matches!(ty, Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker)
                 && !ty.shared_handle()
                 && crate::Message::from_ty(ty).is_none()
@@ -274,7 +349,11 @@ impl Builder<'_> {
         // Any helpers synthesized inside this body must already see the
         // specialization. Renaming afterward leaves duplicate defer entries.
         let worker = format!("{name}.{}", self.out.name);
-        self.emit(at, Action::Launch(worker.clone(), args));
+        if let Some((result, delay)) = timer {
+            self.emit(at, Action::AfterFunc(result, delay, worker.clone(), args));
+        } else {
+            self.emit(at, Action::Launch(worker.clone(), args));
+        }
         self.tasks.pending.push_back(PendingWorker {
             literal,
             captures,

@@ -450,6 +450,7 @@ def check_parked_cleanup(work):
     ir, exe = work / "pooled.ll", work / "pooled"
     for name, allocations, output in (
         ("tests/scheduler/early.gown", 4, ["42"]),
+        ("tests/scheduler/afterfunc.gown", 7, ["ok"]),
         ("tests/clock.gown", 10, ["7", "9", "10", "1", "11", "42", "8"]),
         ("examples/channel-transfer.gown", 4, ["65", "0"]),
         ("examples/wait-group.gown", 11, ["4", "48", "1"]),
@@ -476,7 +477,7 @@ def check_parked_cleanup(work):
             expected = output + [f"workers=0 acquired={allocations} released={allocations}"]
             if p.returncode or p.stdout.splitlines() != expected:
                 raise SystemExit(f"pooled {name} {opt}: expected {expected}, got {p}")
-    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, owner 4/4, canceled group 11/11")
+    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, callback rearm 7/7, owner 4/4, canceled group 11/11")
 
 
 def check_workers(work):
@@ -501,6 +502,7 @@ def check_workers(work):
         (ROOT / "tests/pass/deadlines.gown", 0, 6),
         (ROOT / "tests/clock.gown", 2, 10),
         (ROOT / "tests/group.gown", 2, 6),
+        (ROOT / "tests/scheduler/afterfunc.gown", 4, 7),
     ):
         code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                        text=True, timeout=20)
@@ -529,6 +531,8 @@ def check_workers(work):
                     raise SystemExit(f"Wait must observe deferred output and buffer release at {opt}: {p}")
                 if path.name == "nested-capture.gown" and p.stdout.splitlines()[:-1] != ["42"]:
                     raise SystemExit(f"Nested worker lost its captured payload at {opt}: {p}")
+                if path.name == "afterfunc.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
+                    raise SystemExit(f"overlapping callbacks failed at {opt}: {p}")
                 if path.name == "clock.gown" and p.stdout.splitlines()[:-1] != ["7", "9", "10", "1", "11", "42", "8"]:
                     raise SystemExit(f"incorrect timer or cancellation result at {opt}: {p}")
                 if p.returncode != status or p.stdout.splitlines()[-1:] != [expected]:

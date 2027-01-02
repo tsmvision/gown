@@ -1,4 +1,5 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
+mod afterfunc;
 mod bool_abi;
 mod channels;
 mod debug;
@@ -860,7 +861,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
     let timed = network || uses(Ty::Timer) || uses(Ty::Ticker) || uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(&i.op, Action::Call(_, name, _) if name.starts_with("time.") || name.starts_with("context.")) ||
-        matches!(i.op, Action::ContextError(..))
+        matches!(i.op, Action::ContextError(..) | Action::AfterFunc(..))
     });
     let channels = timed
         || fs.iter().any(|f| {
@@ -880,6 +881,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
                 .any(|ty| matches!(ty, Ty::Channel(_)))
         });
     let workers = tasks::targets(fs);
+    let callbacks = tasks::callbacks(fs);
     let pool = options.pool_tasks && !workers.is_empty();
     let dynamic = fs.iter().any(defer::needed);
     if strings
@@ -1010,7 +1012,18 @@ done:
     }
     let owned_zones = zoneinfo::uses_owned_data(fs);
     if !workers.is_empty() {
-        tasks::runtime(&mut header, fs, &workers, &abi, pool, owned_zones);
+        tasks::runtime(
+            &mut header,
+            fs,
+            &workers,
+            &abi,
+            pool,
+            owned_zones,
+            &callbacks,
+        );
+        if !callbacks.is_empty() {
+            afterfunc::runtime(&mut header, pool, owned_zones);
+        }
     }
     let yield_fn = if cfg!(windows) {
         "SwitchToThread"
@@ -1041,7 +1054,12 @@ done:
         header.push_str(&tasks::communication(&channel, pool, yield_fn));
         header.push_str(&tasks::communication(operations, pool, yield_fn));
         if timed {
-            header.push_str(include_str!("time.ll"));
+            let change = if callbacks.is_empty() {
+                ""
+            } else {
+                afterfunc::CHANGE
+            };
+            header.push_str(&include_str!("time.ll").replace("  ; CHANGE_CALLBACK", change));
             if cfg!(windows) {
                 header.push_str(include_str!("clock-windows.ll"));
             } else {
@@ -1656,6 +1674,7 @@ positioned:"#
                 Action::DrainDefers(_) | Action::CheckClose(_) => continue,
                 Action::Detached(..) => unreachable!("invalid task reached emission"),
                 Action::Launch(name, args) => tasks::launch(name, args),
+                Action::AfterFunc(t, delay, name, args) => afterfunc::call(*t, delay, name, args),
                 Action::ReserveClose(_) => continue,
                 Action::MakeChannel(t, n, kind) => channels::make(&mut header, f, *t, n, *kind),
                 Action::Load(t,p) if f.ty(*p).shared_handle() => format!(

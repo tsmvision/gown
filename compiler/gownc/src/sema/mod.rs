@@ -753,6 +753,8 @@ fn lower_declarations(
                         | "SwitchToThread"
                         | "GetTickCount64"
                         | "clock_gettime"
+                        | "nanosleep"
+                        | "Sleep"
                         | "pthread_create"
                         | "pthread_detach"
                         | "CreateThread"
@@ -3381,6 +3383,9 @@ impl Builder<'_> {
             .as_ref()
             .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
         {
+            if package == "time" && name == "AfterFunc" {
+                return self.after_func(args, at, site);
+            }
             if package == "reflect" && matches!(name.as_str(), "TypeOf" | "DeepEqual") {
                 return self.reflect_call(&name, args, at, site);
             }

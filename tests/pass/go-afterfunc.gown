@@ -1,0 +1,28 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/sleep_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func never() { println("unexpected callback") }
+
+func main() {
+	ch := make(chan int)
+	value := 42
+	timer := time.AfterFunc(time.Hour, func() { ch <- value })
+	if timer.C != nil || len(timer.C) != 0 || cap(timer.C) != 0 { println("channel") }
+	value = 0
+	if !timer.Reset(2*time.Hour) || !timer.Stop() || timer.Stop() { println("cancel") }
+	if timer.Reset(-1) { println("restart") }
+	if <-ch != 42 || timer.Stop() { println("fire") }
+	other := timer
+	if other.Reset(0) { println("duplicate") }
+	if <-ch != 42 || other.C != nil { println("rearm") }
+	named := time.AfterFunc(time.Hour, never)
+	if !named.Stop() { println("named") }
+	time.AfterFunc(0, func() { ch <- 7 })
+	if <-ch != 7 { println("discarded") }
+	println("ok")
+}

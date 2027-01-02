@@ -1,0 +1,13 @@
+package main
+
+import "time"
+
+func work() {}
+func withParameter(n int) {}
+func withResult() int { return 1 }
+
+func main() {
+	n := 3
+	v := &n
+	time.AfterFunc(1, func() { println(*v) })
+}
