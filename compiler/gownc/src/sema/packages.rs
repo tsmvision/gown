@@ -181,6 +181,7 @@ impl Table {
                         "time/text.gown",
                         "time/zone.gown",
                         "time/zoneinfo.gown",
+                        "time/zonefile.gown",
                         "time/bounds.gown",
                         "time/tzset.gown",
                         "time/layout.gown",
@@ -591,6 +592,11 @@ impl Table {
                     &[(Mode::Shared, Ty::String)],
                     &[Ty::Buffer(Element::Byte), Ty::Bool],
                 );
+                package_scope.register(
+                    "keepZone",
+                    &[(Mode::Value, Ty::Buffer(Element::Byte)), word],
+                    &[Ty::INT],
+                );
                 package_scope.register("tzByte", &[word], &[Ty::INT]);
                 package_scope.register("tzLength", &[], &[Ty::INT]);
                 package_scope.register("hostZone", &[word], &[Ty::INT; 8]);
@@ -857,6 +863,7 @@ impl Table {
                 symbols.insert("locationParts".into(), "time.locationParts".into());
                 symbols.insert("timerChannel".into(), "time.timerChannel".into());
                 symbols.insert("localEnvironment".into(), "internal.rawEnv".into());
+                symbols.insert("keepZone".into(), "time.keepZone".into());
                 symbols.insert("tzByte".into(), "time.tzByte".into());
                 symbols.insert("tzLength".into(), "time.tzLength".into());
                 symbols.insert("hostZone".into(), "time.hostZone".into());

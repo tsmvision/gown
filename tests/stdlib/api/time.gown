@@ -128,6 +128,7 @@ func main() {
 	stamp.Zone()
 	stamp.ZoneBounds()
 	var data []byte
+	time.LoadLocationFromTZData("Local", data)
 	stamp.GobDecode(data)
 	stamp.UnmarshalBinary(data)
 	stamp.UnmarshalJSON(data)

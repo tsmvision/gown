@@ -1,0 +1,8 @@
+package main
+
+import "time"
+
+func main() {
+	var data []byte
+	time.LoadLocationFromTZData("Region")
+}

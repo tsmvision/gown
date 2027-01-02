@@ -121,6 +121,7 @@ pub(super) fn runtime(
     workers: &HashSet<&str>,
     abi: &BoolAbi<'_>,
     pool: bool,
+    owned_zones: bool,
 ) {
     let blocking = if pool {
         blocking_targets(fs)
@@ -167,6 +168,11 @@ pub(super) fn runtime(
             |i: usize| format!("  %field{i} = getelementptr {packet}, ptr %p, i32 0, i32 {i}");
         for (i, t) in fields.iter().enumerate() {
             writeln!(out, "{}\n  store {t} %a{i}, ptr %field{i}", field(i)).unwrap();
+        }
+        // Publish a share before the child can start, even if it finishes
+        // before the submit call returns.
+        if owned_zones {
+            out.push_str("  call void @tz.retain()\n");
         }
         if pool {
             let mode = i32::from(blocking.contains(name.as_str()));
@@ -227,6 +233,9 @@ pub(super) fn runtime(
                 format!("%item{i}")
             };
             writeln!(out, "  {}", drop_value(kind, &item, i)).unwrap();
+        }
+        if owned_zones {
+            out.push_str("  call void @tz.release()\n");
         }
         writeln!(out, "  ret {thread_ty} {zero}\n}}").unwrap();
     }

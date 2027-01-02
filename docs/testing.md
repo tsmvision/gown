@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Caller supplied zone data checks
+
+Run the [file comparison](standard-library.md#reproduce-the-caller-supplied-zone-comparison). The [scheduler case](../tests/scheduler/zonefile.gown) races sixteen loads and checks that timestamps retain the same location after the senders return. Test native threads and pools of one and three workers at both optimization levels. The [compiler tests](../compiler/gownc/tests/zonefile.rs) cover aliases, library cleanup, the two worker modes, profile restrictions, private entry points, seven invalid calls and matching diagnostics before code generation. The [allocation fixture](../tests/pass/go-zonefile.gown) checks duplicate and distinct entries with balanced cleanup.
+
 ## Time zone interval checks
 
 Run the [transition comparison](standard-library.md#reproduce-the-zone-boundary-comparison) and the ordinary daylight, location and calendar regressions. The [native fixture](../tests/pass/go-zonebounds.gown) checks both endpoints at the spring and autumn crossings without allocation. The [compiler checks](../compiler/gownc/tests/zonebounds.rs) cover aliasing, profile selection, archive inclusion and seven invalid uses including a live exclusive loan. The [host case](../tests/data/time/zones.gown) uses the same fixed and recurring rules as the earlier zone tests.

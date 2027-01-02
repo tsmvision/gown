@@ -86,6 +86,14 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Storage for caller supplied time zones
+
+[The reader](../src/time/zonefile.gown) checks the TZif version, section lengths, type and abbreviation indices and abbreviation width before publishing the name and bytes. A Location carries a numeric key. The upper 31 bits of a dynamic address select an entry and the low 32 bits select a byte in its length-prefixed payload. The payload including two lengths must fit in 4,294,967,295 bytes. Archive offsets fit in the low word alone.
+
+[The table](../compiler/gownc/src/llvm/zonefile.ll) uses 256 buckets. Publication compares all bytes, retries after a competing insertion and releases an unused copy. One bucket can hold 8,388,607 distinct payloads. Full buckets return an error. An entry is immutable after publication and stays live for the whole program. Unbounded distinct inputs grow retained memory. This tradeoff keeps Location and Time copyable across channels without exposing storage addresses.
+
+The program owns the first share. Each scheduled worker takes a share before submission and releases it on return. The last release destroys each retained buffer through the configured allocator. Library modules use a destructor for their share. Programs without a dynamic loader call omit the table and its task hooks.
+
 ## Time zone intervals
 
 [ZoneBounds](../src/time/bounds.gown) uses the transition lookup already used by Zone and IsDST. Closed lower and open upper edges are whole-second wall times in the source location. An infinite edge has the zero time. The named-path code reads the immutable archive and makes no allocations for a bounds query. The compiler includes that archive when either LoadLocation or ZoneBounds is referenced.

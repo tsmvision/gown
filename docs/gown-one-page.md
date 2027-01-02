@@ -4117,6 +4117,28 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Loading caller supplied time zone data
+
+`time.LoadLocationFromTZData(name, data)` borrows a string and a byte slice and returns a location and an error. It accepts TZif versions 1, 2 and 3. You can reuse the input after the call. The location keeps the supplied name even if it matches a built-in name.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    data := []byte{84, 90, 105, 102, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 14, 16, 1, 4, 83, 84, 68, 0, 68, 83, 84, 0}
+    loc, err := time.LoadLocationFromTZData("Example", data)
+    if err != nil { println(err); return }
+    data = []byte{}
+    epoch := time.Unix(0, 0)
+    stamp := epoch.In(loc)
+    println(stamp.Format("15:04 MST"))
+}
+```
+
+The sample switches to daylight saving time at the Unix epoch and prints `01:00 DST`. Invalid headers, short sections and out-of-range indices return an error. Zone abbreviations must fit seven printable ASCII bytes. Equal names with identical data share one entry. Each distinct entry stays in memory until the last program task exits, so avoid loading unbounded sequences of distinct files.
+
 ### Reading time zone boundaries
 
 `start, end := stamp.ZoneBounds()` returns the start of the current zone interval and the start of the next interval. Both bounds use the timestamp's location and have zero fractional seconds. A missing bound is a zero time. Check each result separately with `IsZero()`.

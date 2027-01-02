@@ -1,0 +1,65 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/zoneinfo_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func reject(data &[]byte) {
+	_, err := time.LoadLocationFromTZData("bad", data)
+	if err == nil { println("accepted bad file") }
+}
+
+func main() {
+	name := "Aa"
+	data := []byte{84, 90, 105, 102, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 14, 16, 1, 4, 83, 84, 68, 0, 68, 83, 84, 0}
+	loc, err := time.LoadLocationFromTZData(name, data)
+	if err != nil { println(err); return }
+	again, bad := time.LoadLocationFromTZData(name, data)
+	if bad != nil || loc != again { println("duplicate") }
+	other, issue := time.LoadLocationFromTZData("BB", data)
+	if issue != nil || other == loc || other.String() != "BB" { println("collision") }
+	data[65] = 88
+	variant, fault := time.LoadLocationFromTZData(name, data)
+	if fault != nil || variant == loc { println("content") }
+	data[65] = 68
+	name = ""
+	for i := 0; i < len(data); i++ {
+		reject(data[:i])
+	}
+	data[0] = 0
+	reject(data)
+	data[0] = 84
+	data[4] = 52
+	reject(data)
+	data[4] = 50
+	reject(data)
+	data[4] = 0
+	data[32] = 255
+	reject(data)
+	data[32] = 0
+	data[48] = 2
+	reject(data)
+	data[48] = 1
+	data[60] = 8
+	reject(data)
+	data[60] = 4
+	data[65] = 255
+	reject(data)
+	data = []byte{}
+	if loc.String() != "Aa" { println("name") }
+	epoch := time.Unix(0, 0)
+	summer := epoch.In(loc)
+	winter := summer.Add(-1)
+	before, west := winter.Zone()
+	after, east := summer.Zone()
+	if before != "STD" || west != 0 || winter.IsDST() { println("before") }
+	if after != "DST" || east != 3600 || !summer.IsDST() { println("after") }
+	start, end := summer.ZoneBounds()
+	if !start.Equal(epoch) || !end.IsZero() || start.Location() != loc { println("bounds") }
+	alt := epoch.In(variant)
+	label, _ := alt.Zone()
+	if label != "XST" { println("copied") }
+	println("ok")
+}

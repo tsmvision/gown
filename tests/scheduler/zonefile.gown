@@ -1,0 +1,33 @@
+package main
+
+import (
+	"sync"
+	"time"
+)
+
+func load() time.Location {
+	data := []byte{84, 90, 105, 102, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 14, 16, 1, 4, 83, 84, 68, 0, 68, 83, 84, 0}
+	loc, err := time.LoadLocationFromTZData("shared", data)
+	if err != nil { println(err) }
+	return loc
+}
+
+func main() {
+	var group sync.WaitGroup
+	results := make(chan time.Time, 16)
+	for i := 0; i < 16; i++ {
+		group.Go(func() {
+			loc := load()
+			t := time.Unix(0, 0)
+			results <- t.In(loc)
+		})
+	}
+	group.Wait()
+	want := load()
+	for i := 0; i < 16; i++ {
+		stamp := <-results
+		name, seconds := stamp.Zone()
+		if stamp.Location() != want || name != "DST" || seconds != 3600 { println("lost table"); return }
+	}
+	println("ok")
+}

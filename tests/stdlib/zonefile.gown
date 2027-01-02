@@ -1,0 +1,59 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/zoneinfo_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"archive/zip"
+	"bufio"
+	"bytes"
+	"io"
+	"os"
+	"time"
+)
+
+func show(t time.Time) {
+	name, offset := t.Zone()
+	println(name)
+	println(offset)
+	if t.IsDST() { println(1) } else { println(0) }
+	println(t.Format("2006-01-02 15:04:05 -07:00:00"))
+}
+
+func main() {
+	p, bad := os.ReadFile("target/stdlib-research/zonefile/names.txt")
+	if bad != nil { println("input"); return }
+	archive, issue := zip.OpenReader("src/time/tzdata/zoneinfo.zip")
+	if issue != nil { println(issue); return }
+	r := bytes.NewReader(p)
+	s := bufio.NewScanner(&mut r)
+	points := []int{-3471292800, -2208988800, -946771200, 0, 600000001, 1104537600, 1268560800, 1710054000, 1725148800, 1730613600, 2082758399, 2147483648, 2250000000, 4102444800, 4120000000, 13569465600}
+	for s.Scan() {
+		name := s.Text()
+		member, missing := archive.Open(name)
+		if missing != nil { println(missing); return }
+		data, status := io.ReadAll(&mut member)
+		if status != nil || member.Close() != nil { println("bad member"); return }
+		loc, err := time.LoadLocationFromTZData(name, data)
+		if err != nil { println(name); println(err); return }
+		data = []byte{}
+		name = ""
+		println(loc.String())
+		for i := 0; i < len(points); i++ {
+			t := time.Unix(points[i], 9876)
+			show(t.In(loc))
+		}
+		for m := 1; m <= 10; m++ {
+			if m == 1 || m == 3 || m == 7 || m == 10 {
+				stamp := time.Date(2024, m, 15, 12, 34, 56, 123, loc)
+				println(stamp.Unix())
+				println(stamp.GoString())
+				next := stamp.AddDate(0, 6, 0)
+				println(next.Unix())
+			}
+		}
+	}
+	if archive.Close() != nil { println("close") }
+	if s.Err() != nil { println("scan") }
+}

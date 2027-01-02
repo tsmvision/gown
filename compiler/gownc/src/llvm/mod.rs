@@ -1008,8 +1008,9 @@ done:
     if network {
         header.push_str("%socket = type { i64, i64, i64 }\n");
     }
+    let owned_zones = zoneinfo::uses_owned_data(fs);
     if !workers.is_empty() {
-        tasks::runtime(&mut header, fs, &workers, &abi, pool);
+        tasks::runtime(&mut header, fs, &workers, &abi, pool, owned_zones);
     }
     let yield_fn = if cfg!(windows) {
         "SwitchToThread"
@@ -1477,7 +1478,7 @@ done:
     }
     let mut text_seq = 0;
     if calls("time.tzByte") || calls("time.tzLength") {
-        zoneinfo::emit(&mut header, fs, &mut text_seq);
+        zoneinfo::emit(&mut header, fs, &mut text_seq, owned_zones);
     }
     for &(package, field, message) in crate::mir::PACKAGE_ERRORS {
         let name = format!("internal.{package}.{field}");
@@ -1877,6 +1878,7 @@ Action::Text(text) => {
                 Action::Jump(label)=> format!("br label %bb{label}"),
                 Action::Branch(v,a,b)=> format!("%cond{id} = icmp ne i64 {}, 0\n  br i1 %cond{id}, label %bb{a}, label %bb{b}",value(v)),
                 Action::ReturnView(s)=>format!("%result{id} = load %buf, ptr {}, align 8\n  ret %buf %result{id}",addr[*s]),
+                Action::Return(values) if owned_zones && f.name == "main" => format!("call void @tz.release()\n  {}", return_values(id, f, values, &abi)),
                 Action::Return(values) => return_values(id, f, values, &abi),
             };
             lines.instruction(&mut out, &line, inst.at);
