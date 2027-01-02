@@ -1,0 +1,30 @@
+{
+  "callables": [
+    "AfterFunc",
+    "Background",
+    "Cause",
+    "Context.Deadline",
+    "Context.Done",
+    "Context.Err",
+    "Context.Value",
+    "TODO",
+    "WithCancel",
+    "WithCancelCause",
+    "WithDeadline",
+    "WithDeadlineCause",
+    "WithTimeout",
+    "WithTimeoutCause",
+    "WithValue",
+    "WithoutCancel"
+  ],
+  "fields": [],
+  "types": [
+    "CancelCauseFunc",
+    "CancelFunc",
+    "Context"
+  ],
+  "values": [
+    "Canceled",
+    "DeadlineExceeded"
+  ]
+}

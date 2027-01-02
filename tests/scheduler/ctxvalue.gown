@@ -1,0 +1,38 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import (
+	"context"
+	"sync"
+)
+
+
+func main() {
+	base := context.WithValue(context.Background(), 4, 42)
+	parent, cancel := context.WithCancel(base)
+	tag := context.WithValue(parent, 5, 7)
+	independent := context.WithoutCancel(tag)
+	result := make(chan int, 8)
+	var group sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			child, stop := context.WithCancel(tag)
+			<-child.Done()
+			if child.Err() != context.Canceled || independent.Err() != nil { println("signal") }
+			n, found := child.Value(4)
+			m, ok := independent.Value(5)
+			if !found || !ok { println("missing") }
+			result <- n+m
+			stop()
+		})
+	}
+	cancel()
+	group.Wait()
+	sum := 0
+	for i := 0; i < 8; i++ { sum += <-result }
+	if sum != 392 { println("sum"); return }
+	println("ok")
+}

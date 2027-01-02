@@ -1,0 +1,9 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	q := context.WithoutCancel(p)
+	close(q.Done())
+}

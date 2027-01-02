@@ -4244,6 +4244,28 @@ The example prints `42` with one caller and one cached buffer. Multiple workers 
 
 You can also declare `var p sync.Pool` and assign `p.New = fresh` for a named `func() []byte` or a noncapturing literal. Set `p.New = nil` to clear the factory. A direct `p.New()` bypasses the cache. A statically known missing factory causes `E210`. An unresolved missing factory traps at the call. Using a buffer after `Put` fails with `E204`. Finish active borrows before returning a buffer.
 
+### Keeping values across cancellation
+
+Use `context.TODO()` as a root when a caller has yet to provide a context. `context.WithValue(parent, key, value)` adds one integer key and value. `ctx.Value(key)` returns the most recent matching value and a presence flag. A miss returns `0, false`. The flag distinguishes a missing key from a stored zero.
+
+```gown
+package main
+
+import "context"
+
+func main() {
+    parent, cancel := context.WithCancel(context.TODO())
+    request := context.WithValue(parent, 7, 42)
+    independent := context.WithoutCancel(request)
+    cancel()
+    <-request.Done()
+    value, ok := independent.Value(7)
+    if ok && independent.Err() == nil { println(value) }
+}
+```
+
+The example prints `42`. A value wrapper shares its parent's Done channel. A context made by `WithoutCancel` keeps the values and has a nil Done channel, no deadline and no cancellation error. A new child can still have its own cancel function or timeout. Use a shared borrow to inspect values in a helper. A task can retain the context itself. Keys and values are currently limited to `int`.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

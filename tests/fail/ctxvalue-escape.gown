@@ -1,0 +1,9 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	r := &p
+	go func(){ r.Value(1) }()
+}

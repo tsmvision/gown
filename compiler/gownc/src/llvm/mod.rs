@@ -1127,6 +1127,7 @@ done:
             } else {
                 afterfunc::CHANGE
             };
+            header.push_str(include_str!("context.ll"));
             header.push_str(&include_str!("time.ll").replace("  ; CHANGE_CALLBACK", change));
             if cfg!(windows) {
                 header.push_str(include_str!("clock-windows.ll"));

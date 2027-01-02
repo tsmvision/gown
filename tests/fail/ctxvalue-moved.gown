@@ -1,0 +1,11 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	b := []byte{7}
+	c := b
+	context.WithValue(p, b[0], 2)
+	println(c[0])
+}

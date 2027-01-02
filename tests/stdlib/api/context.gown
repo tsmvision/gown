@@ -1,0 +1,26 @@
+// Check the package's declared surface separately from behavior in tests/pass.
+package main
+
+import "context"
+
+func finish(stop context.CancelFunc) { stop() }
+
+func inspect(ctx &context.Context) {
+	ctx.Done()
+	ctx.Err()
+	ctx.Value(1)
+}
+
+func main() {
+	var root context.Context = context.Background()
+	ctx, cancel := context.WithCancel(root)
+	finish(cancel)
+	<-ctx.Done()
+	if ctx.Err() == context.Canceled { println(1) }
+	dead, stop := context.WithTimeout(root, 0)
+	if dead.Err() == context.DeadlineExceeded { println(2) }
+	stop()
+	tag := context.WithValue(context.TODO(), 1, 42)
+	independent := context.WithoutCancel(tag)
+	inspect(&independent)
+}

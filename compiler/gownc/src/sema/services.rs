@@ -194,6 +194,16 @@ impl Table {
         self.types.insert("context.Context".into(), Context);
         self.types.insert("context.CancelFunc".into(), Cancel);
         self.register("context.Background", &[], &[Context]);
+        self.register("context.TODO", &[], &[Context]);
+        let parent = (Mode::Value, Context);
+        let key = (Mode::Value, Ty::INT);
+        self.register("context.WithoutCancel", &[parent], &[Context]);
+        self.register("context.WithValue", &[parent, key, key], &[Context]);
+        self.register(
+            "context.Context.Value",
+            &[(Mode::Shared, Context), key],
+            &[Ty::INT, Ty::Bool],
+        );
         self.register(
             "context.WithCancel",
             &[(Mode::Value, Context)],

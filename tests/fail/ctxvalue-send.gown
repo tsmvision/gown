@@ -1,0 +1,10 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	q := context.WithValue(p, -1, 1)
+	ch := q.Done()
+	ch <- struct{}{}
+}

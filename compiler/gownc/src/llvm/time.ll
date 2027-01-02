@@ -1,6 +1,6 @@
 ; Contexts and timers are receive-only handles. A normal channel leaves
 ; word 1 zero in modules that use the selection lock. Special handles set
-; it to the three words following their single payload slot:
+; it to the metadata following their single payload slot. The prefix is
 ; [parent handle, absolute time, cause]. Causes 0/1/2 are active, canceled
 ; and deadline. A one-shot time.After uses 3 until it fires and 4 afterward.
 ; A negative state stores the negated period of a recurring time.Tick.
@@ -51,9 +51,10 @@ entry:
   %repeats = icmp slt i64 %cause, 0
   %timer = or i1 %single, %repeats
   %cap = zext i1 %timer to i64
-  ; Keep all three private words outside the public payload.
+  ; Contexts also carry an immutable wrapper kind and an integer pair.
   %words = select i1 %timer, i64 6, i64 1
-  %allocation = add i64 %words, 3
+  %private = select i1 %timer, i64 3, i64 6
+  %allocation = add i64 %words, %private
   %p = call ptr @chan.make(i64 %cap, i64 %allocation, ptr null)
   %stride = getelementptr i64, ptr %p, i64 6
   store i64 %words, ptr %stride, align 8
@@ -127,7 +128,8 @@ walk:
   %current = phi ptr [ %meta, %inspect ], [ %next, %ancestor ]
   %earliest = phi i64 [ %limit, %inspect ], [ %time, %ancestor ]
   %reason = phi i64 [ %cause, %inspect ], [ %event, %ancestor ]
-  %parent = load ptr, ptr %current, align 8
+  %outer = load ptr, ptr %current, align 8
+  %parent = call ptr @context.signal(ptr %outer)
   %root = icmp eq ptr %parent, null
   br i1 %root, label %resolve, label %ancestor
 ancestor:
@@ -210,14 +212,16 @@ done:
 
 define internal ptr @gown.context.Context.Done(ptr %holder) {
 entry:
-  %p = load ptr, ptr %holder, align 8
+  %first = load ptr, ptr %holder, align 8
+  %p = call ptr @context.signal(ptr %first)
   %ch = call ptr @chan.retain(ptr %p)
   ret ptr %ch
 }
 
 define internal %error @gown.context.Context.Err(ptr %holder) {
 entry:
-  %p = load ptr, ptr %holder, align 8
+  %first = load ptr, ptr %holder, align 8
+  %p = call ptr @context.signal(ptr %first)
   %background = icmp eq ptr %p, null
   br i1 %background, label %none, label %read
 read:

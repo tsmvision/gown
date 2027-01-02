@@ -1,0 +1,10 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	q := &mut p
+	p.Value(0)
+	q.Err()
+}

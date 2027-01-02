@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Context values and cancellation barriers
+
+A [context wrapper](../compiler/gownc/src/llvm/context.ll) retains one parent and stores an immutable kind, key and value alongside the [timing metadata](../compiler/gownc/src/llvm/time.ll). The two root handles are inert. Done and Err follow value wrappers to their original source. WithoutCancel stops that walk. A child with its own cancellation source observes only ancestors up to that barrier.
+
+Value walks the original parent chain even across a cancellation barrier. The first matching key wins. Both lookup and final release use loops so deep chains do not consume a recursive stack. An integer result and presence flag leave the lookup without exposing any pointer into the parent. Worker captures retain ordinary context handles.
+
 ## Buffer pools
 
 A [pool](../compiler/gownc/src/llvm/pool.ll) shares the reference count and metadata gate used by the other sync primitives. Its private state holds a lazily allocated array of 64 descriptors, a count and a static factory pointer. Put consumes an owned byte buffer. A null pointer carries no allocation and is ignored. If the array is full, Put releases the incoming allocation after unlocking. Otherwise it transfers the descriptor into the cache.

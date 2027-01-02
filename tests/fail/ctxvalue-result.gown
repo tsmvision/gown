@@ -1,0 +1,9 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	value, ok, third := p.Value(2)
+	println(third)
+}

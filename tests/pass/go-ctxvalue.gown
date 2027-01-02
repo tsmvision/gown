@@ -1,0 +1,50 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "context"
+
+
+func inert(ctx &context.Context) bool {
+	if ctx.Err() != nil { return false }
+	select {
+	case <-ctx.Done(): return false
+	default: return true
+	}
+}
+
+func main() {
+	root := context.TODO()
+	if root.Done() != nil || !inert(&root) { println("root"); return }
+	zero, ok := root.Value(0)
+	if zero != 0 || ok { println("unknown"); return }
+	tag := context.WithValue(root, -1, 0)
+	source, cancel := context.WithCancel(tag)
+	extra := context.WithValue(source, 7, 8)
+	shadow := context.WithValue(extra, 7, 42)
+	inner, release := context.WithCancel(shadow)
+	detached := context.WithoutCancel(shadow)
+	child, stop := context.WithCancel(detached)
+	if shadow.Done() != source.Done() || detached.Done() != nil { println("done"); return }
+	cancel()
+	<-shadow.Done()
+	<-inner.Done()
+	if extra.Err() != context.Canceled || inner.Err() != context.Canceled { println("parent"); return }
+	if !inert(&detached) || !inert(&child) { println("detached"); return }
+	value, found := child.Value(7)
+	old, exists := extra.Value(7)
+	z, has := detached.Value(-1)
+	if value != 42 || !found || old != 8 || !exists || z != 0 || !has { println("values"); return }
+	stop()
+	<-child.Done()
+	if child.Err() != context.Canceled || !inert(&detached) { println("child"); return }
+	release()
+	expired, finish := context.WithTimeout(tag, 0)
+	wrapped := context.WithValue(expired, 2, 3)
+	independent := context.WithoutCancel(wrapped)
+	if wrapped.Err() != context.DeadlineExceeded || independent.Done() != nil || !inert(&independent) { println("timeout"); return }
+	finish()
+	println("ok")
+}
