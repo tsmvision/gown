@@ -26,22 +26,37 @@ func pseudoUnix(year, rule int) int {
 
 // The host supplies offsets in seconds east of UTC. Unix already has the
 // result for this instant. Windows supplies a base offset and two rules.
-func localZone(unix int) (int, int) {
-	base, standard, endRule, stdBias, daylight, startRule, dstBias := hostZone(unix)
+func localZoneInfo(unix int) (int, int, bool) {
+	base, standard, endRule, stdBias, daylight, startRule, dstBias, dst := hostZone(unix)
 	if endRule & 255 == 0 {
-		// One interval covering the entire timeline. StandardBias does not apply.
-		return base, standard
+		// Unix reads tm_isdst at this instant. A Windows zone without
+		// transitions is fixed and ignores both bias adjustments.
+		return base, standard, dst > 0
 	}
 	utc := compose(unix + unixToInternal, 0, 0, 0, 0, 0)
 	y := TimeYear(utc)
 	start := pseudoUnix(y, startRule) - (base + stdBias)
 	end := pseudoUnix(y, endRule) - (base + dstBias)
 	if start < end {
-		if unix >= start && unix < end { return base + dstBias, daylight }
+		if unix >= start && unix < end { return base + dstBias, daylight, true }
 	} else if unix >= start || unix < end {
-		return base + dstBias, daylight
+		return base + dstBias, daylight, true
 	}
-	return base + stdBias, standard
+	return base + stdBias, standard, false
+}
+
+func localZone(unix int) (int, int) {
+	east, label, _ := localZoneInfo(unix)
+	return east, label
+}
+
+// Adapted from go1.27.5 src/time/time.go and zoneinfo.go.
+// See src/slices/LICENSE and PATENTS.
+func TimeIsDST(t &Time) bool {
+	sec, _, _, zone, _, _ := parts(t)
+	if zone != -1 { return false }
+	_, _, active := localZoneInfo(sec-unixToInternal)
+	return active
 }
 
 func zoneInfo(t &Time) (int, int) {

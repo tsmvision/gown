@@ -89,41 +89,41 @@ done:
   ret i64 %combined
 }
 
-define internal { i64, i64, i64, i64, i64, i64, i64 } @gown.time.hostZone(i64 %unix) {
+define internal { i64, i64, i64, i64, i64, i64, i64, i64 } @gown.time.hostZone(i64 %unix) {
 entry:
   %tzi = alloca %host.tzi, align 4
   %status = call i32 @GetTimeZoneInformation(ptr %tzi)
   %bad = icmp eq i32 %status, -1
   br i1 %bad, label %utc, label %read
 utc:
-  ret { i64, i64, i64, i64, i64, i64, i64 } zeroinitializer
+  ret { i64, i64, i64, i64, i64, i64, i64, i64 } zeroinitializer
 read:
   %p0 = getelementptr %host.tzi, ptr %tzi, i32 0, i32 0
   %bias0 = load i32, ptr %p0, align 4
   %mins0 = sext i32 %bias0 to i64
   %base = mul i64 %mins0, -60
-  %out0 = insertvalue { i64, i64, i64, i64, i64, i64, i64 } zeroinitializer, i64 %base, 0
+  %out0 = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } zeroinitializer, i64 %base, 0
   %p1 = getelementptr %host.tzi, ptr %tzi, i32 0, i32 1
   %standard = call i64 @time.abbrev(ptr %p1)
-  %out1 = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out0, i64 %standard, 1
+  %out1 = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out0, i64 %standard, 1
   %p2 = getelementptr %host.tzi, ptr %tzi, i32 0, i32 2
   %endRule = call i64 @time.rule(ptr %p2)
-  %out2 = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out1, i64 %endRule, 2
+  %out2 = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out1, i64 %endRule, 2
   %p3 = getelementptr %host.tzi, ptr %tzi, i32 0, i32 3
   %bias3 = load i32, ptr %p3, align 4
   %mins3 = sext i32 %bias3 to i64
   %stdBias = mul i64 %mins3, -60
-  %out3 = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out2, i64 %stdBias, 3
+  %out3 = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out2, i64 %stdBias, 3
   %p4 = getelementptr %host.tzi, ptr %tzi, i32 0, i32 4
   %daylight = call i64 @time.abbrev(ptr %p4)
-  %out4 = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out3, i64 %daylight, 4
+  %out4 = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out3, i64 %daylight, 4
   %p5 = getelementptr %host.tzi, ptr %tzi, i32 0, i32 5
   %startRule = call i64 @time.rule(ptr %p5)
-  %out5 = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out4, i64 %startRule, 5
+  %out5 = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out4, i64 %startRule, 5
   %p6 = getelementptr %host.tzi, ptr %tzi, i32 0, i32 6
   %bias6 = load i32, ptr %p6, align 4
   %mins6 = sext i32 %bias6 to i64
   %dstBias = mul i64 %mins6, -60
-  %out6 = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out5, i64 %dstBias, 6
-  ret { i64, i64, i64, i64, i64, i64, i64 } %out6
+  %out6 = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out5, i64 %dstBias, 6
+  ret { i64, i64, i64, i64, i64, i64, i64, i64 } %out6
 }

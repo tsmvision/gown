@@ -575,7 +575,7 @@ impl Table {
                     direction: crate::Direction::Receive,
                 });
                 package_scope.register("timerChannel", &[word; 2], &[ticks]);
-                package_scope.register("hostZone", &[word], &[Ty::INT; 7]);
+                package_scope.register("hostZone", &[word], &[Ty::INT; 8]);
                 package_scope.register("nowInstant", &[], &[Ty::Instant]);
                 package_scope.register(
                     "shiftInstant",

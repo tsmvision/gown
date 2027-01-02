@@ -1,0 +1,23 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func main() {
+	var zero time.Time
+	if zero.IsDST() { println("zero") }
+	fixed, err := time.FixedZone("PDT", -25200)
+	if err != nil { println(err); return }
+	for month := 1; month <= 12; month++ {
+		t := time.Date(2009, month, 1, 12, 0, 0, 0, time.UTC)
+		west := t.In(fixed)
+		if t.IsDST() || west.IsDST() { println("fixed") }
+		local := t.Local()
+		again := time.Unix(t.Unix(), 0)
+		if local.IsDST() != again.IsDST() || !local.Equal(again) { println("instant") }
+	}
+	println("ok")
+}

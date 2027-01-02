@@ -7,6 +7,7 @@ func zoneAt(sec int64) {
 	name, offset := t.Zone()
 	println(name)
 	println(offset)
+	if t.IsDST() { println(1) } else { println(0) }
 }
 
 // AddDate preserves noon. A calendar day spanning a transition may

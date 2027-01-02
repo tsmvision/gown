@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Daylight saving checks
+
+Run [the comparison across eight time zones](standard-library.md#reproduce-the-daylight-saving-comparison). The [desktop driver](../tests/data/time/zones.gown) prints offsets, names and flags immediately before and at both Pacific transitions. The Windows job supplies a recurring rule and a fixed zone. Unix jobs use TZ. The [public fixture](../tests/pass/go-daylight.gown) needs zero allocations. The [compiler checks](../compiler/gownc/tests/daylight.rs) cover aliasing, profiles and five rejected cases including a conflicting loan.
+
 ## Timestamp parse failure checks
 
 Run the [detailed error comparison](standard-library.md#reproduce-the-parse-error-comparison) and the ordinary layout, location and wire comparisons. The [desktop fixture](../tests/pass/go-parseerror.gown) retains the result after replacing both inputs and uses 65 allocations, 65 releases and 44 resizes. The [compiler tests](../compiler/gownc/tests/parseerror.rs) verify two package orders, alias handling, nested ParseError records and a single parser body. Ten rejected programs cover fields, arity, wrong results, visibility, moves and a live field borrow.

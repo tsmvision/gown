@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	var stamp time.Time
+	loc := stamp.Location()
+	loc.IsDST()
+}

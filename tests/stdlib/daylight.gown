@@ -1,0 +1,30 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func show(t time.Time) {
+	_, offset := t.Zone()
+	println(offset)
+	if t.IsDST() { println(1) } else { println(0) }
+}
+
+func main() {
+	for sec := 946684800; sec < 2082758400; sec += 43200 {
+		show(time.Unix(sec, 0))
+	}
+	fixed, err := time.FixedZone("PDT", -25200)
+	if err != nil { println(err); return }
+	points := []int{1268560800, 1289120400, 1710054000, 1730613600, 1711846800, 1729990800, 1712415600, 1728142200}
+	for i := 0; i < len(points); i++ {
+		t := time.Unix(points[i], 0)
+		show(t.Add(-time.Nanosecond))
+		show(t)
+		show(t.Add(time.Nanosecond))
+		show(t.UTC())
+		show(t.In(fixed))
+	}
+}

@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	var stamp time.Time
+	v := &mut stamp
+	active := stamp.IsDST()
+	println(v.Unix())
+}

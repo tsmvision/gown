@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Daylight saving flag
+
+[Local lookup](../src/time/zone.gown) returns offset, abbreviation and daylight status together. The eighth word from [the Unix adapter](../compiler/gownc/src/llvm/clock-posix.ll) holds the signed tm_isdst from the same localtime_r result. Only positive values indicate daylight saving time. [Windows](../compiler/gownc/src/llvm/clock-windows.ll) leaves this word zero and supplies recurring transition rules. Use the daylight interval for the requested timestamp, even if the machine currently observes standard time. UTC, fixed zones and failed host lookups report false.
+
 ## Timestamp parse diagnostics
 
 The [parser](../src/time/parse.gown) records the layout interval, the value offset and a reason on failure. The ordinary path keeps only a copyable status. The [detail path](../src/time/fault.gown) copies strings while the inputs are borrowed. An ordinary mismatch uses the pre-token offset, a range failure uses the first byte after the consumed token and a failed literal retains the complete layout prefix. Calendar checks run after the last token.

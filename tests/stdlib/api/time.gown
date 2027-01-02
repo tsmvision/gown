@@ -101,6 +101,7 @@ func main() {
 	stamp.Hour()
 	stamp.ISOWeek()
 	stamp.In(loc)
+	stamp.IsDST()
 	stamp.IsZero()
 	stamp.Local()
 	stamp.Location()

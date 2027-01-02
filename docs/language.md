@@ -3950,6 +3950,23 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+## Checking daylight saving time
+
+`stamp.IsDST()` reports whether the location observes daylight saving time at that instant. UTC and fixed offsets always return false. A name such as PDT on a fixed zone does not supply transition rules.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    stamp := time.Date(2024, time.July, 1, 12, 0, 0, 0, time.UTC)
+    if !stamp.IsDST() { println("UTC") }
+}
+```
+
+Call `stamp.Local()` before the query to use the host's local rules. The method borrows the time and leaves the instant and its clock reading unchanged.
+
 ## Inspecting timestamp parse errors
 
 `time.Parse` and `time.ParseInLocation` keep their two results, a timestamp and a copyable error. Use `time.ParseDetailed(layout, value)` or `time.ParseInLocationDetailed(layout, value, loc)` when the failure must retain text. They return `(time.Time, time.ParseError, error)`. Check the last result first.

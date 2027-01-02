@@ -33,7 +33,7 @@ define internal %instant @clock.wall(i64 %mono) {
 ; signed offset and an abbreviation pointer. Copy the name immediately.
 %host.tm = type { [9 x i32], i64, ptr }
 declare ptr @localtime_r(ptr, ptr)
-define internal { i64, i64, i64, i64, i64, i64, i64 } @gown.time.hostZone(i64 %unix) {
+define internal { i64, i64, i64, i64, i64, i64, i64, i64 } @gown.time.hostZone(i64 %unix) {
 entry:
   %seconds = alloca i64, align 8
   store i64 %unix, ptr %seconds, align 8
@@ -42,11 +42,15 @@ entry:
   %ok = icmp ne ptr %local, null
   br i1 %ok, label %read, label %utc
 utc:
-  ret { i64, i64, i64, i64, i64, i64, i64 } zeroinitializer
+  ret { i64, i64, i64, i64, i64, i64, i64, i64 } zeroinitializer
 read:
   %offp = getelementptr %host.tm, ptr %tm, i32 0, i32 1
   %offset = load i64, ptr %offp, align 8
-  %out = insertvalue { i64, i64, i64, i64, i64, i64, i64 } zeroinitializer, i64 %offset, 0
+  %dstp = getelementptr %host.tm, ptr %tm, i32 0, i32 0, i32 8
+  %dst = load i32, ptr %dstp, align 4
+  %flag = sext i32 %dst to i64
+  %base = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } zeroinitializer, i64 %offset, 0
+  %out = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %base, i64 %flag, 7
   %namep = getelementptr %host.tm, ptr %tm, i32 0, i32 2
   %name = load ptr, ptr %namep, align 8
   %missing = icmp eq ptr %name, null
@@ -72,9 +76,9 @@ pack:
   %next = add i64 %i, 1
   br label %scan
 unnamed:
-  %empty = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out, i64 -2, 1
-  ret { i64, i64, i64, i64, i64, i64, i64 } %empty
+  %empty = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out, i64 -2, 1
+  ret { i64, i64, i64, i64, i64, i64, i64, i64 } %empty
 finish:
-  %result = insertvalue { i64, i64, i64, i64, i64, i64, i64 } %out, i64 %code, 1
-  ret { i64, i64, i64, i64, i64, i64, i64 } %result
+  %result = insertvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %out, i64 %code, 1
+  ret { i64, i64, i64, i64, i64, i64, i64, i64 } %result
 }
