@@ -1,0 +1,112 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/color/ycbcr_test.go and color_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func same(x, y &color.Color) bool {
+	r, g, b, a := x.RGBA()
+	s, t, u, v := y.RGBA()
+	return r == s && g == t && b == u && a == v
+}
+
+// A caller-defined color supplies the same shared RGBA method.
+type Solid struct { Value uint32 }
+func (s &Solid) RGBA() (uint32, uint32, uint32, uint32) {
+	return s.Value, s.Value, s.Value, 65535
+}
+
+func models() {
+	for i := 0; i < 256; i++ {
+		gray := color.Gray{Y: uint8(i)}
+		y := color.YCbCr{Y: uint8(i), Cb: 128, Cr: 128}
+		k := color.CMYK{K: uint8(255-i)}
+		custom := Solid{Value: uint32(257*i)}
+		if !same(gray, y) || !same(gray, k) || !same(custom, gray) { println("gray"); return }
+		lum := color.GrayModel(custom)
+		lum16 := color.Gray16Model(y)
+		if lum.Y != uint8(i) || lum16.Y != uint16(257*i) { println("luminance"); return }
+		alpha := color.Alpha{A: uint8(i)}
+		a := color.NYCbCrA{YCbCr: color.YCbCr{Y: 255, Cb: 128, Cr: 128}, A: uint8(i)}
+		u := color.YCbCr{Y: uint8(i), Cb: 64, Cr: 192}
+		v := color.NYCbCrA{YCbCr: u, A: 255}
+		if !same(a, alpha) || !same(v, u) { println("alpha"); return }
+	}
+	red := color.NRGBA{R: 255, A: 128}
+	pixel := color.RGBAModel(red)
+	linear := color.RGBA64Model(red)
+	if pixel.R != 128 || pixel.A != 128 || linear.R != 32896 || !same(pixel, red) { println("premultiply") }
+	straight := color.NRGBAModel(linear)
+	straight16 := color.NRGBA64Model(linear)
+	if straight.R != 255 || straight16.R != 65535 || straight16.A != 32896 { println("unpremultiply") }
+	clear := color.Transparent()
+	transparent := color.NRGBAModel(clear)
+	if transparent.R != 0 || transparent.A != 0 { println("zero") }
+	black := color.Black()
+	c, m, yy, kk := color.RGBToCMYK(0, 0, 0)
+	r, g, b := color.CMYKToRGB(c, m, yy, kk)
+	if kk != 255 || r != 0 || g != 0 || b != 0 || black.Y != 0 { println("black") }
+	y1, cb, cr := color.RGBToYCbCr(255, 0, 0)
+	rr, gg, bb := color.YCbCrToRGB(y1, cb, cr)
+	if y1 != 76 || cb != 85 || cr != 255 || rr != 254 || gg != 0 || bb != 0 { println("saturation") }
+}
+
+func lookup() {
+	p := color.NewPalette(6)
+	white := color.White()
+	opaque := color.Opaque()
+	if !same(white, opaque) { println("white") }
+	a := color.RGBA{R: 128, A: 255}
+	b := color.RGBA{R: 127, A: 127}
+	c := color.RGBA{A: 127}
+	d := color.Transparent()
+	e := color.Alpha{A: 64}
+	p.Set(0, white)
+	p.Set(1, a)
+	p.Set(2, b)
+	p.Set(3, c)
+	p.Set(4, d)
+	p.Set(5, e)
+	for i := 0; i < p.Len(); i++ {
+		item, ok := p.At(i)
+		if !ok || p.Index(item) != i { println("index"); return }
+	}
+	target := color.RGBA{R: 128, A: 128}
+	chosen, valid := p.Convert(target)
+	if !valid || p.Index(target) != 2 || !same(chosen, b) { println("distance") }
+	if p.Set(-1, d) || p.Set(6, a) { println("bounds") }
+	_, found := p.At(6)
+	if found { println("range") }
+	p.Set(1, b)
+	if p.Index(b) != 1 { println("tie") }
+	b.R = 0
+	held, exists := p.At(1)
+	if !exists || held.R != 32639 { println("copy") }
+	var empty color.Palette
+	_, present := empty.Convert(a)
+	if present || empty.Index(a) != 0 { println("empty") }
+}
+
+func builtins() {
+	web := palette.WebSafe()
+	plan := palette.Plan9()
+	again := palette.WebSafe()
+	black := color.Black()
+	white := color.White()
+	if web.Len() != 216 || plan.Len() != 256 { println("length") }
+	if web.Index(black) != 0 || web.Index(white) != 215 || plan.Index(white) != 255 { println("predefined") }
+	web.Set(0, white)
+	if again.Index(black) != 0 || web.Index(white) != 0 { println("alias") }
+}
+
+func main() {
+	models()
+	lookup()
+	builtins()
+	println("ok")
+}

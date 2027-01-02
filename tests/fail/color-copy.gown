@@ -1,0 +1,12 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func main() {
+	p := palette.Plan9()
+	q := p
+	println(p.Len())
+}

@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Color and palette ownership
+
+[Colors](language.md#converting-colors-and-choosing-a-palette) are value records. Operations on a shared Color interface read premultiplied RGBA channels without retaining the caller. Each Palette owns one buffer with four integers per entry. A nonpositive size or a size that exceeds the checked buffer limit yields an empty table. Set takes an exclusive reference and copies the channel values. At and Convert return independent RGBA64 values with a success flag. Index compares squared distances including alpha and keeps the first tie. The standard palettes are rebuilt on each call so one caller cannot change another's table.
+
 ## ZIP writer lifetimes
 
 A [ZIP writer](language.md#writing-zip-and-zip64-archives) holds an exclusive destination loan. The returned entry holds a second exclusive loan on the writer until the last entry use. This applies through an io.Writer adapter or another stream layered on the entry. A name or comment loan ends at the call. A moved FileHeader keeps its owned fields until the member is finalized or abandoned.

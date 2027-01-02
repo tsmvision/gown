@@ -1,0 +1,12 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func build() color.Color {
+	x := color.RGBA{}
+	return x
+}
+func main() {}

@@ -1,0 +1,56 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/color/color.go.
+// See src/slices/LICENSE and PATENTS.
+
+// A model takes one shared color and returns a concrete value.
+func RGBAModel(c &Color) RGBA {
+	r, g, b, a := c.RGBA()
+	return RGBA{R: uint8(r>>8), G: uint8(g>>8), B: uint8(b>>8), A: uint8(a>>8)}
+}
+
+func RGBA64Model(c &Color) RGBA64 {
+	r, g, b, a := c.RGBA()
+	return RGBA64{R: uint16(r), G: uint16(g), B: uint16(b), A: uint16(a)}
+}
+
+func straight(c &Color) (uint32, uint32, uint32, uint32) {
+	r, g, b, a := c.RGBA()
+	if a == 65535 { return r, g, b, a }
+	if a == 0 { return 0, 0, 0, 0 }
+	return r*65535/a, g*65535/a, b*65535/a, a
+}
+
+func NRGBAModel(c &Color) NRGBA {
+	r, g, b, a := straight(c)
+	return NRGBA{R: uint8(r>>8), G: uint8(g>>8), B: uint8(b>>8), A: uint8(a>>8)}
+}
+
+func NRGBA64Model(c &Color) NRGBA64 {
+	r, g, b, a := straight(c)
+	return NRGBA64{R: uint16(r), G: uint16(g), B: uint16(b), A: uint16(a)}
+}
+
+func AlphaModel(c &Color) Alpha {
+	_, _, _, a := c.RGBA()
+	return Alpha{A: uint8(a>>8)}
+}
+
+func Alpha16Model(c &Color) Alpha16 {
+	_, _, _, a := c.RGBA()
+	return Alpha16{A: uint16(a)}
+}
+
+// JFIF coefficients sum to 65536. Round at bit 15 before shifting.
+func luminance(c &Color) uint32 {
+	r, g, b, _ := c.RGBA()
+	return (r*19595 + g*38470 + b*7471 + 32768) >> 16
+}
+
+func GrayModel(c &Color) Gray {
+	return Gray{Y: uint8(luminance(c)>>8)}
+}
+
+func Gray16Model(c &Color) Gray16 {
+	return Gray16{Y: uint16(luminance(c))}
+}

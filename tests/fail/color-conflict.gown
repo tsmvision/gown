@@ -1,0 +1,14 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func main() {
+	p := palette.WebSafe()
+	r := &p
+	c := color.Black()
+	p.Set(0, c)
+	r.At(0)
+}

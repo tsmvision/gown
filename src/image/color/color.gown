@@ -1,0 +1,68 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/color/color.go.
+// See src/slices/LICENSE and PATENTS.
+
+package color
+
+// RGBA returns premultiplied channels from 0 to 65535.
+// A component of a valid color cannot exceed its alpha.
+type Color interface {
+	RGBA() (uint32, uint32, uint32, uint32)
+}
+
+type RGBA struct { R uint8; G uint8; B uint8; A uint8 }
+type RGBA64 struct { R uint16; G uint16; B uint16; A uint16 }
+type NRGBA struct { R uint8; G uint8; B uint8; A uint8 }
+type NRGBA64 struct { R uint16; G uint16; B uint16; A uint16 }
+type Alpha struct { A uint8 }
+type Alpha16 struct { A uint16 }
+type Gray struct { Y uint8 }
+type Gray16 struct { Y uint16 }
+
+func expand(v uint8) uint32 {
+	return uint32(v)*257
+}
+
+func (c &RGBA) RGBA() (uint32, uint32, uint32, uint32) {
+	return expand(c.R), expand(c.G), expand(c.B), expand(c.A)
+}
+
+func (c &RGBA64) RGBA() (uint32, uint32, uint32, uint32) {
+	return uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A)
+}
+
+func (c &NRGBA) RGBA() (uint32, uint32, uint32, uint32) {
+	a := uint32(c.A)
+	return expand(c.R)*a/255, expand(c.G)*a/255, expand(c.B)*a/255, expand(c.A)
+}
+
+func (c &NRGBA64) RGBA() (uint32, uint32, uint32, uint32) {
+	a := uint32(c.A)
+	return uint32(c.R)*a/65535, uint32(c.G)*a/65535, uint32(c.B)*a/65535, a
+}
+
+func (c &Alpha) RGBA() (uint32, uint32, uint32, uint32) {
+	a := expand(c.A)
+	return a, a, a, a
+}
+
+func (c &Alpha16) RGBA() (uint32, uint32, uint32, uint32) {
+	a := uint32(c.A)
+	return a, a, a, a
+}
+
+func (c &Gray) RGBA() (uint32, uint32, uint32, uint32) {
+	y := expand(c.Y)
+	return y, y, y, 65535
+}
+
+func (c &Gray16) RGBA() (uint32, uint32, uint32, uint32) {
+	y := uint32(c.Y)
+	return y, y, y, 65535
+}
+
+func Black() Gray16 { return Gray16{Y: 0} }
+func White() Gray16 { return Gray16{Y: 65535} }
+func Transparent() Alpha16 { return Alpha16{A: 0} }
+func Opaque() Alpha16 { return Alpha16{A: 65535} }

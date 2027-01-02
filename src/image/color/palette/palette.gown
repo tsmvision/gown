@@ -1,0 +1,53 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/color/palette/gen.go.
+// See src/slices/LICENSE and PATENTS.
+package palette
+
+import "image/color"
+
+// Plan9 builds a fresh table in the order used by the Plan 9 colormap.
+func Plan9() color.Palette {
+	p := color.NewPalette(256)
+	i := 0
+	for r := 0; r < 4; r++ {
+		for v := 0; v < 4; v++ {
+			j := v-r
+			for g := 0; g < 4; g++ {
+				for b := 0; b < 4; b++ {
+					den := r
+					if g > den { den = g }
+					if b > den { den = b }
+					rr := 17*v
+					gg := rr
+					bb := rr
+					if den != 0 {
+						num := 17*(4*den+v)
+						rr = r*num/den
+						gg = g*num/den
+						bb = b*num/den
+					}
+					c := color.RGBA{R: uint8(rr), G: uint8(gg), B: uint8(bb), A: 255}
+					p.Set(i+(j&15), c)
+					j++
+				}
+			}
+			i += 16
+		}
+	}
+	return p
+}
+
+// WebSafe returns a fresh 6 by 6 by 6 color cube.
+func WebSafe() color.Palette {
+	p := color.NewPalette(216)
+	for r := 0; r < 6; r++ {
+		for g := 0; g < 6; g++ {
+			for b := 0; b < 6; b++ {
+				c := color.RGBA{R: uint8(51*r), G: uint8(51*g), B: uint8(51*b), A: 255}
+				p.Set(36*r+6*g+b, c)
+			}
+		}
+	}
+	return p
+}

@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 74 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 76 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -65,6 +65,8 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
+| [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
+| [image/color/palette](../src/image/color/palette/palette.gown) | [Plan9 and WebSafe](language.md#converting-colors-and-choosing-a-palette) | Each call constructs an independent table in Go palette order. |
 | [archive/zip](../src/archive/zip/struct.gown) | [NewReader, OpenReader, Reader, ReadCloser, File, FileHeader, Member, DataOffset, Open, OpenRaw, Read, Close, Store, Deflate and three errors](language.md#reading-zip-and-zip64-archives). [NewWriter, Writer, Create, CreateHeader, SetOffset, SetComment, Write, Flush and Close](language.md#writing-zip-and-zip64-archives) | Entries borrow the writer exclusively. The directory owns compressed bytes. Each member opens an independent cursor. ZIP64 single-disk input, UTF-8 names and signed or unsigned descriptors. No encrypted files, multi-volume sets or extraction. |
 | [archive/tar](../src/archive/tar/common.gown) | [Header, type and format constants, NewReader, Next, Read, NewWriter, WriteHeader, Write, Flush, Close and four sentinel errors](language.md#reading-and-writing-ustar-archives) | Streaming ASCII USTAR with owned metadata and a borrowed endpoint. ModTime uses whole Unix seconds. No extraction, GNU, PAX or sparse entries. |
 | [compress/zlib](../src/compress/zlib/reader.gown) | [NewReader, NewReaderDict, NewWriter, NewWriterLevel, NewWriterLevelDict, Writer, Read, Write, Flush and Close](language.md#reading-and-writing-zlib-streams). Five level constants, ErrHeader, ErrDictionary and ErrChecksum | Borrow one endpoint exclusively. Copy preset history, validate dictionary identity and verify the Adler-32 trailer at EOF. Reset remains open. |
@@ -132,6 +134,30 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the color and palette comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). [The Gown driver](../tests/stdlib/color.gown) runs the same component grids as [the Go driver](../tests/stdlib/color-oracle.go). These include 165,464 RGB and YCbCr combinations, 3,971,136 CMYK combinations, 4,096 additional samples, eleven model functions, both palettes in full and 8,192 nearest-color queries. The Go driver supplies a custom Color so both implementations use the RGBA method. This exercises conversion through an interface. Go's concrete-type shortcuts are outside the comparison.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/color
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/color-oracle.go)"
+go run tests/stdlib/color-oracle.go
+"$GOWN" emit-llvm tests/stdlib/color.gown > "$base/color.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/color.ll" -o "$base/color-$level"
+    : > "$base/result.bin"
+    "$base/color-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    cmp "$base/want.bin" "$base/result.bin"
+    wc -c "$base/result.bin"
+done
+```
+
+Expect 15,092,216 identical bytes at each optimization level.
 
 ## Reproduce the ZIP writer comparison
 

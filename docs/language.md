@@ -1869,6 +1869,33 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Converting colors and choosing a palette
+
+Import `"image/color"` and `"image/color/palette"` with the alloc or std profile. A borrowed `&color.Color` supplies `RGBA() (uint32, uint32, uint32, uint32)`. It reports 16-bit red, green, blue and alpha channels. Each color channel is multiplied by alpha. RGBA and RGBA64 already store premultiplied values. NRGBA and NRGBA64 store straight channels.
+
+```gown
+package main
+
+import (
+    "image/color"
+    "image/color/palette"
+)
+
+func main() {
+    pixel := color.NRGBA{R: 255, A: 128}
+    c := color.RGBAModel(pixel)
+    println(int(c.R))
+    web := palette.WebSafe()
+    nearest, ok := web.Convert(pixel)
+    if !ok { return }
+    web.Set(0, nearest)
+}
+```
+
+This prints `128`. Each model is a typed function. Use `RGBAModel`, `RGBA64Model`, `NRGBAModel`, `NRGBA64Model`, `GrayModel`, `Gray16Model`, `AlphaModel`, `Alpha16Model`, `YCbCrModel`, `NYCbCrAModel` or `CMYKModel` with a shared color. Models read the RGBA channels. An unnecessary round trip through the interface can change straight or YCbCr values, especially at zero alpha. Keep a value of the desired type directly to preserve its original components.
+
+`RGBToYCbCr`, `YCbCrToRGB`, `RGBToCMYK` and `CMYKToRGB` take and return uint8 components. `Black()`, `White()`, `Opaque()` and `Transparent()` return independent values. `palette.Plan9()` and `palette.WebSafe()` return owned palettes with 256 and 216 entries. `color.NewPalette(n)` creates a zeroed table. Use `Len()`, `Set(i, c)`, `At(i)`, `Index(c)` and `Convert(c)`. Set returns false for an invalid index. At and Convert return an RGBA64 and a success flag. Index picks the earliest closest entry, using all four channels. On an empty table Index returns zero and Convert returns false.
+
 ## Writing ZIP and ZIP64 archives
 
 `zip.NewWriter(&mut dst)` borrows its destination exclusively in the alloc and std profiles. `Create(name)` copies the name and defaults to DEFLATE. `CreateHeader(header)` consumes a `zip.FileHeader` with `zip.Store` or `zip.Deflate`. A trailing slash creates an empty directory. Give each member a relative path with forward slashes.

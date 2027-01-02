@@ -1,0 +1,14 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+type Bad struct { X int }
+func (x &mut Bad) RGBA() (uint32, uint32, uint32, uint32) { return 1, 2, 3, 4 }
+
+func main() {
+	x := Bad{}
+	color.RGBAModel(x)
+}

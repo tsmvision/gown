@@ -1,0 +1,101 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/color/ycbcr.go.
+// See src/slices/LICENSE and PATENTS.
+
+// JFIF full-range fixed-point conversion. Round before saturating.
+func clamp8(v int) uint8 {
+	if v <= 0 { return 0 }
+	if v >= 255 { return 255 }
+	return uint8(v)
+}
+
+func RGBToYCbCr(r, g, b uint8) (uint8, uint8, uint8) {
+	rr := int(r)
+	gg := int(g)
+	bb := int(b)
+	y := (19595*rr + 38470*gg + 7471*bb + 32768) >> 16
+	cb := (32768*bb - 11056*rr - 21712*gg + 8421376) >> 16
+	cr := (32768*rr - 27440*gg - 5328*bb + 8421376) >> 16
+	return uint8(y), clamp8(cb), clamp8(cr)
+}
+
+func clamp16(v int) uint32 {
+	if v <= 0 { return 0 }
+	if v >= 65535 { return 65535 }
+	return uint32(v)
+}
+
+func ycbcr(y, cb, cr uint8) (uint32, uint32, uint32) {
+	yy := int(y)*65793
+	u := int(cb)-128
+	v := int(cr)-128
+	return clamp16((yy+91881*v)>>8), clamp16((yy-22554*u-46802*v)>>8), clamp16((yy+116130*u)>>8)
+}
+
+func YCbCrToRGB(y, cb, cr uint8) (uint8, uint8, uint8) {
+	r, g, b := ycbcr(y, cb, cr)
+	return uint8(r>>8), uint8(g>>8), uint8(b>>8)
+}
+
+type YCbCr struct { Y uint8; Cb uint8; Cr uint8 }
+
+func (c &YCbCr) RGBA() (uint32, uint32, uint32, uint32) {
+	r, g, b := ycbcr(c.Y, c.Cb, c.Cr)
+	return r, g, b, 65535
+}
+
+func YCbCrModel(c &Color) YCbCr {
+	r, g, b, _ := c.RGBA()
+	y, u, v := RGBToYCbCr(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	return YCbCr{Y: y, Cb: u, Cr: v}
+}
+
+type NYCbCrA struct { YCbCr; A uint8 }
+
+func (c &NYCbCrA) RGBA() (uint32, uint32, uint32, uint32) {
+	part := c.YCbCr
+	r, g, b := ycbcr(part.Y, part.Cb, part.Cr)
+	a := expand(c.A)
+	return r*a/65535, g*a/65535, b*a/65535, a
+}
+
+func NYCbCrAModel(c &Color) NYCbCrA {
+	r, g, b, a := straight(c)
+	y, u, v := RGBToYCbCr(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	return NYCbCrA{YCbCr: YCbCr{Y: y, Cb: u, Cr: v}, A: uint8(a>>8)}
+}
+
+func RGBToCMYK(r, g, b uint8) (uint8, uint8, uint8, uint8) {
+	rr := uint32(r)
+	gg := uint32(g)
+	bb := uint32(b)
+	w := rr
+	if w < gg { w = gg }
+	if w < bb { w = bb }
+	if w == 0 { return 0, 0, 0, 255 }
+	return uint8((w-rr)*255/w), uint8((w-gg)*255/w), uint8((w-bb)*255/w), uint8(255-w)
+}
+
+func cmyk(c, m, y, k uint8) (uint32, uint32, uint32) {
+	w := 65535-expand(k)
+	return (65535-expand(c))*w/65535, (65535-expand(m))*w/65535, (65535-expand(y))*w/65535
+}
+
+func CMYKToRGB(c, m, y, k uint8) (uint8, uint8, uint8) {
+	r, g, b := cmyk(c, m, y, k)
+	return uint8(r>>8), uint8(g>>8), uint8(b>>8)
+}
+
+type CMYK struct { C uint8; M uint8; Y uint8; K uint8 }
+
+func (c &CMYK) RGBA() (uint32, uint32, uint32, uint32) {
+	r, g, b := cmyk(c.C, c.M, c.Y, c.K)
+	return r, g, b, 65535
+}
+
+func CMYKModel(c &Color) CMYK {
+	r, g, b, _ := c.RGBA()
+	cc, mm, yy, kk := RGBToCMYK(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	return CMYK{C: cc, M: mm, Y: yy, K: kk}
+}

@@ -1,0 +1,11 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func main() {
+	v := color.Gray16{Y: 17}
+	y := color.YCbCr{Y: v.Y}
+}

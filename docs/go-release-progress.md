@@ -326,6 +326,10 @@ Step 09 adds [ZIP and ZIP64 readers](language.md#reading-zip-and-zip64-archives)
 
 Step 09 extends [ZIP and ZIP64 writing](language.md#writing-zip-and-zip64-archives) within the same 74 development imports. Go read 112 Gown archives and a 65,536-entry ZIP64 archive at both optimization levels. Stored files and the ZIP64 archive matched byte for byte. The fixture released all 178 acquisitions. Local checks passed 800 workspace tests, 137 native programs, 1,389 diagnostics, 134 sanitizer cases and 30 writer rejections on four commands. One compiler timeout under concurrent test load did not recur on replay or on the full 512-mutation rerun with the same timeout. Continue with image/color and image/color/palette. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 304](https://github.com/tsmvision/gown/actions/runs/53258626662) at `003fbc6` is checking ZIP writers. [Run 301](https://github.com/tsmvision/gown/actions/runs/53252932998) at `0696df1` remains the latest fully qualified revision with 72 imports.
+
+Step 09 adds [color and palette operations](language.md#converting-colors-and-choosing-a-palette) for 76 development imports. The Go comparison matched all 15,092,216 bytes at O0 and O2. It covers the component grids, all 472 predefined palette entries and 8,192 lookups. The native test released four allocations. Local checks passed 13 library tests, four color tests, the manual, the sanitizer case, the standard installation probe and 20 rejections on all four CLI paths. The comparison covers the borrowed Color protocol. Concrete type shortcuts and dynamic models remain open. Continue with image geometry and pixel buffers. Homebrew stays at `44d0b33` with 45 imports.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

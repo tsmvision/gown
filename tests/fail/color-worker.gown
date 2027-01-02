@@ -1,0 +1,12 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func main() {
+	p := palette.Plan9()
+	r := &p
+	go func() { r.At(1) }()
+}

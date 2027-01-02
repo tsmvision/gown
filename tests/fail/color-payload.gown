@@ -1,0 +1,11 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func main() {
+	p := color.NewPalette(1)
+	p.Set(0, 1)
+}

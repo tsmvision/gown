@@ -1,0 +1,146 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/color/ycbcr_test.go and color_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image/color"
+	"image/color/palette"
+	"os"
+)
+
+// Include both directions of each color-space transform on the Go grids.
+func transforms() []byte {
+	p := make([]byte, 165464*85)
+	i := 0
+	for x := 0; x < 256; x += 7 {
+		for y := 0; y < 256; y += 5 {
+			for z := 0; z < 256; z += 3 {
+				xx := uint8(x)
+				yy := uint8(y)
+				zz := uint8(z)
+				a, b, c := color.RGBToYCbCr(xx, yy, zz)
+				p[i] = a
+				p[i+1] = b
+				p[i+2] = c
+				r, g, blue := color.YCbCrToRGB(xx, yy, zz)
+				p[i+3] = r
+				p[i+4] = g
+				p[i+5] = blue
+				cyan, magenta, yellow, black := color.RGBToCMYK(xx, yy, zz)
+				p[i+6] = cyan
+				p[i+7] = magenta
+				p[i+8] = yellow
+				p[i+9] = black
+				s, t, u := color.CMYKToRGB(cyan, magenta, yellow, black)
+				p[i+10] = s
+				p[i+11] = t
+				p[i+12] = u
+				i += 13
+				for k := 0; k < 256; k += 11 {
+					h, j, l := color.CMYKToRGB(xx, yy, zz, uint8(k))
+					p[i] = h
+					p[i+1] = j
+					p[i+2] = l
+					i += 3
+				}
+			}
+		}
+	}
+	return p
+}
+
+func channels(out &mut bytes.Buffer, c &color.Color) {
+	r, g, b, a := c.RGBA()
+	p := make([]byte, 8)
+	binary.LittleEndian.PutUint16(&mut p, uint16(r))
+	binary.LittleEndian.PutUint16(&mut p[2:], uint16(g))
+	binary.LittleEndian.PutUint16(&mut p[4:], uint16(b))
+	binary.LittleEndian.PutUint16(&mut p[6:], uint16(a))
+	out.Write(p)
+}
+
+func table(out &mut bytes.Buffer, p &color.Palette) {
+	for i := 0; i < p.Len(); i++ {
+		c, ok := p.At(i)
+		if !ok { println("missing color"); return }
+		channels(out, c)
+	}
+}
+
+func closest(out &mut bytes.Buffer, p &color.Palette, c &color.Color) {
+	idx := p.Index(c)
+	pixel, ok := p.Convert(c)
+	if !ok { println("empty") }
+	out.WriteByte(idx)
+	channels(out, pixel)
+}
+
+func models(out &mut bytes.Buffer, c &color.Color) {
+	c0 := color.RGBAModel(c)
+	channels(out, c0)
+	c1 := color.RGBA64Model(c)
+	channels(out, c1)
+	c2 := color.NRGBAModel(c)
+	channels(out, c2)
+	c3 := color.NRGBA64Model(c)
+	channels(out, c3)
+	c4 := color.AlphaModel(c)
+	channels(out, c4)
+	c5 := color.Alpha16Model(c)
+	channels(out, c5)
+	c6 := color.GrayModel(c)
+	channels(out, c6)
+	c7 := color.Gray16Model(c)
+	channels(out, c7)
+	c8 := color.YCbCrModel(c)
+	channels(out, c8)
+	c9 := color.NYCbCrAModel(c)
+	channels(out, c9)
+	c10 := color.CMYKModel(c)
+	channels(out, c10)
+}
+
+func sample(out &mut bytes.Buffer, plan, web &color.Palette, i int) {
+	r := uint8((i*47+21)%256)
+	g := uint8((i*29+1)%256)
+	b := uint8((i*13+76)%256)
+	a := uint8(i%256)
+	r16 := uint16((i*3113+1597)%65536)
+	g16 := uint16((i*31847+211)%65536)
+	b16 := uint16((i*479+603)%65536)
+	a16 := uint16((i*1231)%65536)
+	x := color.RGBA{R: r, G: g, B: b, A: a}
+	y := color.NRGBA{R: r, G: g, B: b, A: a}
+	z := color.RGBA64{R: r16, G: g16, B: b16, A: a16}
+	n := color.NRGBA64{R: r16, G: g16, B: b16, A: a16}
+	v := color.YCbCr{Y: r, Cb: g, Cr: b}
+	w := color.NYCbCrA{YCbCr: v, A: a}
+	k := color.CMYK{C: r, M: g, Y: b, K: a}
+	channels(out, x)
+	channels(out, y)
+	channels(out, z)
+	channels(out, n)
+	channels(out, v)
+	channels(out, w)
+	channels(out, k)
+	models(out, y)
+	models(out, n)
+	closest(out, plan, n)
+	closest(out, web, n)
+}
+
+func main() {
+	var out bytes.Buffer
+	t := transforms()
+	out.Write(t)
+	plan := palette.Plan9()
+	web := palette.WebSafe()
+	table(&mut out, plan)
+	table(&mut out, web)
+	for i := 0; i < 4096; i++ { sample(&mut out, plan, web, i) }
+	if os.WriteFile("target/stdlib-research/color/result.bin", out.Bytes(), 384) != nil { println("output") }
+}

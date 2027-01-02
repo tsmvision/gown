@@ -1,0 +1,10 @@
+package main
+
+import (
+	"image/color"
+	"image/color/palette"
+)
+
+func main() {
+	x := color.RGBA{R: 256}
+}
