@@ -1,0 +1,11 @@
+package main
+
+import "time"
+
+func main() {
+	var z time.Location
+	t := time.Unix(0, 0)
+	v := &z
+	z = time.Local
+	v.String()
+}

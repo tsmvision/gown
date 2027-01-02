@@ -229,6 +229,7 @@ CASES = {
     "tests/pass/go-timeunits.gown": "ok\n",
     "tests/pass/go-duration.gown": "ok\n",
     "tests/pass/go-timelayout.gown": "ok\n",
+    "tests/pass/go-dates.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

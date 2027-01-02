@@ -1,0 +1,7 @@
+package main
+
+import "time"
+
+const invalid = time.UTC + time.Local
+
+func main() {}

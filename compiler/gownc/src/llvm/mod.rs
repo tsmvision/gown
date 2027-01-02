@@ -60,6 +60,7 @@ fn ty(t: Ty) -> String {
         Ty::Bool | Ty::Signal | Ty::DiscardWriter | Ty::ReflectType | Ty::CorruptInput(_) => {
             "i64".into()
         }
+        Ty::Location => "i128".into(),
         Ty::Instant => "%instant".into(),
         Ty::Number(k) => format!("i{}", k.bits()),
         Ty::Float(k) => format!("i{}", k.bits()),

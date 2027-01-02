@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Calendar arithmetic checks
+
+[Calendar tests](../tests/pass/go-dates.gown) check normalization, location equality, lossless fixed names, out-of-range names, offset seconds and reused inputs. Expect 16 allocations, 16 releases and 15 resizes. [Compiler checks](../compiler/gownc/tests/dates.rs) enforce the std profile, test an alias and reject 15 invalid calls, operations and borrow conflicts. Run the [calendar comparison](standard-library.md#reproduce-the-calendar-arithmetic-comparison). The [desktop tests](../tests/desktop.py) distinguish a calendar day from exactly 24 hours. Check local noon before and after both 2024 transitions, with 23 and 25 elapsed hours in Los Angeles and 24 in Seoul.
+
 ## Calendar layout checks
 
 [The fixture](../tests/pass/go-timelayout.gown) checks month lengths, day zero, leap centuries, day-of-year conflicts, nanosecond truncation, optional fractions, numeric offset fields, abbreviated zones, literal names and buffer prefixes. Expect 43 allocations, 43 releases and 81 resizes. The [compiler tests](../compiler/gownc/tests/timelayout.rs) cover ten invalid uses including access to a moved destination or a live view. Repeat [the layout comparison](standard-library.md#reproduce-the-calendar-layout-comparison), the duration comparison and the earlier calendar checks.

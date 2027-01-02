@@ -164,6 +164,7 @@ pub(crate) enum Ty {
     Cancel,
     WaitGroup,
     Signal,
+    Location,
     Instant,
     Database,
     Driver,

@@ -236,6 +236,30 @@ define internal { i64, i64, i64, i64, i64, i64 } @gown.time.parts(ptr %t) {
   ret { i64, i64, i64, i64, i64, i64 } %out
 }
 
+; A location is an opaque pair of signed words. Keep the abbreviation
+; in the low half. Zero denotes UTC, all ones denotes the host location.
+define internal i128 @gown.time.buildLocation(i64 %offset, i64 %zone) {
+  %z = zext i64 %zone to i128
+  %o = zext i64 %offset to i128
+  %upper = shl i128 %o, 64
+  %code = or i128 %upper, %z
+  %local = icmp eq i64 %zone, -1
+  %location = select i1 %local, i128 -1, i128 %code
+  ret i128 %location
+}
+
+define internal { i64, i64 } @gown.time.locationParts(ptr %p) {
+  %location = load i128, ptr %p, align 8
+  %zone = trunc i128 %location to i64
+  %upper = lshr i128 %location, 64
+  %raw = trunc i128 %upper to i64
+  %local = icmp eq i64 %zone, -1
+  %offset = select i1 %local, i64 0, i64 %raw
+  %a = insertvalue { i64, i64 } zeroinitializer, i64 %offset, 0
+  %b = insertvalue { i64, i64 } %a, i64 %zone, 1
+  ret { i64, i64 } %b
+}
+
 define internal %instant @gown.time.Now() {
   %now = call i64 @clock.now()
   %stamp = call %instant @clock.wall(i64 %now)

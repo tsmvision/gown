@@ -4117,6 +4117,26 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Calendar dates and time zones
+
+Use `time.Date(year, month, day, hour, minute, second, nanosecond, loc)` to normalize a set of calendar fields. Use `Time.AddDate(years, months, days)` to move the calendar in the timestamp's own location. For instance, adding one month to January 31 in 2023 produces March 3, since February has 28 days.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    t := time.Date(2023, time.January, 31, 7, 30, 0, 0, time.UTC)
+    next := t.AddDate(0, 1, 0)
+    println(next.Format(time.DateOnly))
+}
+```
+
+A zero `time.Location` means `time.UTC`. Use `time.Local` for the host's zone. A calendar day across a daylight saving transition can take 23 or 25 hours. Use `t.Add(24*time.Hour)` for an exact elapsed interval.
+
+`loc, err := time.FixedZone("NPT", 20700)` makes a location at a fixed offset in seconds east of UTC. Check the error before use. Names can occupy up to seven bytes. The location keeps its own copy. `t.In(loc)` changes the location while preserving the instant, `t.Location()` retrieves it, and `loc.String()` returns its name. Locations support equality. Integer offsets cannot stand in for locations.
+
 ### Calendar layouts and appended text
 
 `time.Parse` rejects impossible dates, including day zero. The ordinal forms `002` and `__2` count from January 1 with zero or space padding. When both a calendar date and ordinal appear, they must agree. Layouts with a period or comma may use zero digits for a required fraction or nines for an optional fraction. Extra input precision is truncated to nanoseconds.

@@ -24,7 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. General location loading remains open. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -140,6 +140,33 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the calendar arithmetic comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison) on a Unix host with zone data. The [Go reference](../tests/stdlib/calendar-oracle.go) and [Gown driver](../tests/stdlib/calendar.gown) exercise 2,048 sets of out-of-range fields in local time, UTC and a fixed offset with seconds. They also check the missing and repeated hours during the US daylight saving transitions of 2024. The reference labels the host location `Local` on every host.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/calendar
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/calendar-oracle.go)"
+go build -o "$base/oracle" tests/stdlib/calendar-oracle.go
+"$GOWN" emit-llvm tests/stdlib/calendar.gown > "$base/calendar.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/calendar.ll" -o "$base/calendar-$level"
+    for zone in UTC America/New_York America/Los_Angeles Europe/Berlin Asia/Seoul
+    do
+        TZ="$zone" "$base/oracle" > "$base/want.txt"
+        TZ="$zone" "$base/calendar-$level" > "$base/result.txt"
+        cmp "$base/want.txt" "$base/result.txt"
+        echo "$zone -O$level"
+        wc -l "$base/result.txt"
+    done
+done
+```
+
+Expect 12,298 timestamps per zone, each with four lines for Unix seconds, nanoseconds, civil time with numeric offset and location name. Compare 49,192 lines per zone and 245,960 per build. The [desktop zone fixture](../tests/data/time/zones.gown) supplies a separate check on Windows using controlled host rules.
 
 ## Reproduce the calendar layout comparison
 

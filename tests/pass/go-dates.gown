@@ -1,0 +1,43 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func checkZone(z time.Location) {
+	if z != time.Local || z.String() != "Local" { println("local") }
+}
+
+func main() {
+	var utc time.Location
+	if utc != time.UTC || utc == time.Local || utc.String() != "UTC" { println("zero") }
+	checkZone(time.Local)
+	local := time.Date(2024, time.July, 1, 12, 0, 0, 0, time.Local)
+	checkZone(local.Location())
+	t := time.Date(2024, time.March, 0, 0, 0, 0, -1, time.UTC)
+	if t.Format(time.RFC3339Nano) != "2024-02-28T23:59:59.999999999Z" { println("normalized") }
+	first := time.Date(2023, time.January, 31, 7, 30, 0, 123, utc)
+	next := first.AddDate(0, 1, 0)
+	if next.Format(time.DateOnly) != "2023-03-03" || next.Nanosecond() != 123 { println("calendar") }
+	leap := time.Date(2020, 14, 29, 1, 60, 70, 1100000000, utc)
+	if leap.Format(time.RFC3339Nano) != "2021-03-01T02:01:11.1Z" { println("fields") }
+
+	name := "Offset"
+	zone, err := time.FixedZone(name, 20730)
+	if err != nil { println(err); return }
+	name = "changed"
+	localized := first.In(zone)
+	got := localized.Location()
+	if got != zone || got == utc || got.String() != "Offset" { println("location") }
+	label, offset := localized.Zone()
+	if label != "Offset" || offset != 20730 || !first.Equal(localized) || first == localized { println("identity") }
+	day := localized.AddDate(0, 0, 1)
+	if day.Sub(localized) != 24*time.Hour || day.Location() != zone { println("fixed") }
+	empty, bad := time.FixedZone("", -12600)
+	if bad != nil || empty.String() != "" { println("unnamed") }
+	zero, problem := time.FixedZone("Too long", 0)
+	if problem == nil || zero != utc { println("zone length") }
+	println("ok")
+}

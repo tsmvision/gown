@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	var z time.Location
+	t := time.Unix(0, 0)
+	time.Date(2024, 1, 1)
+}

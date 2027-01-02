@@ -288,6 +288,7 @@ impl Table {
         if let Some(receiver) = match ty {
             Ty::Conn => Some("net.Conn"),
             Ty::Listener => Some("net.Listener"),
+            Ty::Location => Some("time.Location"),
             Ty::Instant => Some("time.Time"),
             Ty::BytesReader => Some("bytes.Reader"),
             Ty::StringReader => Some("strings.Reader"),
@@ -803,6 +804,7 @@ fn lower_declarations(
                         | Ty::Context
                         | Ty::Cancel
                         | Ty::WaitGroup
+                        | Ty::Location
                         | Ty::Instant
                 )
             {
@@ -1131,6 +1133,7 @@ impl Builder<'_> {
             Ty::Cancel => "context.CancelFunc".into(),
             Ty::WaitGroup => "sync.WaitGroup".into(),
             Ty::Signal => "struct{}".into(),
+            Ty::Location => "time.Location".into(),
             Ty::Instant => "time.Time".into(),
             Ty::File => "os.File".into(),
             Ty::Conn => "net.Conn".into(),
@@ -2953,6 +2956,7 @@ impl Builder<'_> {
                             | Ty::Error
                             | Ty::Channel(_)
                             | Ty::Signal
+                            | Ty::Location
                             | Ty::Instant
                             | Ty::ReflectType
                     ) && matches!(op, Op::Eq | Op::Ne))

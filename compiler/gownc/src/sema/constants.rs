@@ -126,6 +126,7 @@ fn binary(op: Op, a: Constant, b: Constant, at: Span) -> Result<Constant> {
     }
     let err = || at.error("E102", "incompatible operands in a constant expression");
     let k = match (a.ty, b.ty) {
+        (Ty::Location, Ty::Location) if matches!(op, Op::Eq | Op::Ne) => Integer::Int,
         (Ty::Bool, Ty::Bool) => {
             if let Some(d) = op.bool_bit_error(at) {
                 return Err(d);

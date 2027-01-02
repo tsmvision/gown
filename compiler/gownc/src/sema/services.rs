@@ -152,6 +152,17 @@ impl Table {
             message: crate::Message::Instant,
             direction: crate::Direction::Receive,
         });
+        self.types.insert("time.Location".into(), Ty::Location);
+        for (name, value) in [("UTC", 0), ("Local", -1)] {
+            self.constants.insert(
+                format!("time.{name}"),
+                constants::Constant {
+                    value,
+                    ty: Ty::Location,
+                    at,
+                },
+            );
+        }
         self.types.insert("time.Time".into(), Ty::Instant);
         self.types.insert("time.Duration".into(), Ty::INT);
         self.types.insert("time.Month".into(), Ty::INT);

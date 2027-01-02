@@ -174,6 +174,7 @@ impl Table {
                         "time/calendar.gown",
                         "time/units.gown",
                         "time/duration.gown",
+                        "time/date.gown",
                         "time/zone.gown",
                         "time/layout.gown",
                         "time/parse.gown",
@@ -556,6 +557,13 @@ impl Table {
             }
             if package == "time" {
                 let word = (Mode::Value, Ty::INT);
+                package_scope.types.insert("Location".into(), Ty::Location);
+                package_scope.register("buildLocation", &[word; 2], &[Ty::Location]);
+                package_scope.register(
+                    "locationParts",
+                    &[(Mode::Shared, Ty::Location)],
+                    &[Ty::INT; 2],
+                );
                 package_scope.types.insert("Time".into(), Ty::Instant);
                 package_scope.register("hostZone", &[word], &[Ty::INT; 7]);
                 package_scope.register("nowInstant", &[], &[Ty::Instant]);
@@ -785,6 +793,7 @@ impl Table {
                         _ => format!("unicode.{name}"),
                     },
                     ("hex", "invalidByteMessage") => "hex.InvalidByteError.Error".into(),
+                    ("time", "LocationString") => "time.Location.String".into(),
                     ("time", name) => match name.strip_prefix("Time") {
                         Some(method) => format!("time.Time.{method}"),
                         None => format!("time.{name}"),
@@ -816,6 +825,8 @@ impl Table {
             if package == "time" {
                 symbols.insert("compose".into(), "time.compose".into());
                 symbols.insert("parts".into(), "time.parts".into());
+                symbols.insert("buildLocation".into(), "time.buildLocation".into());
+                symbols.insert("locationParts".into(), "time.locationParts".into());
                 symbols.insert("hostZone".into(), "time.hostZone".into());
                 symbols.insert("nowInstant".into(), "time.Now".into());
                 symbols.insert("shiftInstant".into(), "time.Time.Add".into());

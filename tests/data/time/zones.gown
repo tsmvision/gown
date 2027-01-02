@@ -9,6 +9,17 @@ func zoneAt(sec int64) {
 	println(offset)
 }
 
+// AddDate preserves noon. A calendar day spanning a transition may
+// have a different duration than the same day's 24-hour interval.
+func calendarDay(month, day int) {
+	t := time.Date(2024, month, day, 12, 0, 0, 0, time.Local)
+	next := t.AddDate(0, 0, 1)
+	elapsed := t.Add(24*time.Hour)
+	println(next.Hour())
+	println(next.Sub(t)/time.Hour)
+	println(elapsed.Hour())
+}
+
 func main() {
 	zoneAt(-1221681866)
 	zoneAt(0)
@@ -17,4 +28,6 @@ func main() {
 	zoneAt(1268560800)
 	zoneAt(1289120399)
 	zoneAt(1289120400)
+	calendarDay(time.March, 9)
+	calendarDay(time.November, 2)
 }
