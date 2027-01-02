@@ -86,9 +86,13 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Regular expression capture storage
+
+The [compiler](../src/regexp/compile.gown) records opening and closing offsets with instruction arguments `2*k` and `2*k+1` for group k. A capture cannot change which path matches. [Submatch search](../src/regexp/submatch.gown) first locates the complete match and then follows the same priorities once per group. Each replay starts at the known byte boundary with the preceding rune available for context. The queues store one offset pair per dense entry and one per pending branch. Reusing them limits scratch space to the program size. Search time grows with the number of groups. Output storage grows with the number and size of the returned captures.
+
 ## Regular expression compilation and execution
 
-[Compile](../src/regexp/compile.gown) reserves at most three instructions per pattern byte plus the fail, empty and success slots. Each instruction occupies three integer words for operation, destination and argument. The class buffer reserves two words per pattern byte. A group stack holds four integers per open group. Compilation rejects input above 65,536 bytes or 1,000 open groups and releases partial storage on a syntax error.
+[Compile](../src/regexp/compile.gown) reserves at most three instructions per pattern byte plus the fail, empty and success slots. Each instruction occupies three integer words for operation, destination and argument. The class buffer reserves two words per pattern byte. A group stack holds seven integers per open group, including a capture number and two flags for empty matches. Compilation rejects input above 65,536 bytes or 1,000 open groups and releases partial storage on a syntax error.
 
 [Search](../src/regexp/exec.gown) borrows the expression and either a byte slice or a string. Two queues alternate on decoded rune boundaries. Each stores a dense list of instructions and match starts, a sparse map from instruction index to list position and a stack for pending alternatives. Clearing the count invalidates stale positions. Even an empty cycle visits each instruction at most once per input boundary. Add the start instruction at each boundary until there is a candidate. A boolean search can then return immediately.
 

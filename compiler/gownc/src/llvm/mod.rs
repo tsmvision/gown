@@ -889,13 +889,18 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         } else {
             header.push_str(source);
         }
-        // A zero-length [][]string can be the only occurrence of []string.
+        // A zero-valued field may be the only mention of a nested slice.
         // Its recursive cleanup and clone still need the row helpers.
-        if let Some(&(_, info)) = collections.get(&owners::symbol(crate::OwnedItem::StringSlice)) {
-            let row = crate::OwnedItem::Text;
-            collections
-                .entry(owners::symbol(row))
-                .or_insert((row, info));
+        use crate::OwnedItem;
+        for (outer, row) in [
+            (OwnedItem::StringSlice, OwnedItem::Text),
+            (OwnedItem::ByteSlices, OwnedItem::Buffer(Element::Byte)),
+        ] {
+            if let Some(&(_, info)) = collections.get(&owners::symbol(outer)) {
+                collections
+                    .entry(owners::symbol(row))
+                    .or_insert((row, info));
+            }
         }
         for (k, info) in collections.into_values() {
             owners::helpers(&mut header, k, info);

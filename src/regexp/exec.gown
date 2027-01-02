@@ -6,12 +6,24 @@
 // index and a pending stack. A depth-first walk preserves branch priority
 // without recursing into nested groups. Stale sparse entries fail the
 // dense membership check once the queue count is reset.
-func addThread(code &[]int, q &mut []int, first, begin, flags int) {
-	width := len(q)/4
+// Submatch searches reserve a pair of offsets for each dense entry
+// and each pending branch. Ordinary searches need neither extension.
+func addThread(code &[]int, q &mut []int, first, begin, flags, group, pos, low, high int) {
+	width := 1+len(code)/3
 	top := 1
 	q[3*width+1] = first
+	if group > 0 {
+		q[6*width+2] = low
+		q[6*width+3] = high
+	}
 	for top > 0 {
 		pc := q[3*width+top]
+		a := -1
+		b := -1
+		if group > 0 {
+			a = q[6*width+2*top]
+			b = q[6*width+2*top+1]
+		}
 		top--
 		if pc == 0 { continue }
 		slot := 2*width+pc/3
@@ -22,11 +34,22 @@ func addThread(code &[]int, q &mut []int, first, begin, flags int) {
 		q[2*n-1] = pc
 		q[2*n] = begin
 		q[slot] = n
+		if group > 0 {
+			q[4*width+2*n] = a
+			q[4*width+2*n+1] = b
+		}
 		op := code[pc]
 		arg := code[pc+2]
 		if op == syntax.InstAlt {
 			top++
 			q[3*width+top] = arg
+			if group > 0 {
+				q[6*width+2*top] = a
+				q[6*width+2*top+1] = b
+			}
+		} else if op == syntax.InstCapture {
+			if arg == 2*group { a = pos }
+			if arg == 2*group+1 { b = pos }
 		} else if op == syntax.InstEmptyWidth {
 			if flags & arg == 0 { continue }
 		} else if op != syntax.InstNop {
@@ -34,6 +57,10 @@ func addThread(code &[]int, q &mut []int, first, begin, flags int) {
 		}
 		top++
 		q[3*width+top] = code[pc+1]
+		if group > 0 {
+			q[6*width+2*top] = a
+			q[6*width+2*top+1] = b
+		}
 	}
 }
 
@@ -65,24 +92,40 @@ func inClass(sets &[]int, index, r int) bool {
 	return negative
 }
 
+type candidate struct {
+	begin int
+	end int
+	low int
+	high int
+}
+
 // Drop lower-priority threads on the first match. Earlier threads already
 // enqueued for the next rune may still win. Longest keeps all threads that
 // start no later than the best match.
-func step(code, sets &[]int, q, next &mut []int, r, pos, flags int, longest bool, best, end &mut int) int {
+func step(code, sets &[]int, q, next &mut []int, r, pos, after, flags, group int, longest bool, best &mut candidate) int {
+	width := 1+len(code)/3
 	for j := 1; j <= q[0]; j++ {
 		pc := q[2*j-1]
 		begin := q[2*j]
-		if *best >= 0 && begin > *best { continue }
+		if best.begin >= 0 && begin > best.begin { continue }
 		op := code[pc]
 		arg := code[pc+2]
+		low := -1
+		high := -1
+		if group > 0 {
+			low = q[4*width+2*j]
+			high = q[4*width+2*j+1]
+		}
 		if op == syntax.InstMatch {
-			*best = begin
-			*end = pos
+			best.begin = begin
+			best.end = pos
+			best.low = low
+			best.high = high
 			if !longest { break }
 		}
 		if r < 0 { continue }
 		if op == syntax.InstRune1 && r == arg || op == syntax.InstRuneAnyNotNL && r != 10 || op == syntax.InstRune && inClass(sets, arg, r) {
-			addThread(code, next, code[pc+1], begin, flags)
+			addThread(code, next, code[pc+1], begin, flags, group, after, low, high)
 		}
 	}
 	q[0] = 0
@@ -110,30 +153,29 @@ func search(re &Regexp, data &[]byte, text &string, origin int, any bool) (int, 
 	size := 4*(1+len(re.code)/3)
 	left := make([]int, size)
 	right := make([]int, size)
-	return searchAt(re, data, text, origin, any, &mut left, &mut right)
+	return searchAt(re, data, text, origin, any, 0, &mut left, &mut right)
 }
 
-func searchAt(re &Regexp, data &[]byte, text &string, origin int, any bool, left, right &mut []int) (int, int) {
+func searchAt(re &Regexp, data &[]byte, text &string, origin int, any bool, group int, left, right &mut []int) (int, int) {
 	left[0] = 0
 	right[0] = 0
 	before := previousRune(data, text, origin)
 	even := true
 	limit := len(data)+len(text)
 	pos := origin
-	best := -1
-	end := -1
+	best := candidate{begin: -1, end: -1, low: -1, high: -1}
 	c, width := readRune(data, text, pos)
 	for pos <= limit {
 		after, n := readRune(data, text, pos+width)
 		flags := syntax.EmptyOpContext(c, after)
 		if even {
-			if best < 0 { addThread(re.code, left, re.start, pos, syntax.EmptyOpContext(before, c)) }
-			pending := step(re.code, re.sets, left, right, c, pos, flags, re.longest != 0, &mut best, &mut end)
-			if best >= 0 && (any || pending == 0) { break }
+			if best.begin < 0 { addThread(re.code, left, re.start, pos, syntax.EmptyOpContext(before, c), group, pos, -1, -1) }
+			pending := step(re.code, re.sets, left, right, c, pos, pos+width, flags, group, re.longest != 0, &mut best)
+			if best.begin >= 0 && (any || pending == 0) { break }
 		} else {
-			if best < 0 { addThread(re.code, right, re.start, pos, syntax.EmptyOpContext(before, c)) }
-			pending := step(re.code, re.sets, right, left, c, pos, flags, re.longest != 0, &mut best, &mut end)
-			if best >= 0 && (any || pending == 0) { break }
+			if best.begin < 0 { addThread(re.code, right, re.start, pos, syntax.EmptyOpContext(before, c), group, pos, -1, -1) }
+			pending := step(re.code, re.sets, right, left, c, pos, pos+width, flags, group, re.longest != 0, &mut best)
+			if best.begin >= 0 && (any || pending == 0) { break }
 		}
 		if width == 0 { break }
 		before = c
@@ -142,5 +184,6 @@ func searchAt(re &Regexp, data &[]byte, text &string, origin int, any bool, left
 		width = n
 		even = !even
 	}
-	return best, end
+	if group > 0 { return best.low, best.high }
+	return best.begin, best.end
 }

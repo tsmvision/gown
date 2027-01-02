@@ -1,0 +1,10 @@
+package main
+import ("regexp"; "slices")
+func main() {
+	r, e := regexp.Compile("(a)")
+	data := []byte{97}
+	items := r.FindAllSubmatch(data, -1)
+	v := slices.Take(&mut items, 0)
+	items = append(items, v)
+	println(len(v))
+}

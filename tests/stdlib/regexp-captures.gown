@@ -1,0 +1,84 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/all_test.go and find_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
+	"regexp"
+)
+
+func text(s &string) {
+	b := bytes.NewBufferString(s)
+	fmt.Print(" ", hex.EncodeToString(b.Bytes()))
+}
+
+func index(pair &[]int) {
+	fmt.Print(" |", len(pair))
+	for _, v := range pair { fmt.Print(" ", v) }
+}
+
+func sequence(pairs &[][]int) {
+	fmt.Print(" |", len(pairs))
+	for _, pair := range pairs { index(pair) }
+}
+
+func fields(parts &[]string) {
+	fmt.Print(" |", len(parts))
+	for _, part := range parts { text(part) }
+}
+
+func checkBytes(re &regexp.Regexp, data &[]byte, n int) {
+	first := re.FindSubmatchIndex(data)
+	index(first)
+	pairs := re.FindAllSubmatchIndex(data, n)
+	sequence(pairs)
+	values := re.FindSubmatch(data)
+	fmt.Print(" |", len(values))
+	for _, v := range values { fmt.Print(" ", hex.EncodeToString(v)) }
+	all := re.FindAllSubmatch(data, n)
+	fmt.Print(" |", len(all))
+	for _, row := range all {
+		fmt.Print(" |", len(row))
+		for _, v := range row { fmt.Print(" ", hex.EncodeToString(v)) }
+	}
+}
+
+func inspect(re &regexp.Regexp, inputs &[]string) {
+	limits := []int{-1, 0, 1, 2, 4}
+	for _, n := range limits {
+		for _, s := range inputs {
+			first := re.FindStringSubmatchIndex(s)
+			index(first)
+			pairs := re.FindAllStringSubmatchIndex(s, n)
+			sequence(pairs)
+			values := re.FindStringSubmatch(s)
+			fields(values)
+			all := re.FindAllStringSubmatch(s, n)
+			fmt.Print(" |", len(all))
+			for _, row := range all { fields(row) }
+			b := bytes.NewBufferString(s)
+			checkBytes(re, b.Bytes(), n)
+			fmt.Println(" .")
+		}
+		malformed := []byte{255, 97, 0, 128, 98}
+		checkBytes(re, malformed, n)
+		fmt.Println(" .")
+	}
+}
+
+func main() {
+	patterns := []string{"", "a", "()", "(a)", "(.)(.)", "(.*)", "(..)(..)", "(([^xyz]*)(d))", "((a|b|c)*(d))", "(((a|b|c)*)(d))", "a*(|(b))c*", "(.*).*", "(a|ab)", "(a(?:(b)|c))", "(a*)*", "(a*?)*", "(a?)*", "((a|)|b)*", "(a|aa)*", "(a*|b?)+", "(a?|ab)*", "(|a)*", "(a|)*", "(a*)*?", "((a?|aa)*)*b", "(ab|a)(b?)", "(a)?(b*)", "(\\b)(\\w+)(\\b)", "\\A(a)(b)\\z", "(\\x{fffd})", "(\\x00)", "^(.*)$", "(a)|()", "(a)|($)", "(a*?)(b|c)", "(a*(b|))*?", "(\\d+)", "(π|.)+?", "(a)(b*)(c)", "(ab|a)*?(b)", "(a(b)?)+", "(a|(ba))*", "((.)*)", "(a)*b(c)?", "(.?)(a|b)(.*)", "(a??)(a?)(a*)", "(a?)*?", "((?:a|b)(a?))+(c)?", "(a*?)(a*)", "(a)*((b|c)*)(d)?"}
+	inputs := []string{"", "abcd", "a", "b", "abc", "aab", "aacc", "aaaaaba", "baaab", "xababc", "ab12ab", "πabc", "zπ한π", "ππa", "日本語日本語", "a\nb", "a\n", "\r\n", "]a-z", "1_9x", "  123  ", "  ", "é_🙂", "😀", "�"}
+	for _, pattern := range patterns {
+		re, err := regexp.Compile(pattern)
+		if err != nil { println("compile"); return }
+		inspect(re, inputs)
+		re.Longest()
+		inspect(re, inputs)
+	}
+}

@@ -320,6 +320,10 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 [Find and Split](language.md#finding-and-splitting-regular-expression-matches) return owned strings, bytes or index arrays. A caller can move these results independently of the source and compiled expression. FindAll results own every inner buffer. Use a range borrow to inspect them or slices.Take to transfer one match. Longest requires an exclusive receiver and preserves the compiled instructions.
 
+## Nested byte buffers
+
+[Byte submatches](language.md#extracting-regular-expression-captures) use `[][][]byte`. The outer owner holds one row per match. Each row owns the complete match and all captured byte buffers. Clone recursively copies those buffers, even through an owning record. Take transfers a row while keeping the remaining rows in the original collection. A live row loan conflicts with a take or move. A zero-valued field still requires both outer and inner cleanup helpers.
+
 ## Nested string slices
 
 A [CSV batch](language.md#reading-and-writing-csv-batches) owns the outer slice, each row descriptor and every string. The caller can release the input and keep the result. A shared row loan prevents removal or growth while it remains live. Taking a row from an owned record field borrows the field exclusively for the operation and leaves the shortened slice in the record. Cloning a batch copies the rows and all strings independently. Cleanup visits each row exactly once, including on a failed ReadAll.

@@ -187,6 +187,7 @@ impl Table {
                 let item=match self.resolve(spec,at)?{
                     Ty::String=>OwnedItem::Text,
                     Ty::Owners(OwnedItem::Text,None)=>OwnedItem::StringSlice,
+                    Ty::Owners(OwnedItem::Buffer(Element::Byte),None)=>OwnedItem::ByteSlices,
                     Ty::Buffer(k)=>OwnedItem::Buffer(k),
                     Ty::OwnedRecord(id,l) if l.files==0 && !l.custom_drop=>OwnedItem::Record(id,l),
                     _=>return Err(at.error("E102","expected a string, buffer or owning record without files or custom cleanup")),

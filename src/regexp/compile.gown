@@ -29,7 +29,7 @@ func alternative(code &mut []int, cursor &mut int, left, leftOut, right, rightOu
 	return split, join+1
 }
 
-func repeat(code &mut []int, cursor &mut int, first, last, op int, lazy bool) (int, int) {
+func repeat(code &mut []int, cursor &mut int, first, last, op int, lazy, nullable bool) (int, int) {
 	split := emit(code, cursor, syntax.InstAlt, 0, 0)
 	toBody := split+1
 	skip := split+2
@@ -46,6 +46,7 @@ func repeat(code &mut []int, cursor &mut int, first, last, op int, lazy bool) (i
 	}
 	code[last] = split
 	if op == 43 { return first, skip }
+	if !nullable { return split, skip }
 	// An empty loop body may revisit split before the skip path.
 	// Go compiles a nullable star as an optional plus to retain priority.
 	entry := emit(code, cursor, syntax.InstAlt, 0, 0)
@@ -70,7 +71,7 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 	n := len(expr)
 	limit := n
 	if limit > 1000 { limit = 1000 }
-	stack := make([]int, 4*limit)
+	stack := make([]int, 7*limit)
 	top := 0
 	captures := 0
 	cursor := 3
@@ -79,6 +80,10 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 	tail := 0
 	left := 0
 	leftOut := 0
+	// A sequence is nullable when every atom is nullable. Alternatives
+	// need only one such branch. Store these two bits with each group.
+	sequenceEmpty := 1
+	alternativeEmpty := 0
 	pos := 0
 	for pos < n {
 		c := expr[pos]
@@ -88,7 +93,12 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 			stack[top+1] = tail
 			stack[top+2] = left
 			stack[top+3] = leftOut
-			top = top+4
+			stack[top+4] = 0
+			stack[top+5] = sequenceEmpty
+			stack[top+6] = alternativeEmpty
+			top = top+7
+			sequenceEmpty = 1
+			alternativeEmpty = 0
 			head = 0
 			tail = 0
 			left = 0
@@ -101,6 +111,7 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 				pos = pos+2
 			} else {
 				captures++
+				stack[top-3] = captures
 			}
 			continue
 		}
@@ -108,6 +119,8 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 			a, end := alternative(code, &mut cursor, left, leftOut, head, tail)
 			left = a
 			leftOut = end
+			alternativeEmpty = alternativeEmpty | sequenceEmpty
+			sequenceEmpty = 1
 			head = 0
 			tail = 0
 			pos++
@@ -115,13 +128,24 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 		}
 		first := 0
 		last := 0
+		nullable := 0
 		if c == 41 {
 			if top == 0 { return 0, 0, errors.New("regexp: unexpected )") }
 			start, exit := alternative(code, &mut cursor, left, leftOut, head, tail)
 			first = start
 			last = exit
 			pos++
-			top = top-4
+			nullable = sequenceEmpty | alternativeEmpty
+			top = top-7
+			sequenceEmpty = stack[top+5]
+			alternativeEmpty = stack[top+6]
+			group := stack[top+4]
+			if group != 0 {
+				first = emit(code, &mut cursor, syntax.InstCapture, start, 2*group)
+				close := emit(code, &mut cursor, syntax.InstCapture, 0, 2*group+1)
+				code[last] = close
+				last = close+1
+			}
 			head = stack[top]
 			tail = stack[top+1]
 			left = stack[top+2]
@@ -129,6 +153,7 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 		} else {
 			op, arg, next, count, err := atom(expr, pos, sets, used)
 			if err != nil { return 0, 0, err }
+			if op == syntax.InstEmptyWidth { nullable = 1 }
 			first = emit(code, &mut cursor, op, 0, arg)
 			last = first+1
 			pos = next
@@ -142,10 +167,12 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 			if pos < n && quantifier(expr[pos]) {
 				return 0, 0, errors.New("regexp: invalid nested repetition operator")
 			}
-			from, until := repeat(code, &mut cursor, first, last, q, lazy)
+			from, until := repeat(code, &mut cursor, first, last, q, lazy, nullable != 0)
+			if q != 43 { nullable = 1 }
 			first = from
 			last = until
 		}
+		sequenceEmpty = sequenceEmpty & nullable
 		if head == 0 {
 			head = first
 		} else {

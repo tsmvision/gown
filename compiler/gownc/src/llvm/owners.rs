@@ -14,6 +14,7 @@ pub(super) fn symbol(k: OwnedItem) -> String {
     match k {
         OwnedItem::Text => "string".into(),
         OwnedItem::StringSlice => "strings".into(),
+        OwnedItem::ByteSlices => "byte.slices".into(),
         OwnedItem::Buffer(Element::Byte) => "bytes".into(),
         OwnedItem::Buffer(Element::Int) => "words".into(),
         OwnedItem::Record(id, _) => format!("record.{id}"),

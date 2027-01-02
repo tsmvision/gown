@@ -1,0 +1,8 @@
+package main
+import ("regexp"; "slices")
+func main() {
+	r, e := regexp.Compile("(a)")
+	data := []byte{97}
+	var rows [][][]byte
+	rows = r.FindAllStringSubmatch("a", 1)
+}

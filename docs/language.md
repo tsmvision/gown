@@ -739,6 +739,43 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+## Extracting regular expression captures
+
+Capturing parentheses are numbered by opening parenthesis from one. Entry zero is the entire match. In an index result each entry uses two integers, the byte start and exclusive end. A group that did not participate gives `-1, -1`. A successful empty group has equal nonnegative offsets. A failed search returns an empty slice.
+
+```gown
+package main
+
+import (
+	"regexp"
+	"slices"
+)
+
+func main() {
+	re, err := regexp.Compile("(π)([0-9])?")
+	if err != nil { return }
+	parts := re.FindStringSubmatch("π4")
+	digit := slices.Take(&mut parts, 2)
+	println(digit)
+	pair := re.FindStringSubmatchIndex("π")
+	if len(pair) == 6 {
+		println(pair[3])
+		println(pair[4])
+	}
+}
+```
+
+The three lines are `4`, `2` and `-1`. The pi character takes two bytes. On the second call the optional digit is absent. Repeated groups keep the final capture along the winning path.
+
+| String input | Byte input | Result |
+|---|---|---|
+| `FindStringSubmatch(s)` | `FindSubmatch(b)` | One owned `[]string` or `[][]byte`. An absent group has empty content. |
+| `FindStringSubmatchIndex(s)` | `FindSubmatchIndex(b)` | A flat `[]int` of positions. |
+| `FindAllStringSubmatch(s, n)` | `FindAllSubmatch(b, n)` | One row per match in `[][]string` or `[][][]byte`. |
+| `FindAllStringSubmatchIndex(s, n)` | `FindAllSubmatchIndex(b, n)` | One `[]int` row per match in `[][]int`. |
+
+Use the [same limits and priority rules](#finding-and-splitting-regular-expression-matches) as FindAll. Each result owns every row and buffer. The [capture example](../tests/pass/go-regexp-captures.gown) changes the original input after matching and uses `slices.Take` twice to extract one group's bytes. Captures reuse the search queues with an additional search per group.
+
 ## Finding and splitting regular expression matches
 
 Search methods on `regexp.Regexp` borrow their input. Results own their storage and can outlive both the input and the expression. By default the first alternative that succeeds at the earliest start wins. Call `re.Longest()` with exclusive access to prefer the longest match at that start for later searches.
@@ -802,7 +839,7 @@ This prints `1` followed by the original pattern. The first parentheses count as
 | `\d`, `\s`, `\w` | ASCII digits, space characters and word characters. Uppercase escapes take the complement. |
 | `\n`, `\t`, `\141`, `\x61`, `\x{3C0}` | Control, octal and hexadecimal escapes. In a Gown string double each backslash. |
 
-The [matching examples](../tests/pass/go-regexp-match.gown) include malformed bytes, empty loops and nested groups. Each invalid UTF-8 byte in a byte slice is processed as U+FFFD. This port accepts patterns up to 65,536 bytes and 1,000 nested groups. Counted repetition, inline flags, named captures, POSIX classes, Unicode property classes and quoted blocks remain outside this subset. Use the [search methods](#finding-and-splitting-regular-expression-matches) for byte positions and matched text. Submatch extraction and replacements remain open.
+The [matching examples](../tests/pass/go-regexp-match.gown) include malformed bytes, empty loops and nested groups. Each invalid UTF-8 byte in a byte slice is processed as U+FFFD. This port accepts patterns up to 65,536 bytes and 1,000 nested groups. Counted repetition, inline flags, named captures, POSIX classes, Unicode property classes and quoted blocks remain outside this subset. Use the [search methods](#finding-and-splitting-regular-expression-matches) for byte positions and matched text. Use [capture methods](#extracting-regular-expression-captures) for submatches. Replacements remain open.
 
 ## Quoting regular expressions and matching instructions
 
@@ -2937,7 +2974,7 @@ Workers can share a context or cancellation handle. Cancellation leaves ownershi
 
 ## Collections of owners
 
-An array or slice can hold strings, string slices, byte buffers, integer buffers or records that own those values. For example, `[][]string` owns each row and every field in that row. A [nested record](../examples/nested.gown) may store an earlier owning record. Use a local borrow or a helper to access its fields. Keep files and custom cleanup outside these element and child types. Buffer and nested fields cannot use JSON tags or C layout. Collections of owners require the `alloc` or `std` profile.
+An array or slice can hold strings, string slices, byte buffers, integer buffers or records that own those values. For example, `[][]string` owns each row and every field in that row. `[][][]byte` and `[][][]uint8` own rows of byte buffers. A fixed outer array such as `[2][][]byte` follows the same rule for initialized slots. A [nested record](../examples/nested.gown) may store an earlier owning record. Use a local borrow or a helper to access its fields. Keep files and custom cleanup outside these element and child types. Buffer and nested fields cannot use JSON tags or C layout. Collections of owners require the `alloc` or `std` profile.
 
 ```gown
 package main

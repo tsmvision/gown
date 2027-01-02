@@ -42,7 +42,7 @@ func matches(re &Regexp, data &[]byte, s &string, n int) [][]int {
 	previous := -1
 	limit := len(data)+len(s)
 	for pos <= limit && (n < 0 || len(result) < n) {
-		first, end := searchAt(re, data, s, pos, false, &mut left, &mut right)
+		first, end := searchAt(re, data, s, pos, false, 0, &mut left, &mut right)
 		if first < 0 { break }
 		if first != end || first != previous {
 			result = append(result, []int{first, end})

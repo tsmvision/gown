@@ -689,6 +689,11 @@ impl Parser {
                         Type::Owners(None, inner) if matches!(*inner, Type::Named(ref n) if n == "string") => {
                             FieldKind::Collection(crate::OwnedItem::StringSlice)
                         }
+                        Type::Owners(None, inner)
+                            if matches!(*inner, Type::Buffer(Element::Byte)) =>
+                        {
+                            FieldKind::Collection(crate::OwnedItem::ByteSlices)
+                        }
                         Type::Named(n) => FieldKind::RecordSlice(n),
                         _ => {
                             return Err(at.error(
@@ -861,6 +866,12 @@ impl Parser {
                 Type::Buffer(Element::Byte)
             } else if self.eat("string") {
                 Type::Owners(None, Box::new(Type::Named("string".into())))
+            } else if self.eat("[") {
+                self.expect("]")?;
+                if !self.eat("uint8") {
+                    self.expect("byte")?;
+                }
+                Type::Owners(None, Box::new(Type::Buffer(Element::Byte)))
             } else {
                 self.signed_type()?;
                 Type::Buffer(Element::Int)

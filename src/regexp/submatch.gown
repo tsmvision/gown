@@ -1,0 +1,112 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/regexp.go. See src/slices/LICENSE and PATENTS.
+
+// A winning path is independent of capture contents. Replay that path
+// for each group to reuse bounded queues without a capture matrix.
+func offsets(re &Regexp, data &[]byte, s &string, begin, end int, left, right &mut []int) []int {
+	row := make([]int, 2*(re.captures+1))
+	row[0] = begin
+	row[1] = end
+	for group := 1; group <= re.captures; group++ {
+		a, b := searchAt(re, data, s, begin, false, group, left, right)
+		row[2*group] = a
+		row[2*group+1] = b
+	}
+	return row
+}
+
+func submatch(re &Regexp, data &[]byte, s &string) []int {
+	if re.start == 0 { return []int{} }
+	size := 8*(1+len(re.code)/3)
+	left := make([]int, size)
+	right := make([]int, size)
+	begin, end := searchAt(re, data, s, 0, false, 0, &mut left, &mut right)
+	if begin < 0 { return []int{} }
+	return offsets(re, data, s, begin, end, &mut left, &mut right)
+}
+
+func submatches(re &Regexp, data &[]byte, s &string, n int) [][]int {
+	pairs := matches(re, data, s, n)
+	if len(pairs) == 0 || re.captures == 0 { return pairs }
+	size := 8*(1+len(re.code)/3)
+	left := make([]int, size)
+	right := make([]int, size)
+	var rows [][]int
+	for _, pair := range pairs {
+		row := offsets(re, data, s, pair[0], pair[1], &mut left, &mut right)
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (re &Regexp) FindStringSubmatchIndex(s &string) []int {
+	var data []byte
+	return submatch(re, data, s)
+}
+
+func (re &Regexp) FindSubmatchIndex(b &[]byte) []int {
+	return submatch(re, b, "")
+}
+
+func (re &Regexp) FindAllStringSubmatchIndex(s &string, n int) [][]int {
+	var data []byte
+	return submatches(re, data, s, n)
+}
+
+func (re &Regexp) FindAllSubmatchIndex(b &[]byte, n int) [][]int {
+	return submatches(re, b, "", n)
+}
+
+func captureText(s &string, pairs &[]int) []string {
+	var values []string
+	for i := 0; i < len(pairs); i += 2 {
+		if pairs[i] < 0 {
+			values = append(values, "")
+		} else {
+			values = append(values, strings.Clone(s[pairs[i]:pairs[i+1]]))
+		}
+	}
+	return values
+}
+
+func (re &Regexp) FindStringSubmatch(s &string) []string {
+	pairs := re.FindStringSubmatchIndex(s)
+	return captureText(s, pairs)
+}
+
+func captureBytes(b &[]byte, pairs &[]int) [][]byte {
+	var result [][]byte
+	for i := 0; i < len(pairs); i += 2 {
+		if pairs[i] < 0 {
+			var empty []byte
+			result = append(result, empty)
+		} else {
+			result = append(result, bytes.Clone(b[pairs[i]:pairs[i+1]]))
+		}
+	}
+	return result
+}
+
+func (re &Regexp) FindAllStringSubmatch(s &string, n int) [][]string {
+	rows := re.FindAllStringSubmatchIndex(s, n)
+	var result [][]string
+	for _, row := range rows {
+		result = append(result, captureText(s, row))
+	}
+	return result
+}
+
+func (re &Regexp) FindSubmatch(b &[]byte) [][]byte {
+	pairs := re.FindSubmatchIndex(b)
+	return captureBytes(b, pairs)
+}
+
+func (re &Regexp) FindAllSubmatch(b &[]byte, n int) [][][]byte {
+	rows := re.FindAllSubmatchIndex(b, n)
+	var result [][][]byte
+	for _, row := range rows {
+		result = append(result, captureBytes(b, row))
+	}
+	return result
+}
