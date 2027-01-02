@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	var t time.Time
+	v := &mut t
+	a, b := t.ZoneBounds()
+	println(v.Unix())
+}

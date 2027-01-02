@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	var t time.Time
+	a, b := t.ZoneBounds()
+	var start int = a
+}

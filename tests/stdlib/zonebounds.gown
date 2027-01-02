@@ -1,0 +1,50 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/zoneinfo_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"os"
+	"strconv"
+	"time"
+)
+
+func edge(value time.Time, loc time.Location) {
+	if value.IsZero() { println("open"); return }
+	if value.Location() != loc || value.Nanosecond() != 0 { println("bad edge") }
+	println(value.Unix())
+}
+
+func show(t time.Time, loc time.Location) {
+	stamp := t.In(loc)
+	start, end := stamp.ZoneBounds()
+	edge(start, loc)
+	edge(end, loc)
+}
+
+func main() {
+	p, bad := os.ReadFile("target/stdlib-research/zonebounds/input.txt")
+	if bad != nil { println("input"); return }
+	r := bytes.NewReader(p)
+	s := bufio.NewScanner(&mut r)
+	points := []int{-3471292800, -2208988800, -946771200, 0, 600000001, 1104537600, 1268560800, 1710054000, 1725148800, 1730613600, 2082758399, 2147483648, 2250000000, 4102444800, 4120000000, 13569465600}
+	for s.Scan() {
+		name := s.Text()
+		loc, err := time.LoadLocation(name)
+		if err != nil { println(err); return }
+		for s.Scan() {
+			line := s.Text()
+			if line == "end" { break }
+			sec, fail := strconv.Atoi(line)
+			if fail != nil { println(fail); return }
+			show(time.Unix(sec, -1), loc)
+			show(time.Unix(sec, 0), loc)
+			show(time.Unix(sec, 1), loc)
+		}
+		for i := 0; i < len(points); i++ { show(time.Unix(points[i], 0), loc) }
+	}
+	if s.Err() != nil { println("scan") }
+}

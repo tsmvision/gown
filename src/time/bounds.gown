@@ -1,0 +1,96 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/zoneinfo.go and zoneinfo_read.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Named zones carry the exact transition table. UTC and fixed locations
+// have neither a first nor a last instant in their single interval.
+func TimeZoneBounds(t &Time) (Time, Time) {
+	sec, _, offset, zone, _, _ := parts(t)
+	unix := sec-unixToInternal
+	var start Time
+	var end Time
+	lo := minDuration
+	hi := maxDuration
+	if zone < -2 {
+		_, _, _, left, right := lookupZone(zone, unix)
+		lo = left
+		hi = right
+	} else if zone == -1 {
+		left, right := localBounds(unix)
+		lo = left
+		hi = right
+	}
+	if lo != minDuration { start = compose(lo+unixToInternal, 0, offset, zone, 0, 0) }
+	if hi != maxDuration { end = compose(hi+unixToInternal, 0, offset, zone, 0, 0) }
+	return start, end
+}
+
+func localBounds(unix int) (int, int) {
+	base, _, endRule, stdBias, _, startRule, dstBias, _ := hostZone(unix)
+	if endRule&255 != 0 {
+		// A recurring Windows rule can span the year boundary.
+		utc := compose(unix+unixToInternal, 0, 0, 0, 0, 0)
+		year := TimeYear(utc)
+		lo := minDuration
+		hi := maxDuration
+		for y := year-1; y <= year+1; y++ {
+			a := pseudoUnix(y, startRule)-(base+stdBias)
+			b := pseudoUnix(y, endRule)-(base+dstBias)
+			if a <= unix && a > lo { lo = a }
+			if a > unix && a < hi { hi = a }
+			if b <= unix && b > lo { lo = b }
+			if b > unix && b < hi { hi = b }
+		}
+		return lo, hi
+	}
+	if windowsClock != 0 { return minDuration, maxDuration }
+	east, label, daylight := localZoneInfo(unix)
+	raw, ok := localEnvironment("TZ")
+	if ok {
+		at := 0
+		if len(raw) > 0 && raw[0] == 58 { at++ }
+		if at == len(raw) { return minDuration, maxDuration }
+		var bytes []byte
+		for at < len(raw) && raw[at] >= 32 && raw[at] < 127 {
+			bytes = append(bytes, raw[at])
+			at++
+		}
+		if at == len(raw) {
+			name := decodedText(bytes)
+			entry := zoneEntry(name)
+			if entry >= 0 {
+				off, abbr, dst, lo, hi := lookupZone(-3-entry, unix)
+				if off == east && abbr == label && dst == daylight { return lo, hi }
+			}
+		}
+	}
+	// An unnamed system zone exposes individual instants. Find nearby
+	// seasonal changes, then narrow each bracket to one second.
+	return nearbyEdge(unix, east, label, daylight, -1), nearbyEdge(unix, east, label, daylight, 1)
+}
+
+func sameInterval(unix, east, label int, daylight bool) bool {
+	offset, abbr, dst := localZoneInfo(unix)
+	return offset == east && abbr == label && dst == daylight
+}
+
+func nearbyEdge(unix, east, label int, daylight bool, direction int) int {
+	inside := unix
+	for i := 0; i < 370; i++ {
+		if direction < 0 && inside < minDuration+86400 { break }
+		if direction > 0 && inside > maxDuration-86400 { break }
+		outside := inside+direction*86400
+		if !sameInterval(outside, east, label, daylight) {
+			for (outside-inside)*direction > 1 {
+				mid := inside+(outside-inside)/2
+				if sameInterval(mid, east, label, daylight) { inside = mid } else { outside = mid }
+			}
+			if direction < 0 { return inside }
+			return outside
+		}
+		inside = outside
+	}
+	if direction < 0 { return minDuration }
+	return maxDuration
+}

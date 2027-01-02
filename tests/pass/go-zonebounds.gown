@@ -1,0 +1,30 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/zoneinfo_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func main() {
+	var zero time.Time
+	a, b := zero.ZoneBounds()
+	if !a.IsZero() || !b.IsZero() { println("zero") }
+	fixed, bad := time.FixedZone("PDT", -25200)
+	if bad != nil { println(bad); return }
+	west := zero.In(fixed)
+	c, d := west.ZoneBounds()
+	if !c.IsZero() || !d.IsZero() { println("fixed") }
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil { println(err); return }
+	value := time.Unix(1710054000, 0)
+	stamp := value.In(ny)
+	start, end := stamp.ZoneBounds()
+	if !start.Equal(value) || !start.IsDST() || end.IsDST() || end.Unix() != 1730613600 { println("summer") }
+	before := start.Add(-1)
+	prev, limit := before.ZoneBounds()
+	if !limit.Equal(start) || prev.IsDST() || prev.Location() != ny || limit.Location() != ny { println("winter") }
+	next, _ := end.ZoneBounds()
+	if next != end || end.Nanosecond() != 0 { println("boundary") }
+	println("ok")
+}

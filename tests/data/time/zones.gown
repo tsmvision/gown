@@ -40,4 +40,13 @@ func main() {
 	println(label)
 	println(east)
 	println(t.Hour())
+	summer := time.Unix(1268560800, 0)
+	start, end := summer.ZoneBounds()
+	if summer.IsDST() {
+		if start.Unix() != 1268560800 || end.Unix() != 1289120400 { println("bounds") }
+		if start.Location() != time.Local || end.Location() != time.Local { println("identity") }
+		first := summer.Add(-1)
+		_, last := first.ZoneBounds()
+		if !last.Equal(start) { println("edge") }
+	} else if !end.IsZero() { println("open") }
 }

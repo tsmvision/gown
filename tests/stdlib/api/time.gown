@@ -126,6 +126,7 @@ func main() {
 	stamp.Year()
 	stamp.YearDay()
 	stamp.Zone()
+	stamp.ZoneBounds()
 	var data []byte
 	stamp.GobDecode(data)
 	stamp.UnmarshalBinary(data)

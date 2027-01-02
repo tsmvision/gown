@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Time zone intervals
+
+[ZoneBounds](../src/time/bounds.gown) uses the transition lookup already used by Zone and IsDST. Closed lower and open upper edges are whole-second wall times in the source location. An infinite edge has the zero time. The named-path code reads the immutable archive and makes no allocations for a bounds query. The compiler includes that archive when either LoadLocation or ZoneBounds is referenced.
+
+The Local path uses the previous, current and next year's rules on Windows. Unix tries an ASCII TZ name, including a leading colon, and checks the offset, label and daylight bit against the host before accepting named rules. The fallback samples one day at a time over 370 days in each direction and bisects the first differing interval. A short excursion between samples or an older transition may be missed. Named locations avoid this fallback.
+
 ## Named location lookup
 
 [The archive loader](../src/time/zoneinfo.gown) recognizes the stored ZIP entries in the pinned Go archive. A location uses a negative key below the reserved Local and anonymous offset values. The key identifies a local ZIP header in read-only storage. No pointer, file handle or loan survives lookup. A copied timestamp retains this key. Converting an instant to a different zone and adding calendar components resolve the requested rules separately.

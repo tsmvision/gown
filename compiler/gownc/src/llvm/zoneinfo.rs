@@ -3,18 +3,18 @@ use super::*;
 
 const ARCHIVE: &[u8] = include_bytes!("../../../../src/time/tzdata/zoneinfo.zip");
 
-// Keep the archive out of programs that use clocks or fixed offsets only.
-// Package helpers are lowered as a unit even when their public loader is unused.
+// Keep the archive out of programs that do not load or inspect zone rules.
+// Package helpers are lowered as a unit even when their public operations are unused.
 fn requested(functions: &[Function]) -> bool {
-    const LOAD: &str = "time.LoadLocation";
+    let needs_archive = |name: &str| matches!(name, "time.LoadLocation" | "time.Time.ZoneBounds");
     functions.iter().flat_map(|f| &f.code).any(|i| match &i.op {
         Action::Call(_, name, args) | Action::Detached(name, args) => {
-            name == LOAD
+            needs_archive(name)
                 || args
                     .iter()
-                    .any(|a| matches!(a, Argument::Function(n) if n == LOAD))
+                    .any(|a| matches!(a, Argument::Function(n) if needs_archive(n)))
         }
-        Action::Launch(name, _) | Action::PushDefer(_, name, _) => name == LOAD,
+        Action::Launch(name, _) | Action::PushDefer(_, name, _) => needs_archive(name),
         _ => false,
     })
 }

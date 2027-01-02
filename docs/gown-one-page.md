@@ -4117,6 +4117,29 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Reading time zone boundaries
+
+`start, end := stamp.ZoneBounds()` returns the start of the current zone interval and the start of the next interval. Both bounds use the timestamp's location and have zero fractional seconds. A missing bound is a zero time. Check each result separately with `IsZero()`.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    ny, err := time.LoadLocation("America/New_York")
+    if err != nil { println(err); return }
+    stamp := time.Date(2024, time.July, 1, 12, 0, 0, 0, ny)
+    start, end := stamp.ZoneBounds()
+    println(start.Format(time.DateOnly))
+    println(end.Format(time.DateOnly))
+}
+```
+
+This prints `2024-03-10` and `2024-11-03`. UTC and fixed locations have two open bounds. Named locations use the pinned transition table and recurring rules. Following Go, a recurring rule can return the start or end of the year for the edge farther from a transition.
+
+For Local on Windows, the host supplies recurring rules. On Unix, a matching named TZ setting uses the pinned archive. Otherwise a daily search up to 370 days on either side resolves nearby changes to the second. That fallback can miss shorter or more distant intervals. Use an explicit named location for historical boundaries.
+
 ### Loading a named time zone
 
 `time.LoadLocation(name)` borrows a string and returns a location and an error. Use an exact IANA name such as `America/New_York` or `Asia/Seoul`. `""` and `"UTC"` select UTC. `"Local"` selects host rules. Unknown names, absolute paths and names containing `..` return a zero location and a non-nil error.
