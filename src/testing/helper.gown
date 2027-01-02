@@ -1,0 +1,65 @@
+// Copyright 2017 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go, Helper and frameSkip.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+
+// Private frames are triples of function identity and caller position.
+// The compiler brackets calls that borrow a concrete or interface state.
+// Each test owns both buffers. Neither retains an argument address.
+func tableSize(data &[]int) int { return len(data) }
+
+func extendTable(data &[]int, required int) []int {
+    size := 2*len(data)+12
+    if size < required { size = required }
+    next := make([]int, size)
+    copy(&mut next, data)
+    return next
+}
+
+func writeEntry(data &mut []int, index, value int) {
+    data[index] = value
+}
+
+func readEntry(data &[]int, index int) int {
+    return data[index]
+}
+
+func enterFrame(t &mut T, id, line, column int) {
+    next := t.depth+3
+    if next > tableSize(t.frames) {
+        grown := extendTable(t.frames, next)
+        t.frames = grown
+    }
+    writeEntry(&mut t.frames, t.depth, id)
+    writeEntry(&mut t.frames, t.depth+1, line)
+    writeEntry(&mut t.frames, t.depth+2, column)
+    t.depth = next
+}
+
+func leaveFrame(t &mut T) {
+    t.depth -= 3
+}
+
+func (t &mut T) Helper() {
+    if t.depth == 0 { return }
+    id := readEntry(t.frames, t.depth-3)
+    if id >= tableSize(t.helpers) {
+        grown := extendTable(t.helpers, id+1)
+        t.helpers = grown
+    }
+    writeEntry(&mut t.helpers, id, 1)
+}
+
+func caller(t &T, line, column int) (int, int) {
+    n := t.depth
+    row := line
+    col := column
+    for n > 0 {
+        n -= 3
+        id := readEntry(t.frames, n)
+        if id >= tableSize(t.helpers) || readEntry(t.helpers, id) == 0 { break }
+        row = readEntry(t.frames, n+1)
+        col = readEntry(t.frames, n+2)
+    }
+    return row, col
+}

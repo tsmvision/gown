@@ -287,7 +287,11 @@ const PACKAGES: &[Entry] = &[
     ("sync/atomic", None),
     (
         "testing",
-        source!("testing/testing.gown", "testing/flags.gown"),
+        source!(
+            "testing/testing.gown",
+            "testing/flags.gown",
+            "testing/helper.gown"
+        ),
     ),
     ("text/scanner", source!("text/scanner/scanner.gown")),
     ("text/tabwriter", None),

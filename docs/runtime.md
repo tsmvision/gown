@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Tracking marked test helpers
+
+When the compiler sees a call to the bundled Helper method, [checked MIR](../compiler/gownc/src/mir/mod.rs) records the concrete and interface types. [LLVM lowering](../compiler/gownc/src/llvm/test_helpers.rs) brackets direct user calls taking exclusive borrows of either type. Each call stores a function number, line and column in the [test state](../src/testing/helper.gown). A borrowed TB supplies its already checked concrete receiver. The generated test entry and bundled library calls stay outside the trace.
+
+Helper marks the current function for this state. A first failure walks outward through marked functions until it reaches an unmarked caller or the top-level test. Returning from a call restores the prior depth. The marks survive for subsequent invocations in the same test. The state owns and drops its buffers, including after recursive growth. No thread-local state or stack addresses are stored.
+
 ## Test attributes
 
 [Attr](../src/testing/testing.gown) scans each UTF-8 key by code point using unicode.IsSpace. Values exclude CR and LF. Validation runs before checking verbosity. An invalid pair passes a quoted message and the call site to the existing failure latch. A valid pair prints one attribute line only under verbose testing. Attribute order has no semantic significance.

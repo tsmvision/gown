@@ -1,0 +1,8 @@
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	testing.enterFrame(&mut t, 0, 1, 2)
+}

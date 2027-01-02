@@ -145,6 +145,7 @@ CASES = [
     ("tests/pass/go-testing.gown", "acquired=1 released=1 resized=0", False),
     ("tests/pass/go-testtb.gown", "acquired=4 released=4 resized=0", False),
     ("tests/pass/go-testattr.gown", "acquired=0 released=0 resized=0", False),
+    ("tests/pass/go-testhelper.gown", "acquired=9 released=9 resized=0", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),

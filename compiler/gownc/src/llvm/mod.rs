@@ -12,6 +12,7 @@ mod maps;
 mod oncefunc;
 mod owners;
 mod tasks;
+mod test_helpers;
 mod unicode;
 mod zoneinfo;
 use crate::mir::*;
@@ -705,6 +706,7 @@ pub(crate) fn with_sources(
     sources: &[(&str, &str)],
 ) -> String {
     let fs = program.functions.as_slice();
+    let helper_calls = test_helpers::Calls::new(program);
     let mut lines = debug::Lines::new(sources);
     let abi = BoolAbi::new(fs, options.target);
     let c_names = fs
@@ -2019,6 +2021,8 @@ Action::Text(text) => {
                 Action::Return(values) if owned_zones && f.name == "main" => format!("call void @tz.release()\n  {}", return_values(id, f, values, &abi)),
                 Action::Return(values) => return_values(id, f, values, &abi),
             };
+            let line =
+                helper_calls.wrap(inst, id, line, |p| address(f, &addr, p, &mut seq, &mut out));
             lines.instruction(&mut out, &line, inst.at);
         }
         out.push_str("}\n");

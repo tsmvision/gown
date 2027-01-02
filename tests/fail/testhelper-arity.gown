@@ -1,0 +1,6 @@
+package main
+
+import "testing"
+
+func mark(t &mut testing.TB){ t.Helper(1) }
+func main() {}

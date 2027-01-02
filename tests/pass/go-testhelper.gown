@@ -1,0 +1,43 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go, cover.go and newcover.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func mark(h &mut testing.TB, helper bool) {
+	if helper { h.Helper() }
+	h.Fail()
+}
+
+func middle(t &mut testing.T, helper bool) {
+	if helper { t.Helper() }
+	mark(t, true)
+}
+
+func recursive(h &mut testing.TB, depth int) {
+	h.Helper()
+	if depth == 0 { h.Fail(); return }
+	recursive(h, depth-1)
+}
+
+func main() {
+	var a testing.T
+	middle(&mut a, true)
+	line, col := a.Result()
+	if line != 27 || col != 2 { println(line); println(col); return }
+	var b testing.T
+	middle(&mut b, false)
+	pos, next := b.Result()
+	if pos != 16 || next != 2 { println(pos); println(next); return }
+	var c testing.T
+	mark(&mut c, false)
+	at, offset := c.Result()
+	if at != 11 || offset != 2 { println(at); println(offset); return }
+	var d testing.T
+	recursive(&mut d, 16)
+	origin, column := d.Result()
+	if origin != 39 || column != 2 { println(origin); println(column); return }
+	println("ok")
+}

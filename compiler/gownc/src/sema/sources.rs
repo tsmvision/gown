@@ -675,9 +675,18 @@ pub(crate) fn lower(
         }
     }
     cmp::retain_reducers(&mut result);
+    let test_helpers = match (table.track_helpers.get(), table.testing, table.testing_tb) {
+        (true, Some(state), Some(interface)) => Some(crate::mir::TestHelpers {
+            state,
+            interface,
+            entry: flags.map_or("", |(_, name)| name).into(),
+        }),
+        _ => None,
+    };
     Ok(crate::mir::Program {
         functions: result,
         embed_tzdata,
+        test_helpers,
     })
 }
 

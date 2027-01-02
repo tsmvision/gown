@@ -75,6 +75,7 @@ struct Table {
     interface_base: usize,
     testing: Option<Ty>,
     testing_tb: Option<Ty>,
+    track_helpers: std::cell::Cell<bool>,
     bundled_fs: bool,
     // Only checked decoders whose call sites require a whole destination owner.
     owned_output_slot: Option<Slot>,
@@ -3639,9 +3640,11 @@ impl Builder<'_> {
             } else {
                 "testing.T"
             };
-            if (self.table.testing == receiver_ty || self.table.testing_tb == receiver_ty)
-                && matches!(name.as_str(), "Attr" | "Check" | "Fail" | "Error")
-            {
+            let testing = self.table.testing == receiver_ty || self.table.testing_tb == receiver_ty;
+            if testing && name == "Helper" {
+                self.table.track_helpers.set(true);
+            }
+            if testing && matches!(name.as_str(), "Attr" | "Check" | "Fail" | "Error") {
                 let count = match name.as_str() {
                     "Fail" => 0,
                     "Attr" => 2,

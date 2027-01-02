@@ -20,6 +20,7 @@ type TB interface {
     mut Error(message &string, line int, column int)
     mut Fail(line int, column int)
     Failed() bool
+    mut Helper()
     mut Log(message &string)
     Name() string
 }
@@ -31,6 +32,9 @@ type T struct {
     column int
     pending string
     messages int
+    frames []int
+    helpers []int
+    depth int
 }
 
 // Attribute validation also applies to quiet runs. Only a verbose
@@ -81,8 +85,9 @@ func (t &mut T) Log(message &string) {
 func (t &mut T) Check(ok bool, line int, column int) {
     if !ok && t.line == 0 {
         if t.messages > 0 { println(t.pending) }
-        t.line = line
-        t.column = column
+        row, col := caller(t, line, column)
+        t.line = row
+        t.column = col
     }
 }
 

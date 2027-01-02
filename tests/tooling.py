@@ -133,7 +133,28 @@ def testing_attributes(cli):
         assert ("=== ATTR  TestMalformed π ok" in bad.stdout) == (switch == "-v=true"), bad
 
 
+def helper_positions(cli, work):
+    sample = ROOT / "tests/stdlib/testhelper-modes_test.gown"
+    out = call(cli, "test", "-v", sample, reject=True)
+    expected = [(38, 2), (24, 2), (16, 3), (51, 2), (55, 2), (60, 2), (65, 2)]
+    positions = re.findall(re.escape(str(sample)) + r":(\d+):(\d+): assertion failed", out.stdout)
+    assert [(int(line), int(col)) for line, col in positions] == expected, out
+    assert not out.stderr and out.stdout.count("--- FAIL: ") == 7, out
+
+    # The reported position belongs to the calling file even if the helper
+    # lives in a separate package with an imported testing interface.
+    dep = work / "tools.gown"
+    dep.write_text('package tools\nimport "testing"\n'
+                   'func Mark(h &mut testing.TB){ h.Helper(); h.Error("signal") }\n')
+    source = work / "imported_test.gown"
+    source.write_text('package client\nimport "testing"\nimport "tools"\n'
+                      'func TestImported(t &mut testing.T){\n    tools.Mark(t)\n}\n')
+    out = call(cli, "test", "-package", f"tools={dep}", source, reject=True)
+    assert not out.stderr and f"{source}:5:5: assertion failed" in out.stdout, out
+
+
 def run(cli, work):
+    helper_positions(cli, work)
     testing_attributes(cli)
     testing_modes(cli, work)
     testing_helpers(cli, work)

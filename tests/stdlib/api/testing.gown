@@ -5,6 +5,7 @@ import "testing"
 
 func inspect(tb &mut testing.TB) {
 	tb.Name()
+	tb.Helper()
 	tb.Attr("target", "host")
 	tb.Log("message")
 	tb.Failed()

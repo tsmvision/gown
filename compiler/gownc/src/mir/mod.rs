@@ -6,6 +6,13 @@ use crate::{Element, Integer, Linkage, Mode, Op, Span, Ty};
 pub(crate) struct Program {
     pub(crate) functions: Vec<Function>,
     pub(crate) embed_tzdata: bool,
+    pub(crate) test_helpers: Option<TestHelpers>,
+}
+
+pub(crate) struct TestHelpers {
+    pub(crate) state: Ty,
+    pub(crate) interface: Ty,
+    pub(crate) entry: String,
 }
 
 pub(crate) type Slot = usize;

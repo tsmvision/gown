@@ -5019,6 +5019,30 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
+## Marking a test helper
+
+Call `t.Helper()` inside a function that takes `&mut testing.T` or `&mut testing.TB` to report failures at its caller. If several marked functions call one another, the reported location is the nearest unmarked caller. Repeated calls are safe. A function stays marked for that test after it returns.
+
+```gown
+package main
+
+import "testing"
+
+func checkAnswer(t &mut testing.TB, answer int) {
+	t.Helper()
+	if answer != 42 { t.Fail() }
+}
+
+func main() {
+	var state testing.T
+	checkAnswer(&mut state, 0)
+	line, _ := state.Result()
+	println(line)
+}
+```
+
+The program prints `12`, the line that called checkAnswer. A top-level test still reports its own failure if it calls Helper. Gown tracks direct calls that pass the state through an exclusive borrow. A test state cannot be shared with a detached worker.
+
 ## Adding test attributes
 
 Use `t.Attr(key, value)` on a test or a borrowed `testing.TB` to attach a string pair to the current test. A verbose run writes `=== ATTR  TestTarget os macOS` for `t.Attr("os", "macOS")` in TestTarget. Consumers should treat attributes as unordered. A quiet run validates the strings without printing a valid attribute.
