@@ -377,7 +377,10 @@ impl Table {
                     standard_source!(
                         "compress/flate/inflate.gown",
                         "compress/flate/huffman.gown",
-                        "compress/flate/dict_decoder.gown"
+                        "compress/flate/dict_decoder.gown",
+                        "compress/flate/deflate.gown",
+                        "compress/flate/huffman_code.gown",
+                        "compress/flate/huffman_bit_writer.gown"
                     )
                 }
                 "compress/lzw" => {
@@ -667,6 +670,7 @@ impl Table {
                     | "math"
                     | "math/bits"
                     | "encoding/binary"
+                    | "compress/flate"
                     | "compress/lzw"
                     | "text/tabwriter"
             ) {

@@ -206,6 +206,7 @@ CASES = {
     "tests/pass/go-gob.gown": "ok\n",
     "tests/pass/go-lzw.gown": "ok\n",
     "tests/pass/go-flate.gown": "ok\n",
+    "tests/pass/go-deflate.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

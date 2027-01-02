@@ -176,6 +176,7 @@ impl Builder<'_> {
                     | Ty::LzwReader
                     | Ty::FlateReader
                     | Ty::LzwWriter
+                    | Ty::FlateWriter
                     | Ty::BytesReader
                     | Ty::StringReader
             )

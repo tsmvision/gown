@@ -1,0 +1,165 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/huffman_bit_writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+func writeBits(s &mut []int, data &mut []byte, value, width int) {
+	x := s[wBits] | (value << s[wCount])
+	n := s[wCount]+width
+	for n >= 8 {
+		data[outputBase+s[wOutput]] = x & 255
+		s[wOutput]++
+		x = x >> 8
+		n -= 8
+	}
+	s[wBits] = x
+	s[wCount] = n
+}
+
+func align(s &mut []int, data &mut []byte) {
+	if s[wCount] != 0 {
+		pad := 8-s[wCount]
+		writeBits(s, data, 0, pad)
+	}
+}
+
+func storeHead(s &mut []int, data &mut []byte, n, end int) {
+	writeBits(s, data, end, 3)
+	align(s, data)
+	writeBits(s, data, n, 16)
+	writeBits(s, data, 65535-n, 16)
+}
+
+func dynamicHead(s &mut []int, data &mut []byte, nl, nd int) {
+	writeBits(s, data, 4, 3)
+	writeBits(s, data, nl-257, 5)
+	writeBits(s, data, nd-1, 5)
+	writeBits(s, data, 15, 4)
+	// A complete code-length alphabet for lengths 0 through 15. The
+	// three repeat symbols in the first positions are unused here.
+	writeBits(s, data, 0, 9)
+	for i := 0; i < 16; i++ { writeBits(s, data, 4, 3) }
+	for i := 0; i < nl; i++ {
+		c := reverseCode(s[litLen+i], 4)
+		writeBits(s, data, c, 4)
+	}
+	for i := 0; i < nd; i++ {
+		c := reverseCode(s[distLen+i], 4)
+		writeBits(s, data, c, 4)
+	}
+}
+
+func writeSymbol(s &mut []int, data &mut []byte, base, lengthsAt, sym int) {
+	code := s[base+sym]
+	width := s[lengthsAt+sym]
+	writeBits(s, data, code, width)
+}
+
+func writeTokens(s &mut []int, data &mut []byte) {
+	for i := 0; i < s[wTokens]; i++ {
+		token := s[tokenBase+i]
+		if token < 256 {
+			writeSymbol(s, data, litCode, litLen, token)
+			continue
+		}
+		letter, l, extraLen := lengthCode(token >> 16)
+		back, d, extraDist := distanceCode(token & 65535)
+		writeSymbol(s, data, litCode, litLen, letter)
+		writeBits(s, data, extraLen, l)
+		writeSymbol(s, data, distCode, distLen, back)
+		writeBits(s, data, extraDist, d)
+	}
+	writeSymbol(s, data, litCode, litLen, 256)
+}
+
+func compress(s &mut []int, data &mut []byte) {
+	n := s[wInput]
+	if s[wLevel] != NoCompression {
+		tokenize(s, data)
+		fixedCodes(s)
+		fixedSize := 3+s[wExtra]+cost(s, litFreq, litLen, 286)+cost(s, distFreq, distLen, 30)
+		stored := n*8+35+((13-s[wCount]) & 7)
+		if n > 140 {
+			nl := generate(s, litFreq, litLen, litCode, 286)
+			nd := generate(s, distFreq, distLen, distCode, 30)
+			if nl != 0 && nd != 0 {
+				dynamicSize := 74+4*(nl+nd)+s[wExtra]+cost(s, litFreq, litLen, nl)+cost(s, distFreq, distLen, nd)
+				if dynamicSize < stored && dynamicSize < fixedSize {
+					dynamicHead(s, data, nl, nd)
+					writeTokens(s, data)
+					return
+				}
+			}
+			fixedCodes(s)
+		}
+		if fixedSize < stored {
+			writeBits(s, data, 2, 3)
+			writeTokens(s, data)
+			return
+		}
+	}
+	storeHead(s, data, n, 0)
+	for i := 0; i < n; i++ {
+		data[outputBase+s[wOutput]] = data[windowSize+i]
+		s[wOutput]++
+	}
+}
+
+func transmit(dst &mut io.Writer, s &mut []int, data &[]byte) error {
+	n := s[wOutput]
+	if n == 0 { return nil }
+	k, err := dst.Write(data[outputBase:outputBase+n])
+	if err != nil { return err }
+	if k != n { return io.ErrShortWrite }
+	s[wOutput] = 0
+	return nil
+}
+
+func step(dst &mut io.Writer, s &mut []int, data &mut []byte) error {
+	n := s[wInput]
+	if n == 0 { return nil }
+	compress(s, data)
+	err := transmit(dst, s, data)
+	if err != nil { return err }
+	if s[wLevel] > 0 {
+		// The last window becomes the next block's history. Copy forward
+		// so partially overlapping source and destination remain valid.
+		keep := s[wHistory]+n
+		if keep > windowSize { keep = windowSize }
+		for i := windowSize-keep; i < windowSize; i++ { data[i] = data[i+n] }
+		s[wHistory] = keep
+	}
+	s[wInput] = 0
+	return nil
+}
+
+func write(dst &mut io.Writer, s &mut []int, data &mut []byte, status &mut error, input &[]byte) (int, error) {
+	if *status != nil { return 0, *status }
+	if s[wClosed] != 0 { return 0, errors.New("flate: closed writer") }
+	at := 0
+	for at < len(input) {
+		if s[wInput] == blockSize {
+			*status = step(dst, s, data)
+			if *status != nil { return 0, *status }
+		}
+		first := windowSize+s[wInput]
+		n := copy(&mut data[first:windowSize+blockSize], input[at:])
+		s[wInput] += n
+		at += n
+	}
+	return len(input), nil
+}
+
+func finish(dst &mut io.Writer, s &mut []int, data &mut []byte, status &mut error, final int) error {
+	if *status != nil { return *status }
+	if s[wClosed] != 0 {
+		if final != 0 { return nil }
+		return errors.New("flate: closed writer")
+	}
+	*status = step(dst, s, data)
+	if *status != nil { return *status }
+	storeHead(s, data, 0, final)
+	*status = transmit(dst, s, data)
+	if *status == nil { s[wClosed] = final }
+	return *status
+}

@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	w, _ := flate.NewWriter(&mut b, 1)
+	defer w.Flush()
+	b.Reset()
+}

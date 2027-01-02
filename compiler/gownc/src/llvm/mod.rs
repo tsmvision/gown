@@ -94,7 +94,9 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
-        Ty::LzwWriter | Ty::LzwReader | Ty::FlateReader => "%compressed.stream".into(),
+        Ty::LzwWriter | Ty::LzwReader | Ty::FlateReader | Ty::FlateWriter => {
+            "%compressed.stream".into()
+        }
         Ty::GobEncoder | Ty::GobDecoder => "ptr".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
@@ -320,7 +322,10 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if kind == Ty::CsvReader {
         return format!("%storage{id} = extractvalue %csv.reader {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})\n  %positions{id} = extractvalue %csv.reader {value}, 8\n  call void @buf.drop(%buf %positions{id})");
     }
-    if matches!(kind, Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader) {
+    if matches!(
+        kind,
+        Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader | Ty::FlateWriter
+    ) {
         return format!("%dict{id} = extractvalue %compressed.stream {value}, 1\n  call void @buf.drop(%buf %dict{id})\n  %storage{id} = extractvalue %compressed.stream {value}, 2\n  call void @buf.drop(%buf %storage{id})");
     }
     if kind == Ty::TabWriter {
@@ -1202,7 +1207,8 @@ done:
         || calls("lzw.NewWriter")
         || calls("lzw.NewReader");
     let flate = uses(Ty::FlateReader) || calls("flate.NewReader") || calls("flate.NewReaderDict");
-    if lzw || flate {
+    let deflate = uses(Ty::FlateWriter) || calls("flate.NewWriter") || calls("flate.NewWriterDict");
+    if lzw || flate || deflate {
         header.push_str("%compressed.stream = type { ptr, %buf, %buf, %error, %error }\n");
     }
     if lzw {
@@ -1210,6 +1216,9 @@ done:
     }
     if flate {
         header.push_str(include_str!("flate-reader.ll"));
+    }
+    if deflate {
+        header.push_str(include_str!("flate-writer.ll"));
     }
     if uses(Ty::TabWriter) || calls("tabwriter.NewWriter") {
         header.push_str(include_str!("tabwriter.ll"));

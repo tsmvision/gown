@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## DEFLATE writer storage
+
+[Raw DEFLATE writers](language.md#writing-raw-deflate-streams) use the compressed stream layout with an exclusive sink reference, an integer workspace, a byte workspace and a retained error. The integer workspace grows with the level's needs. Stored blocks skip the token and match tables. The Huffman-only mode skips the hash chains. The byte workspace separates a 32 KiB history, a block of up to 65,535 input bytes and output space for the block and framing. A preset dictionary contributes at most one history window. Valid construction finishes copying it before returning.
+
+A fallible constructor returns the owned workspace and status together. Only a bound writer retains the loan. Failed constructors keep the error and empty workspaces. Flush emits a byte-aligned empty stored block. Close marks that block final. The first output error persists and prevents further writes to the sink. Destruction releases the buffers without invoking the sink. A deferred Close or Flush keeps the sink borrowed through scope exit.
+
 ## DEFLATE reader storage
 
 [The raw DEFLATE reader](language.md#reading-raw-deflate-streams) owns a circular 32 KiB history with one extra input byte and a table of state, code lengths and canonical symbols. A preset dictionary contributes only its last window of bytes. Its loan ends when the constructor returns. The source remains borrowed exclusively. Decoding checks each distance against initialized history before copying. A byte copied by an overlapping match can supply a later byte in the same match. Short destinations suspend the remaining length and distance.

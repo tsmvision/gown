@@ -182,6 +182,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-gob.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-lzw.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-flate.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-deflate.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -418,6 +419,9 @@ def verify():
         "src/compress/flate/inflate.gown",
         "src/compress/flate/huffman.gown",
         "src/compress/flate/dict_decoder.gown",
+        "src/compress/flate/deflate.gown",
+        "src/compress/flate/huffman_code.gown",
+        "src/compress/flate/huffman_bit_writer.gown",
         "src/compress/lzw/lzw.gown",
         "src/compress/lzw/reader.gown",
         "src/compress/lzw/writer.gown",

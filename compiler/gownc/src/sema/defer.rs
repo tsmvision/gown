@@ -35,7 +35,10 @@ impl Builder<'_> {
                 let ty = self.out.locals[s].ty;
                 if ty == Ty::File
                     || (method == "Close"
-                        && !matches!(ty, Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader))
+                        && !matches!(
+                            ty,
+                            Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader | Ty::FlateWriter
+                        ))
                     || ty.record_id().is_some()
                         && self
                             .table
@@ -131,7 +134,7 @@ impl Builder<'_> {
         ) {
             return Err(at.error("E206", "finish reader operations before deferred cleanup"));
         }
-        if matches!(ty, Ty::CodecWriter(_)) {
+        if matches!(ty, Ty::CodecWriter(_) | Ty::FlateWriter) {
             return Err(at.error("E206", "finish encoding before deferred writer cleanup"));
         }
         if matches!(ty, Ty::LzwReader | Ty::LzwWriter) {
@@ -167,7 +170,7 @@ impl Builder<'_> {
         results: &[Ty],
         at: Span,
     ) -> Result<()> {
-        // A deferred flush or LZW close uses the original slot at exit,
+        // A deferred flush or stream close uses the original slot at exit,
         // keeping the endpoint loan live while allowing stream operations.
         // Nested registrations still pass through the queued-call checks.
         if !matches!(
@@ -175,6 +178,8 @@ impl Builder<'_> {
             "bufio.Writer.Flush"
                 | "csv.Writer.Flush"
                 | "tabwriter.Writer.Flush"
+                | "flate.Writer.Close"
+                | "flate.Writer.Flush"
                 | "flate.decompressor.Close"
                 | "lzw.Reader.Close"
                 | "lzw.Writer.Close"

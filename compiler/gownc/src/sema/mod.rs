@@ -132,6 +132,10 @@ impl Table {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
             }
+            Type::Named(n) if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::FlateWriter) => {
+                Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
+                    .help("bind both results of flate.NewWriter locally and pass &mut flate.Writer"))
+            }
             Type::Named(n)
                 if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::LzwWriter | Ty::LzwReader)) =>
             {
@@ -295,6 +299,7 @@ impl Table {
             Ty::LzwWriter => Some("lzw.Writer"),
             Ty::LzwReader => Some("lzw.Reader"),
             Ty::FlateReader => Some("flate.decompressor"),
+            Ty::FlateWriter => Some("flate.Writer"),
             Ty::GobEncoder => Some("gob.Encoder"),
             Ty::GobDecoder => Some("gob.Decoder"),
             Ty::Logger => Some("log.Logger"),
@@ -1080,6 +1085,7 @@ impl Builder<'_> {
             Ty::LzwWriter => "lzw.Writer".into(),
             Ty::LzwReader => "lzw.Reader".into(),
             Ty::FlateReader => "flate decompressor".into(),
+            Ty::FlateWriter => "flate.Writer".into(),
             Ty::GobEncoder => "gob.Encoder".into(),
             Ty::GobDecoder => "gob.Decoder".into(),
             Ty::Logger => "log.Logger".into(),
@@ -1522,6 +1528,17 @@ impl Builder<'_> {
                     }
                     let outputs = match self.call(recv, name, args, expr.at)? {
                         CallResult::Many(values) => values,
+                        CallResult::BorrowedMany { values, .. }
+                            if matches!(values.first(), Some((_, Ty::FlateWriter))) =>
+                        {
+                            return Err(expr
+                                .at
+                                .error(
+                                    "E205",
+                                    "a flate writer and its status cannot escape the output loan",
+                                )
+                                .help("close the writer in this scope and return the error"));
+                        }
                         CallResult::BorrowedMany { .. } => {
                             return Err(expr
                                 .at
@@ -1767,7 +1784,7 @@ impl Builder<'_> {
                 .help("bind a result or use a call statement to discard every result"));
         }
         let mut loan = None;
-        let mut window = None;
+        let mut origin = None;
         let values = if let Value::Call(recv, name, args) = expr.kind {
             if let Some(Receiver::Name(alias)) = &recv {
                 if self.table.package(alias) == Some("iter")
@@ -1784,7 +1801,7 @@ impl Builder<'_> {
             match self.call(recv, name, args, expr.at)? {
                 CallResult::Many(values) => values,
                 CallResult::BorrowedMany { source, values } => {
-                    window = Some(source);
+                    origin = Some(source);
                     values
                 }
                 _ => {
@@ -1821,7 +1838,19 @@ impl Builder<'_> {
         // the same reverse result order as a standalone call statement.
         let mut discarded = Vec::new();
         for (name, (t, ty)) in names.into_iter().zip(values) {
-            if let (Some(source), Ty::View(kind)) = (window, ty) {
+            // A fallible stream constructor returns its handle and an error.
+            // A retained handle owns its workspace and borrows the first
+            // argument. A discarded handle releases only its own storage.
+            if let (Some(source), Ty::FlateWriter) = (origin, ty) {
+                if name == "_" {
+                    discarded.push((t, ty));
+                } else {
+                    let slot = self.declare(name, ty, Mode::Value, at)?;
+                    self.emit(at, Action::StreamBorrow(slot, vec![source], t));
+                }
+                continue;
+            }
+            if let (Some(source), Ty::View(kind)) = (origin, ty) {
                 if name != "_" {
                     let dst = self.declare(name, kind.ty(), Mode::Shared, at)?;
                     self.emit(at, Action::Bind(dst, source, Some(t)));
@@ -2592,6 +2621,14 @@ impl Builder<'_> {
                             "a CSV writer cannot move away from its borrowed target",
                         )
                         .help("flush it in its declaring scope or pass &mut csv.Writer"));
+                }
+                if ty == Ty::FlateWriter {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a flate writer cannot move away from its borrowed output",
+                        )
+                        .help("pass &mut flate.Writer"));
                 }
                 if ty == Ty::FlateReader {
                     return Err(at
@@ -4038,7 +4075,7 @@ impl Builder<'_> {
             }
             &[(t, ty)] => CallResult::Value(Operand::Temp(t), ty),
             [] => CallResult::Void,
-            many @ [(_, Ty::View(_)), ..] => {
+            many @ [(_, Ty::View(_) | Ty::FlateWriter), ..] => {
                 let Some(Argument::Borrow(source, _, _)) = operands.first() else {
                     return Err(at.error("E205", "a borrowed result needs a receiver"));
                 };

@@ -1,0 +1,159 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/deflate_test.go and writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+	"errors"
+	"io"
+)
+
+func writePart(w &mut flate.Writer, data &[]byte) {
+	n, err := w.Write(data)
+	if err != nil || n != len(data) { println("part") }
+}
+
+func complete(w &mut io.WriteCloser, data &[]byte) {
+	n, err := w.Write(data)
+	if err != nil || n != len(data) || w.Close() != nil { println("complete") }
+}
+
+func roundTrip(level, size int) {
+	src := make([]byte, size)
+	for i := 0; i < size; i++ { src[i] = (i*31+i/16)%7 }
+	var b bytes.Buffer
+	w, err := flate.NewWriter(&mut b, level)
+	if err != nil { println("level"); return }
+	part := size/5
+	writePart(&mut w, src[:part])
+	if w.Flush() != nil { println("flush") }
+	writePart(&mut w, src[part:part])
+	complete(&mut w, src[part:])
+	if w.Close() != nil || w.Flush() == nil { println("closed") }
+	n, fail := w.Write(src)
+	if n != 0 || fail == nil { println("closed write") }
+	if level != flate.NoCompression && size > 4096 && b.Len() >= size { println("compression") }
+	r := flate.NewReader(&mut b)
+	out, problem := io.ReadAll(&mut r)
+	if problem != nil || r.Close() != nil || !bytes.Equal(out, src) || b.Len() != 0 { println("round trip") }
+}
+
+func fixed() {
+	var b bytes.Buffer
+	data := []byte{97,98,99}
+	w, _ := flate.NewWriter(&mut b, flate.NoCompression)
+	w.Write(data)
+	w.Close()
+	expected := []byte{0,3,0,252,255,97,98,99,1,0,0,255,255}
+	if !bytes.Equal(b.Bytes(), expected) { println("stored") }
+	b.Reset()
+	fast, _ := flate.NewWriter(&mut b, flate.BestSpeed)
+	fast.Write(data)
+	fast.Close()
+	wire := b.Bytes()
+	if (wire[0] & 6) != 2 { println("fixed") }
+	b.Reset()
+	p := make([]byte, 4096)
+	h, _ := flate.NewWriter(&mut b, flate.HuffmanOnly)
+	h.Write(p)
+	h.Close()
+	coded := b.Bytes()
+	if (coded[0] & 6) != 4 || len(coded) > 1024 { println("dynamic") }
+	b.Reset()
+	empty, _ := flate.NewWriter(&mut b, flate.DefaultCompression)
+	empty.Close()
+	zero := []byte{1,0,0,255,255}
+	if !bytes.Equal(b.Bytes(), zero) { println("empty") }
+}
+
+func dict() {
+	var b bytes.Buffer
+	seed := make([]byte, 36000)
+	for i := 0; i < len(seed); i++ { seed[i] = i%251 }
+	original := bytes.Clone(seed)
+	w, err := flate.NewWriterDict(&mut b, flate.BestCompression, seed)
+	if err != nil { println("dict init"); return }
+	for i := 0; i < len(seed); i++ { seed[i] = 0 }
+	writePart(&mut w, original[len(original)-128:])
+	if w.Close() != nil || b.Len() > 20 { println("dict encoding") }
+	r := flate.NewReaderDict(&mut b, original)
+	out, failure := io.ReadAll(&mut r)
+	if failure != nil || !bytes.Equal(out, original[len(original)-128:]) { println("dict content") }
+}
+
+
+type Fault struct {
+	mode int
+	calls int
+}
+
+func (s &mut Fault) Write(p &[]byte) (int, error) {
+	s.calls++
+	if s.mode == 1 { return len(p)-1, nil }
+	return 0, io.ErrShortBuffer
+}
+
+func fault(mode int) {
+	var f Fault
+	f.mode = mode
+	w, err := flate.NewWriter(&mut f, flate.DefaultCompression)
+	if err != nil { println("fault init"); return }
+	data := []byte{1,2,3}
+	writePart(&mut w, data)
+	problem := w.Flush()
+	if mode == 1 {
+		if !errors.Is(problem, io.ErrShortWrite) { println("short") }
+	} else if !errors.Is(problem, io.ErrShortBuffer) { println("sink") }
+	n, status := w.Write(data)
+	if n != 0 || !errors.Is(status, problem) || !errors.Is(w.Close(), problem) || f.calls != 1 { println("sticky") }
+}
+
+func invalid(level int) {
+	var b bytes.Buffer
+	w, err := flate.NewWriter(&mut b, level)
+	if err == nil { println("invalid") }
+	data := []byte{1,2,3}
+	n, fail := w.Write(data)
+	if n != 0 || fail == nil || w.Flush() == nil || w.Close() == nil || b.Len() != 0 { println("invalid writer") }
+}
+
+func deferred(dst &mut bytes.Buffer) {
+	w, err := flate.NewWriter(dst, flate.BestSpeed)
+	if err != nil { println("init"); return }
+	defer w.Close()
+	data := []byte{1,2,3}
+	writePart(&mut w, data)
+}
+
+func discarded() {
+	var b bytes.Buffer
+	_, err := flate.NewWriter(&mut b, flate.DefaultCompression)
+	if err != nil { println("discarded") }
+	b.Reset()
+	flate.NewWriter(&mut b, flate.BestSpeed)
+	if b.Len() != 0 { println("drop") }
+	deferred(&mut b)
+	r := flate.NewReader(&mut b)
+	out, problem := io.ReadAll(&mut r)
+	want := []byte{1,2,3}
+	if problem != nil || !bytes.Equal(out, want) { println("deferred") }
+}
+
+func main() {
+	for level := flate.HuffmanOnly; level <= flate.BestCompression; level++ {
+		roundTrip(level, 1024)
+	}
+	roundTrip(flate.DefaultCompression, 131081)
+	roundTrip(flate.HuffmanOnly, 131081)
+	fixed()
+	dict()
+	invalid(-3)
+	invalid(10)
+	fault(0)
+	fault(1)
+	discarded()
+	println("ok")
+}

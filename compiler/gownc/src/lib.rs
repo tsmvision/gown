@@ -97,6 +97,7 @@ pub(crate) enum Ty {
     LzwWriter,
     LzwReader,
     FlateReader,
+    FlateWriter,
     GobEncoder,
     GobDecoder,
     HexDumper,
@@ -452,6 +453,7 @@ impl Ty {
                 | Self::LzwWriter
                 | Self::LzwReader
                 | Self::FlateReader
+                | Self::FlateWriter
                 | Self::Mux
                 | Self::Server
                 | Self::Row

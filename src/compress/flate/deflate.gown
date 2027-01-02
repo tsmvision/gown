@@ -1,0 +1,162 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/deflate.go, deflatefast.go and
+// token.go. See src/slices/LICENSE and PATENTS.
+
+const (
+	NoCompression = 0
+	BestSpeed = 1
+	BestCompression = 9
+	DefaultCompression = -1
+	HuffmanOnly = -2
+)
+
+// The input window starts after the retained history. Output occupies a
+// disjoint tail, large enough for a stored block and its framing. The
+// writer compares bit costs before emitting any compressed block.
+const (
+	blockSize = 65535
+	outputBase = 98304
+	wLevel = 0
+	wInput = 1
+	wHistory = 2
+	wClosed = 3
+	wBits = 4
+	wCount = 5
+	wOutput = 6
+	wTokens = 7
+	wExtra = 8
+	wChain = 9
+	wNice = 10
+	litFreq = 16
+	distFreq = 304
+	litLen = 336
+	distLen = 624
+	litCode = 656
+	distCode = 944
+	nodeWeight = 976
+	parent = 1552
+	sorted = 2128
+	byLength = 2416
+	nextCode = 2432
+	tokenBase = 2448
+	hashBase = 67984
+	previous = 84368
+)
+
+func initWriter(level int, dict &[]byte) ([]int, []byte, error) {
+	if level < HuffmanOnly || level > BestCompression {
+		var empty []int
+		var bytes []byte
+		return empty, bytes, errors.New("flate: invalid compression level")
+	}
+	if level == DefaultCompression { level = 6 }
+	size := tokenBase
+	if level != NoCompression { size = hashBase }
+	if level > 0 { size = previous + windowSize }
+	s := make([]int, size)
+	data := make([]byte, outputBase+blockSize+16)
+	s[wLevel] = level
+	if level > 0 {
+		n := len(dict)
+		if n > windowSize { n = windowSize }
+		copy(&mut data[windowSize-n:windowSize], dict[len(dict)-n:])
+		s[wHistory] = n
+		s[wChain] = 1 << (level-1)
+		s[wNice] = 258
+		if level == 7 { s[wChain] = 24; s[wNice] = 16 }
+		if level == 8 { s[wChain] = 64; s[wNice] = 40 }
+		if level == 9 { s[wChain] = 1024 }
+	}
+	return s, data, nil
+}
+
+// Use the Go four-byte hash with 14 high bits, then walk earlier
+// occurrences through the ring. Zero is the empty link.
+func link(s &mut []int, data &[]byte, at int) int {
+	word := data[at] | data[at+1] << 8 | data[at+2] << 16 | data[at+3] << 24
+	hash := int((uint64(word)*2654435761 & 4294967295) >> 18)
+	head := s[hashBase+hash]
+	s[previous+(at & 32767)] = head
+	s[hashBase+hash] = at+1
+	return head-1
+}
+
+func findMatch(s &mut []int, data &[]byte, at, end int) (int, int) {
+	candidate := link(s, data, at)
+	limit := end-at
+	if limit > 258 { limit = 258 }
+	best := 3
+	dist := 0
+	tries := s[wChain]
+	for candidate >= at-windowSize && candidate >= 0 && tries > 0 {
+		if data[candidate+best] == data[at+best] {
+			n := 0
+			for n < limit && data[candidate+n] == data[at+n] { n++ }
+			if n > best {
+				best = n
+				dist = at-candidate
+				if best == limit || best >= s[wNice] { break }
+			}
+		}
+		if candidate == at-windowSize { break }
+		candidate = s[previous+(candidate & 32767)]-1
+		tries--
+	}
+	return best, dist
+}
+
+func lengthCode(n int) (int, int, int) {
+	if n < 11 { return n+254, 0, 0 }
+	if n == 258 { return 285, 0, 0 }
+	k := 1
+	for n >= 3 + (8 << k) { k++ }
+	v := n-3
+	return 261+4*k+((v >> k)-4), k, v & ((1 << k)-1)
+}
+
+func distanceCode(d int) (int, int, int) {
+	if d <= 4 { return d-1, 0, 0 }
+	k := 1
+	for d > 4 << k { k++ }
+	v := d-1
+	return 2*k+2+((v >> k)-2), k, v & ((1 << k)-1)
+}
+
+func tokenize(s &mut []int, data &[]byte) {
+	for i := litFreq; i < litLen; i++ { s[i] = 0 }
+	s[wExtra] = 0
+	s[litFreq+256] = 1
+	end := windowSize+s[wInput]
+	if s[wLevel] > 0 {
+		for i := hashBase; i < previous; i++ { s[i] = 0 }
+		for i := windowSize-s[wHistory]; i < windowSize && i+4 <= end; i++ {
+			link(s, data, i)
+		}
+	}
+	at := windowSize
+	count := 0
+	for at < end {
+		if s[wLevel] > 0 && at+4 <= end {
+			size, dist := findMatch(s, data, at, end)
+			if dist > 0 {
+				letter, l, _ := lengthCode(size)
+				back, d, _ := distanceCode(dist)
+				s[litFreq+letter]++
+				s[distFreq+back]++
+				s[wExtra] += l+d
+				s[tokenBase+count] = size << 16 | dist
+				count++
+				for j := 1; j < size && at+j+4 <= end; j++ { link(s, data, at+j) }
+				at += size
+				continue
+			}
+		}
+		v := data[at]
+		s[litFreq+v]++
+		s[tokenBase+count] = v
+		at++
+		count++
+	}
+	s[wTokens] = count
+}

@@ -7,7 +7,7 @@ pub(super) enum CallResult {
     Header(Place, Temp),
     Value(Operand, Ty),
     Many(Vec<(Temp, Ty)>),
-    // A reader window can travel with an error and a line-prefix flag.
+    // A borrowed reader window or writer can travel with status results.
     // Keep its origin until the caller binds or discards each result.
     BorrowedMany {
         source: Place,

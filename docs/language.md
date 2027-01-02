@@ -1869,6 +1869,37 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Writing raw DEFLATE streams
+
+Use `flate.NewWriter(&mut dst, level)` in the alloc or std profile. Check the returned error before using the writer. Choose `flate.NoCompression` (0), `flate.HuffmanOnly` (−2), `flate.DefaultCompression` (−1) or a level from `flate.BestSpeed` (1) through `flate.BestCompression` (9). Other levels return an error. `flate.NewWriterDict(&mut dst, level, dict)` also accepts a preset dictionary. Supply the original dictionary to the reader. The writer copies the history it needs before the call returns.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "compress/flate"
+    "io"
+)
+
+func main() {
+    var b bytes.Buffer
+    w, err := flate.NewWriter(&mut b, flate.DefaultCompression)
+    if err != nil { return }
+    data := []byte{97, 98, 99}
+    n, problem := w.Write(data)
+    if problem != nil || n != len(data) { return }
+    if w.Close() != nil { return }
+    r := flate.NewReader(&mut b)
+    out, failure := io.ReadAll(&mut r)
+    if failure == nil { println(len(out)) }
+}
+```
+
+The writer keeps an exclusive loan of the destination through its last use. Pass it as `&mut flate.Writer` or `&mut io.WriteCloser`. Use `Flush()` to let the receiver decode pending bytes while the stream remains open. Call `Close()` to finish the stream and check its result. Repeating a successful Close returns nil. Later writes and flushes fail. A short write without an error becomes `io.ErrShortWrite`. Output errors persist through Close.
+
+The destination stays open. Dropping the writer releases its storage without finishing the stream. Use `defer w.Close()` only if it is safe to ignore the final status. Encoded bytes can differ from Go's output. Create another writer for a new stream.
+
 ## Reading raw DEFLATE streams
 
 Import `"compress/flate"` in the alloc or std profile. `flate.NewReader(&mut source)` creates a local reader for a raw DEFLATE bit stream. `flate.NewReaderDict(&mut source, dict)` copies up to the last 32 KiB of a preset dictionary during construction. You can change or release the dictionary after that call. Both readers borrow the source exclusively through their last use.
@@ -1894,7 +1925,7 @@ func main() {
 
 Use `Read(&mut dst)` or pass the reader as `&mut io.ReadCloser`. Read can return useful data with an error. Process the byte count first. A truncated stream gives `io.ErrUnexpectedEOF`. Use `var cause flate.CorruptInputError` and `errors.As(err, &mut cause)` to inspect a corrupt stream. Convert the cause to `int` for the number of input bytes consumed when the error was detected. `Close()` reports a previous read failure and leaves the source open.
 
-Stored blocks and blocks with fixed or dynamic Huffman codes share the same window. The reader stops at the end of the raw stream. A zlib or gzip header requires a separate wrapper. Writers and Reset remain outside this reader subset.
+Stored blocks and blocks with fixed or dynamic Huffman codes share the same window. The reader stops at the end of the raw stream. A zlib or gzip header requires a separate wrapper. Use a new reader for each stream.
 
 ## Compressing data with LZW
 

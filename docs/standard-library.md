@@ -65,7 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [compress/flate](../src/compress/flate/inflate.gown) | [NewReader, NewReaderDict, Read, Close and CorruptInputError](language.md#reading-raw-deflate-streams) | Raw DEFLATE with stored, fixed and dynamic blocks. A preset dictionary is copied. Input is borrowed exclusively. Both alloc and std support the reader. Writers and Reset remain open. |
+| [compress/flate](../src/compress/flate/inflate.gown) | [NewReader, NewReaderDict, Read, Close and CorruptInputError](language.md#reading-raw-deflate-streams), [NewWriter, NewWriterDict, Writer, Write, Flush, Close and the five level constants](language.md#writing-raw-deflate-streams) | Stored, fixed and dynamic DEFLATE blocks. Copy dictionary history and borrow the endpoint exclusively. Both alloc and std support reading and writing. Reset remains open. |
 | [compress/lzw](../src/compress/lzw/lzw.gown) | [LSB, MSB, NewWriter, NewReader, Write, Read and Close](language.md#compressing-data-with-lzw) | Exclusive endpoint loans, fixed dictionary sizes and streaming for GIF and PDF conventions in alloc and std. The order is an integer. Start another handle to change streams. Reset remains open. |
 | [encoding/gob](../src/encoding/gob/encode.gown) | [NewEncoder, NewDecoder, Encode and Decode](language.md#encoding-basic-values-with-gob) on bool, signed and unsigned integers, floats, strings and byte slices | Checked endpoint loans and atomic destination replacement in alloc and std. The [decoder](../src/encoding/gob/decode.gown) rejects invalid Gown text. Composite wire types, interfaces, registration and custom codecs remain open. |
 | [encoding/json/v2](../src/encoding/json/v2/arshal.gown) | [Marshal, MarshalWrite, Unmarshal and UnmarshalRead](language.md#encoding-json-with-encodingjsonv2) | Strict names and UTF-8, Base64 bytes and minimal text escaping. Checked shape adapters in alloc and std. Default binding is json. Options, token streams, float targets, merge semantics and custom codecs remain open. |
@@ -126,6 +126,30 @@ do
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
 done
+```
+
+## Reproduce the DEFLATE writer comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). [The Gown writer](../tests/stdlib/deflate.gown) takes the 792 source and dictionary pairs from [the reader corpus](#reproduce-the-deflate-reader-comparison). It splits each input, flushes on even levels, finishes the stream and records its length and bytes. [The Go verifier](../tests/stdlib/deflate-verify.go) decompresses each frame with the original dictionary. Check every byte and compare the two Gown builds with each other. Run from the repository root.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/flate
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/deflate-verify.go)"
+go run tests/stdlib/flate-oracle.go > "$base/vectors.bin"
+base=target/stdlib-research/compressor
+mkdir -p "$base"
+"$GOWN" emit-llvm tests/stdlib/deflate.gown > "$base/deflate.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/deflate.ll" -o "$base/deflate-$level"
+    "$base/deflate-$level" > "$base/deflate-$level.txt"
+    test "$(cat "$base/deflate-$level.txt")" = 792
+    go run tests/stdlib/deflate-verify.go
+    cp "$base/result.bin" "$base/result-$level.bin"
+done
+cmp "$base/result-0.bin" "$base/result-2.bin"
 ```
 
 ## Reproduce the DEFLATE reader comparison
