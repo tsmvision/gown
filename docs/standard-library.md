@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 65 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 66 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -65,6 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
+| [encoding/json/v2](../src/encoding/json/v2/arshal.gown) | [Marshal, MarshalWrite, Unmarshal and UnmarshalRead](language.md#encoding-json-with-encodingjsonv2) | Strict names and UTF-8, Base64 bytes and minimal text escaping. Checked shape adapters in alloc and std. Default binding is json. Options, token streams, float targets, merge semantics and custom codecs remain open. |
 | [encoding/json/jsontext](../src/encoding/json/jsontext/quote.gown) | [AppendQuote and AppendUnquote](language.md#quoting-and-unquoting-json-strings) and their string forms | Destination moves, input borrows and the result owns its bytes. UTF-8 and UTF-16 decoding with recoverable errors. [Value and AppendFormat](language.md#owning-and-formatting-json-values) support strict validation and raw formatting. [AppendFloat and Canonicalize](language.md#canonical-json-and-floating-point-numbers) require std. Kind uses integer constants. Options, tokens, streaming and typed syntax errors remain open. |
 | [text/template/parse](../src/text/template/parse/node.gown) | [Tree, ListNode, Node and Term, Parse, New, IsEmptyTree and modes](language.md#parsing-text-templates) | One root with owned text, comments and flat pipelines. Delims, whitespace trimming and literal parsing also apply to text/template. Function maps, control blocks, nested pipelines and definitions remain open. |
 | [text/scanner](../src/text/scanner/scanner.gown) | [Scanner, Position, TokenString, token and mode constants](language.md#reading-source-tokens-with-textscanner) | Init takes a finite io.Reader snapshot. Use ScanWith for an identifier predicate and TokenBytes for unmodified bytes. Lazy reads, stored callbacks and implicit standard error output remain open. |
@@ -121,6 +122,27 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the JSON v2 comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison) and check that the pinned toolchain provides encoding/json/v2. [The driver](../tests/stdlib/json-v2.gown) writes and reads 257 binary sizes for each of six strings. It compares byte and stream APIs, field tags, integer boundaries, invalid Base64, escaped names, duplicate names, skipped fields and null values. Use fresh destinations for comparisons. Both builds matched 1,567 lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/json-v2
+mkdir -p "$base"
+sed 's/\&string/string/g;s/\&mut /\&/g;s/raw\[i\] = (i\*113+n)%256/raw[i] = byte((i*113+n)%256)/' tests/stdlib/json-v2.gown > "$base/main.go"
+go run "$base/main.go" > "$base/json-v2.expected"
+test "$(wc -l < "$base/json-v2.expected")" -eq 1567
+"$GOWN" emit-llvm tests/stdlib/json-v2.gown > "$base/json-v2.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/json-v2.ll" -o "$base/json-v2-$level"
+    "$base/json-v2-$level" > "$base/json-v2-$level.txt"
+    cmp "$base/json-v2.expected" "$base/json-v2-$level.txt"
+    wc -l "$base/json-v2-$level.txt"
 done
 ```
 

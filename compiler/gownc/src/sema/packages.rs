@@ -75,7 +75,7 @@ impl Table {
         let mut paths = HashMap::new();
         let mut bindings = HashMap::new();
         for frontend::Import { path, alias, at } in imports {
-            let package = path.rsplit('/').next().unwrap();
+            let package = crate::stdlib::package_name(&path);
             let local = alias.unwrap_or_else(|| package.to_owned());
             if builtin(&local) || local == "main" {
                 return Err(at.error("E101", format!("reserved package name '{local}'")));

@@ -103,6 +103,7 @@ const PACKAGES: &[Entry] = &[
             "internal/unhex.gown"
         ),
     ),
+    ("encoding/json/v2", source!("encoding/json/v2/arshal.gown")),
     ("encoding/pem", None),
     (
         "encoding/xml",
@@ -212,6 +213,15 @@ const PACKAGES: &[Entry] = &[
 /// Return ordinary standard import paths in lexical order.
 pub fn standard_packages() -> impl Iterator<Item = &'static str> {
     PACKAGES.iter().map(|entry| entry.0)
+}
+
+// The versioned standard import still declares package json. Keep
+// provider paths bound to their final component.
+pub(crate) fn package_name(path: &str) -> &str {
+    match path {
+        "encoding/json/v2" => "json",
+        _ => path.rsplit('/').next().unwrap(),
+    }
 }
 
 pub(crate) fn lookup(path: &str) -> Option<Entry> {

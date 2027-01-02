@@ -1,0 +1,58 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/v2/arshal_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json/v2"
+	"fmt"
+	"strings"
+)
+
+type Payload struct {
+	Name string `json:"name"`
+	Data []byte
+	Count uint32
+	Steps []int
+}
+
+func compare(n int, name &string) {
+	raw := make([]byte, n)
+	for i := 0; i < n; i++ { raw[i] = (i*113+n)%256 }
+	input := Payload{Name: strings.Clone(name), Data: raw, Count: uint32(n), Steps: []int{n, 0, -n}}
+	buf, err := json.Marshal(input)
+	var dst bytes.Buffer
+	writeErr := json.MarshalWrite(&mut dst, input)
+	var p Payload
+	decodeErr := json.UnmarshalRead(&mut dst, &mut p)
+	snapshot, encodeErr := json.Marshal(p)
+	fmt.Println(n, err == nil, writeErr == nil, decodeErr == nil, encodeErr == nil, bytes.Equal(buf, snapshot), hex.EncodeToString(buf))
+}
+
+func parse(src &string) {
+	var p Payload
+	data := bytes.NewBufferString(src)
+	err := json.Unmarshal(data.Bytes(), &mut p)
+	if err != nil { fmt.Println("error"); return }
+	raw, e := json.Marshal(p)
+	fmt.Println(e == nil, hex.EncodeToString(raw))
+}
+
+func main() {
+	texts := []string{"", "<>&", "hello π", "\t\"\\\r\n", "日本🎁", "a/b"}
+	for _, s := range texts {
+		for n := 0; n < 257; n++ { compare(n, s) }
+	}
+	tests := []string{
+		"{}", "null", " [] ", "true", "42", "{}", " { \"name\" : \"x\" } ",
+		"{\"Count\":4294967295}", "{\"Count\":4294967296}", "{\"Count\":-1}",
+		"{\"Steps\":[null,-2,0]}", "{\"Data\":\"\"}", "{\"Data\":\"YWJj\"}", "{\"Data\":\"YR==\"}",
+		"{\"Data\":\"!?\"}", "{\"Data\":\"YW\\rJj\"}", "{\"Data\":null}", "{\"Data\":[]}",
+		"{\"name\":\"\\ud83d\\ude00\"}", "{\"name\":\"\\ud800\"}", "{\"name\":\"<\"}",
+		"{\"a\":1,\"a\":2}", "{\"name\":\"a\",\"\\u006eame\":\"b\"}",
+		"{\"Name\":\"ignore\",\"other\":[1.2e3,true,null,\"[}]\",{}],\"name\":\"ok\"}", "{}{}"}
+	for _, s := range tests { parse(s) }
+}

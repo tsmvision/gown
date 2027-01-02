@@ -433,7 +433,10 @@ fn lower_declarations(
         };
         table.embeds.push((binding, ty));
     }
-    let json = table.packages.values().any(|p| p == "json");
+    let json = table
+        .packages
+        .values()
+        .any(|p| matches!(p.as_str(), "json" | "jsonv2"));
     let interface_names = module
         .interfaces
         .iter()
@@ -827,7 +830,7 @@ fn lower_declarations(
         .adapters
         .lower(table, &mut result, dependencies, bundled)?;
     if json {
-        json::decoders(table, &module.records, bundled, &mut result)?;
+        json::decoders(table, &module.records, bundled, dependencies, &mut result)?;
     }
     Ok(result)
 }
@@ -3216,6 +3219,9 @@ impl Builder<'_> {
                 name = if name == "Collect" { "Clone" } else { "Copy" }.into();
             }
             let symbol = format!("{package}.{name}");
+            if package == "jsonv2" {
+                imported_name = Some(format!("{alias}.{name}"));
+            }
             // Keep private link names out of diagnostics for colliding standard imports.
             if package.starts_with("local.") || package.contains('$') || package == "cmp" {
                 let (base, explicit) = name
@@ -3505,7 +3511,7 @@ impl Builder<'_> {
                 _ => None,
             }
         } else {
-            self.json_adapter(&mut name, &args, at)?
+            self.json_adapter(&mut name, imported_name.as_deref(), &args, at)?
         };
         let mut pending_callbacks = Vec::new();
         let generic = self.table.generics.get(&name);

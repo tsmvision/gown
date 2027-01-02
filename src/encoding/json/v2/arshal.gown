@@ -1,0 +1,82 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/v2/arshal.go and arshal_default.go.
+// See src/slices/LICENSE and PATENTS.
+package json
+
+import (
+	"encoding/base64"
+	"encoding/json/jsontext"
+	"errors"
+	"io"
+)
+
+// The compiler specializes Marshal and Unmarshal at their call sites.
+// Validate before assigning any value. This also checks names in ignored
+// members for duplicates, invalid UTF-8 and unpaired surrogates.
+func validate(data &[]byte) error {
+	var raw jsontext.Value
+	raw.UnmarshalJSON(data)
+	if !raw.IsValid() { return errors.New("json: invalid JSON value") }
+	return nil
+}
+
+func quote(out []byte, text &string) []byte {
+	// A Gown string has already passed UTF-8 validation.
+	encoded, _ := jsontext.AppendQuoteString(out, text)
+	return encoded
+}
+
+func boolean(out []byte, value bool) []byte {
+	if value { return append(out, 116, 114, 117, 101) }
+	return append(out, 102, 97, 108, 115, 101)
+}
+
+func binary(out []byte, data &[]byte) []byte {
+	out = append(out, 34)
+	out = base64.StdEncoding.AppendEncode(out, data)
+	return append(out, 34)
+}
+
+func decodeBinary(text &string) ([]byte, error) {
+	// Base64 permits CR and LF. A JSON binary value cannot contain either.
+	for i := 0; i < len(text); i++ {
+		if text[i] == 10 || text[i] == 13 {
+			var empty []byte
+			return empty, errors.New("json: invalid base64 character")
+		}
+	}
+	return base64.StdEncoding.DecodeString(text)
+}
+
+// Input has already passed validate. Stop at the first delimiter at depth
+// zero. Quoted delimiters and escaped quotes belong to the skipped value.
+func skipValue(data &[]byte, start int) int {
+	depth := 0
+	quoted := false
+	for i := start; i < len(data); i++ {
+		c := data[i]
+		if quoted {
+			if c == 92 { i++ } else if c == 34 { quoted = false }
+		} else if c == 34 {
+			quoted = true
+		} else if c == 91 || c == 123 {
+			depth++
+		} else if c == 93 || c == 125 {
+			if depth == 0 { return i }
+			depth--
+		} else if c == 44 && depth == 0 {
+			return i
+		}
+	}
+	return len(data)
+}
+
+func write(w &mut io.Writer, data &[]byte) error {
+	n, err := w.Write(data)
+	if err != nil { return err }
+	if n != len(data) { return io.ErrShortWrite }
+	return nil
+}
+
+func read(r &mut io.Reader) ([]byte, error) { return io.ReadAll(r) }

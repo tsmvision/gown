@@ -178,6 +178,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-tabwriter.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-text-scanner.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-template-parse.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-json-v2.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -186,7 +187,7 @@ def check_standard_library(gown, root, work):
         probe = folder / "probe.gown"
         packages = run("list", "std").splitlines()
         assert {"embed", "math", "math/bits", "io/fs", "io/ioutil", "iter", "log", "sort", "hash/crc32", "hash/crc64",
-                "encoding", "encoding/csv", "encoding/xml", "encoding/json/jsontext", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
+                "encoding", "encoding/csv", "encoding/xml", "encoding/json/jsontext", "encoding/json/v2", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
         for path in packages:
             probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
             assert not run("check", probe)
@@ -411,6 +412,7 @@ def verify():
         "src/gown.mod", "src/slices/slices.gown", "src/sort/sort.gown", "docs/install.md",
         "src/encoding/json/jsontext/quote.gown", "src/encoding/json/jsontext/value.gown",
         "src/encoding/json/jsontext/canonical.gown",
+        "src/encoding/json/v2/arshal.gown",
         "src/text/scanner/scanner.gown",
         "src/text/tabwriter/tabwriter.gown",
         "src/html/template/escape.gown", "src/text/template/funcs.gown",

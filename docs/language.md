@@ -1869,6 +1869,48 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Encoding JSON with encoding/json/v2
+
+Import `"encoding/json/v2"` to bind `json`. The original `"encoding/json"` also binds `json`. Give at least one path an alias when using both. The compiler specializes the following calls for the named input or destination type.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/json/v2"
+)
+
+type Event struct {
+    Label string
+    Data []byte
+}
+
+func main() {
+    event := Event{Label: "<ok>", Data: []byte{0, 255}}
+    var buf bytes.Buffer
+    if json.MarshalWrite(&mut buf, event) != nil { return }
+    println(buf.String())
+    var saved Event
+    if json.UnmarshalRead(&mut buf, &mut saved) == nil {
+        println(saved.Label)
+    }
+}
+```
+
+This prints `{"Label":"<ok>","Data":"AP8="}` and `<ok>` on separate lines.
+
+| Call | Ownership and result |
+|---|---|
+| `data, err := json.Marshal(value)` | Borrow the value and return owned bytes and an error. |
+| `json.MarshalWrite(&mut writer, value)` | Borrow the writer exclusively and the value for reading. Write one complete encoding without a newline. A short write returns `io.ErrShortWrite`. |
+| `json.Unmarshal(data, &mut result)` | Validate one complete value. Replace the destination only after successful decoding. |
+| `json.UnmarshalRead(&mut reader, &mut result)` | Read a finite source through EOF before decoding. A read error leaves the destination unchanged. |
+
+Use the same data shapes as `encoding/json`, including tagged records, signed integers, uint32, strings and supported collections. A standalone `bool` is also accepted. Byte slices encode as padded Base64 strings. Other slices encode as arrays. Text keeps HTML and JavaScript punctuation. Field matching is case sensitive and ignores unknown members. Reject duplicate names, including equivalent escapes, even in ignored objects. Reject malformed UTF-8, invalid surrogate pairs and binary strings containing line breaks.
+
+`null` produces a zero value. Successful decoding replaces the complete destination, including missing fields. An error leaves the old value intact. Maps use sorted keys. Gown strings exclude NUL. There are no stored reader or writer references. [The executable cases](../tests/pass/go-json-v2.gown) cover both import paths. Options, float targets, custom codecs, token streams and merging into a populated destination remain open.
+
 ## Parsing text templates
 
 Import `"text/template/parse"` in alloc or std to inspect a single template. For execution use [text/template](#text-templates). Both use the same parser. An empty delimiter selects the default for that side.
@@ -3718,7 +3760,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ## Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect`, `html/template` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int`, `[]byte` or `[]string` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect`, `html/template` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int`, `[]byte` or `[]string` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name, except that `encoding/json/v2` declares `json`. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

@@ -1,0 +1,135 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/v2/arshal_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	legacy "encoding/json"
+	"encoding/json/v2"
+	"errors"
+	"io"
+)
+
+type Item struct {
+	Name string `json:"name"`
+	Bytes []byte
+	N int
+}
+
+func assertBytes(data &[]byte, want &string) {
+	expected := bytes.NewBufferString(want)
+	if !bytes.Equal(data, expected.Bytes()) { println("bytes") }
+}
+
+func encode() {
+	item := Item{Name: "<π&>", Bytes: []byte{0, 255}, N: 42}
+	raw, err := json.Marshal(item)
+	old, legacyErr := legacy.Marshal(item)
+	if err != nil || legacyErr != nil { println("encode") }
+	assertBytes(raw, "{\"name\":\"<π&>\",\"Bytes\":\"AP8=\",\"N\":42}")
+	assertBytes(old, "{\"name\":\"\\u003cπ\\u0026\\u003e\",\"Bytes\":[0,255],\"N\":42}")
+	var buf bytes.Buffer
+	if json.MarshalWrite(&mut buf, item) != nil || !bytes.Equal(raw, buf.Bytes()) { println("stream") }
+	item.Name = "changed"
+	var decoded Item
+	if json.UnmarshalRead(&mut buf, &mut decoded) != nil { println("decode") }
+	buf.Reset()
+	if decoded.Name != "<π&>" || decoded.N != 42 || len(decoded.Bytes) != 2 { println("owned") }
+}
+
+func reject(text &string) {
+	body := bytes.NewBufferString(text)
+	dst := Item{Name: "before", N: 11}
+	if json.Unmarshal(body.Bytes(), &mut dst) == nil { println("accepted"); println(text) }
+	if dst.Name != "before" || dst.N != 11 { println("partial") }
+}
+
+func decode() {
+	reject("{\"name\":\"first\",\"\\u006eame\":\"last\"}")
+	reject("{\"ignored\":{\"x\":0,\"x\":1}}")
+	reject("{\"N\":4,\"Bytes\":\"YW\\nJj\"}")
+	reject("{\"Bytes\":[1,2,3]}")
+	reject("{\"name\":\"\\ud800\"}")
+	reject("{\"name\":\"ok\"}{}")
+	reject("{\"name\":\"ok\",\"N\":9223372036854775808}")
+	body := bytes.NewBufferString("{\"unknown\":[{},1.25,true, {\"s\":\"},]\"}], \"N\":7, \"name\":null}")
+	var item Item
+	if json.Unmarshal(body.Bytes(), &mut item) != nil || item.N != 7 || item.Name != "" { println("unknown") }
+	body.Reset()
+	body.WriteString("null")
+	if json.Unmarshal(body.Bytes(), &mut item) != nil || item.N != 0 { println("null") }
+}
+
+type Short struct { calls int }
+
+func (w &mut Short) Write(data &[]byte) (int, error) {
+	w.calls++
+	return 0, nil
+}
+
+func (r &mut Short) Read(dst &mut []byte) (int, error) {
+	r.calls++
+	dst[0] = 49
+	return 1, io.ErrUnexpectedEOF
+}
+
+func failedIO() {
+	var s Short
+	value := 17
+	if !errors.Is(json.MarshalWrite(&mut s, value), io.ErrShortWrite) { println("short") }
+	if !errors.Is(json.UnmarshalRead(&mut s, &mut value), io.ErrUnexpectedEOF) { println("read") }
+	if s.calls != 2 || value != 17 { println("io") }
+}
+
+
+func values() {
+	var records []Item
+	records = append(records, Item{Name: "one", N: 3, Bytes: []byte{98}})
+	raw, err := json.Marshal(records)
+	if err != nil { println("records"); return }
+	var other []Item
+	if json.Unmarshal(raw, &mut other) != nil || len(other) != 1 { println("decode records"); return }
+	a := &other[0]
+	if a.Name != "one" || a.N != 3 || len(a.Bytes) != 1 { println("fields") }
+	var fields map[string]int
+	b := bytes.NewBufferString("{\"x\":7,\"a\":null}")
+	if json.Unmarshal(b.Bytes(), &mut fields) != nil || fields["x"] != 7 || fields["a"] != 0 { println("map") }
+	obj, e := json.Marshal(fields)
+	if e != nil { println("map encode") }
+	assertBytes(obj, "{\"a\":0,\"x\":7}")
+	var pair [2]int
+	body := bytes.NewBufferString("[1,null]")
+	if json.Unmarshal(body.Bytes(), &mut pair) != nil || pair[0] != 1 || pair[1] != 0 { println("array") }
+	body.Reset()
+	body.WriteString("[1]")
+	if json.Unmarshal(body.Bytes(), &mut pair) == nil || pair[0] != 1 { println("size") }
+	var data []byte
+	buf := bytes.NewBufferString("\"/wA=\"")
+	if json.Unmarshal(buf.Bytes(), &mut data) != nil || len(data) != 2 || data[0] != 255 { println("binary") }
+	bad := []byte{34, 255, 34}
+	text := "old"
+	if json.Unmarshal(bad, &mut text) == nil || text != "old" { println("invalid") }
+}
+
+func booleans() {
+	good := true
+	out, err := json.Marshal(good)
+	if err != nil { println("marshal bool") }
+	assertBytes(out, "true")
+	b := bytes.NewBufferString("false")
+	if json.UnmarshalRead(&mut b, &mut good) != nil || good { println("unmarshal bool") }
+	if json.Unmarshal(out, &mut good) != nil || !good { println("decode bool") }
+	b.WriteString("1")
+	if json.Unmarshal(b.Bytes(), &mut good) == nil || !good { println("bad bool") }
+}
+
+func main() {
+	booleans()
+	encode()
+	decode()
+	failedIO()
+	values()
+	println("ok")
+}

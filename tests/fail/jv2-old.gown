@@ -1,0 +1,9 @@
+package main
+import ("bytes"; "encoding/json/v2")
+type Packet struct { Payload []byte; Name string }
+func main() {
+	b := bytes.NewBufferString("{}")
+	var p Packet
+	data := []byte{123,125}
+	json.UnmarshalRequired(data, &mut p)
+}

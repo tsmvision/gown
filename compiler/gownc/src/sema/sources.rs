@@ -22,6 +22,7 @@ impl PackageId {
     fn symbol(self) -> String {
         match self {
             Self::Local(index) => format!("local.{index}"),
+            Self::Bundled("encoding/json/v2") => "jsonv2".into(),
             Self::Bundled(path) => {
                 // Distinct import paths may share a package declaration. Keep
                 // their LLVM symbols distinct even with local import aliases.
@@ -192,7 +193,7 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
 
 fn local_module(path: &str, sources: &[&str]) -> Result<frontend::Module> {
     let module = frontend::parse_files(sources, true)?;
-    if Some(module.package.as_str()) != path.rsplit('/').next() || module.package == "main" {
+    if module.package != crate::stdlib::package_name(path) || module.package == "main" {
         return Err(module
             .package_at
             .error(
@@ -602,7 +603,7 @@ pub(crate) fn lower(
         for f in &mut functions {
             f.standard = f.standard.or(standard);
             borrowck::check(f, &view_bounds).map_err(report_for(id, f.standard))?;
-            if id.is_some() || f.name.starts_with("json.") {
+            if id.is_some() || f.name.starts_with("json.") || f.name.starts_with("jsonv2.") {
                 f.source = None;
             }
         }

@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## JSON v2 storage
+
+[The four operations](language.md#encoding-json-with-encodingjsonv2) use checked Gown adapters. The decoder validates the entire input with jsontext before extracting fields. Unknown members can therefore be skipped without a second recursive parser. Decoding into temporary owners keeps the caller's value valid on syntax, shape or read failure. Null initializes a fresh zero value. Assignment transfers ownership only after the final delimiter. MarshalWrite releases the encoded buffer on success and on write failure. UnmarshalRead releases all bytes collected from a finite reader on either path.
+
 ## Template tree storage
 
 The [template parser](../src/text/template/parse/lex.gown) records byte positions before trimming. A tree owns its original text, root list, nodes and terms. Each explicit copy owns fresh storage. The interpreter compiles offsets from a private tree and discards that tree once it has checked every operation. Editing an unrelated tree supplied by an application cannot change the executable offsets. Delimiter changes apply to future parses. A failed parse releases temporary storage and preserves the last compiled program.
