@@ -1,0 +1,7 @@
+package main
+
+import sky "time/tzdata"
+
+func main() {
+	sky.LoadLocation("UTC")
+}

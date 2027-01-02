@@ -23,13 +23,35 @@ pub(super) fn uses_owned_data(functions: &[Function]) -> bool {
     requested(functions, &["time.LoadLocationFromTZData"])
 }
 
-pub(super) fn emit(header: &mut String, functions: &[Function], seq: &mut usize, owned: bool) {
-    let data = if requested(functions, &["time.LoadLocation", "time.Time.ZoneBounds"]) {
+pub(super) fn emit(
+    header: &mut String,
+    program: &Program,
+    seq: &mut usize,
+    owned: bool,
+    lookup: bool,
+) {
+    let functions = &program.functions;
+    let data = if program.embed_tzdata
+        || requested(functions, &["time.LoadLocation", "time.Time.ZoneBounds"])
+    {
         ARCHIVE
     } else {
         &[]
     };
     let address = data_constant(header, data, seq);
+    // Adapt go1.27.5 src/time/tzdata/tzdata.go registration at link time.
+    // Retain one copy even when no code calls LoadLocation. A data-only
+    // import needs neither the time runtime nor allocator declarations.
+    if program.embed_tzdata {
+        writeln!(
+            header,
+            "@llvm.used = appending global [1 x ptr] [ptr {address}], section \"llvm.metadata\""
+        )
+        .unwrap();
+    }
+    if !lookup {
+        return;
+    }
     let size = data.len();
     let read_owned = if owned {
         header.push_str(include_str!("zonefile.ll"));

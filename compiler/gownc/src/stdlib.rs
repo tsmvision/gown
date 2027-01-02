@@ -302,6 +302,7 @@ const PACKAGES: &[Entry] = &[
         ),
     ),
     ("time", source!("time/parseerror.gown")),
+    ("time/tzdata", None),
     ("unicode", None),
     ("unicode/utf16", source!("unicode/utf16/utf16.gown")),
     ("unicode/utf8", None),

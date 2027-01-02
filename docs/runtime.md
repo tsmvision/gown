@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Explicit time zone database imports
+
+A reachable `time/tzdata` import records an archive requirement on the checked MIR program, including when only a dependency imports it. [LLVM emission](../compiler/gownc/src/llvm/zoneinfo.rs) places the same constant used by named lookups in llvm.used so optimization and linking retain it. An import without time calls adds no allocator, host clock, startup code or extra reader. Profiles below std reject it. Unreachable mappings have no effect.
+
 ## Function timer ownership
 
 [AfterFunc](language.md#running-a-function-after-a-delay) schedules one waiter per armed function timer. The compiler evaluates the delay once and checks a named function or a literal with no parameters or results. Each capture must be a transferable copy or a shared handle. Borrowed values, live method receivers and unique owners cannot survive repeated or overlapping invocations. Gown reports the offending capture before emitting code.

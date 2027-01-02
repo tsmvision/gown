@@ -1,6 +1,13 @@
 //! Typed instructions. A Place identifies a whole local or one field or element.
 use crate::{Element, Integer, Linkage, Mode, Op, Span, Ty};
 
+// Some imports affect the output even with no public declarations.
+// Record them after resolving the complete reachable package graph.
+pub(crate) struct Program {
+    pub(crate) functions: Vec<Function>,
+    pub(crate) embed_tzdata: bool,
+}
+
 pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
 

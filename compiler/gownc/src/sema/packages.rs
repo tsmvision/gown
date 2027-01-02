@@ -85,6 +85,16 @@ impl Table {
                     .error("E101", format!("duplicate import of '{path}'"))
                     .note(first, "first imported here"));
             }
+            // An explicit data import needs no runtime declarations. A
+            // blank import must coexist with _ "embed" in the same file.
+            if path == "time/tzdata" {
+                if self.options.profile != Profile::Std {
+                    return Err(at.error("E302", "time/tzdata requires the std profile"));
+                }
+                if local == "_" {
+                    continue;
+                }
+            }
             if let Some(first) = bindings.insert(local.clone(), at) {
                 return Err(at
                     .error("E101", format!("duplicate package name '{local}'"))
@@ -134,6 +144,7 @@ impl Table {
                 }
             }
             let source = match path.as_str() {
+                "time/tzdata" => continue,
                 "iter" => standard_source!("iter/iter.gown"),
                 "log" => {
                     if self.options.profile != Profile::Std {

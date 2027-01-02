@@ -4117,6 +4117,28 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Embedding time zone data
+
+Use `import _ "time/tzdata"` in a std program to include the pinned IANA database. The import has no exported names. A dependency can make the same request. The compiler includes a single copy even when several packages import it.
+
+```gown
+package main
+
+import (
+    "time"
+    _ "time/tzdata"
+)
+
+func main() {
+    loc, err := time.LoadLocation("Asia/Jerusalem")
+    if err != nil { println(err); return }
+    stamp := time.Date(2024, time.July, 15, 12, 0, 0, 0, loc)
+    println(stamp.Format("15:04 -07:00"))
+}
+```
+
+This prints `12:00 +03:00`. Gown also includes the database automatically for LoadLocation and ZoneBounds. An explicit data import keeps the archive even without these calls. The Local setting continues to use the host clock rules. No network access or installed time zone files are needed for explicit named lookups.
+
 ### Running a function after a delay
 
 `timer := time.AfterFunc(d, f)` schedules a separate task to call a named Gown function or literal with signature `func()`. Nonpositive delays schedule the task immediately. Its `timer.C` is always nil. Use a channel to observe completion.

@@ -80,8 +80,8 @@ pub fn emit_test(
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<String> {
-    let functions = lower_tests(files, Some(test), options, packages, loader)?;
-    Ok(llvm::module(&functions, options))
+    let program = lower_tests(files, Some(test), options, packages, loader)?;
+    Ok(llvm::module(&program, options))
 }
 
 /// Even when a filter selects nothing, check the entire package before
@@ -101,7 +101,7 @@ fn lower_tests(
     options: Options,
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
-) -> PackageResult<Vec<mir::Function>> {
+) -> PackageResult<mir::Program> {
     validate_options(options)?;
     let mut module = frontend::parse_files(files, true)?;
     let main = if let Some(test) = test {

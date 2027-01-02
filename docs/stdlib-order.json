@@ -1,5 +1,5 @@
 {
-  "active": "time",
+  "active": "time/tzdata",
   "steps": [
     {
       "step": 3,

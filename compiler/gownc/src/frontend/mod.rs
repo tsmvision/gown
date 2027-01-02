@@ -1005,7 +1005,7 @@ impl Parser {
     fn import(&mut self) -> Result<Import> {
         let at = self.peek().at;
         let alias = if self.is("_")
-            && matches!(self.tokens.get(self.idx+1).map(|t|&t.kind),Some(Kind::Str(path)) if path=="embed")
+            && matches!(self.tokens.get(self.idx+1).map(|t|&t.kind),Some(Kind::Str(path)) if path=="embed" || path=="time/tzdata")
         {
             self.take();
             Some("_".into())

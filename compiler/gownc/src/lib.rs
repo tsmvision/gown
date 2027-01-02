@@ -737,7 +737,7 @@ fn checked(
     options: Options,
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
-) -> PackageResult<Vec<mir::Function>> {
+) -> PackageResult<mir::Program> {
     validate_options(options)?;
     sema::lower(
         frontend::parse_files(source, options.library)?,
@@ -815,8 +815,8 @@ pub fn emit_debug_files(
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<String> {
     let texts = sources.iter().map(|&(_, s)| s).collect::<Vec<_>>();
-    let functions = checked(&texts, options, packages, loader)?;
-    Ok(llvm::with_sources(&functions, options, sources))
+    let program = checked(&texts, options, packages, loader)?;
+    Ok(llvm::with_sources(&program, options, sources))
 }
 
 /// Generate the public C declarations after exactly the same checks as LLVM.
@@ -826,8 +826,11 @@ pub fn emit_header_files(
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<String> {
-    let fs = checked(sources, options, packages, loader)?;
-    Ok(header::generate(&fs, options.external_allocator))
+    let program = checked(sources, options, packages, loader)?;
+    Ok(header::generate(
+        &program.functions,
+        options.external_allocator,
+    ))
 }
 
 /// Validate and emit one module for the package and its reachable imports.

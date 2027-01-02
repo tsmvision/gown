@@ -396,7 +396,7 @@ pub(crate) fn lower(
     options: Options,
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
-) -> PackageResult<Vec<Function>> {
+) -> PackageResult<crate::mir::Program> {
     let mut paths = HashMap::new();
     for (id, package) in packages.iter().enumerate() {
         let error = |message| located(Some(id), Span { line: 1, column: 1 }.error("E101", message));
@@ -424,6 +424,7 @@ pub(crate) fn lower(
             .iter()
             .any(|u| u.module.imports.iter().any(|imp| imp.path == path))
     };
+    let embed_tzdata = imports("time/tzdata");
     let log = imports("log");
     let file_devices = cfg!(windows) && imports("path/filepath");
     let environment = imports("os");
@@ -668,7 +669,10 @@ pub(crate) fn lower(
         }
     }
     cmp::retain_reducers(&mut result);
-    Ok(result)
+    Ok(crate::mir::Program {
+        functions: result,
+        embed_tzdata,
+    })
 }
 
 #[cfg(test)]

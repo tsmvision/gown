@@ -12,7 +12,7 @@ The 14 steps group work of different sizes. Show the step number on its own line
 
 Use the [work order](stdlib-order.json) for the current package's one-based position. It assigns each public path once to the [implementation steps](#implementation-order) after the two setup steps. The order follows the initial implementation passes and then the remaining work. Reopening a package keeps its position. Earlier imports can still need API work. Keep this position separate from the number of paths returned by `gown list std`.
 
-Run the [progress check](../scripts/stdlib_progress.py) with the development compiler. It checks the current [probe](../tests/stdlib/api/time.gown), reads the [Go declarations](../upstream/go1.27.5/api/time.json) and reports each group and the outstanding names. A direct reference or documented Gown adaptation counts once. The probe uses a single import, explicit receivers with declared types and comments for renamed adapters. For example, FormatDuration supplies Duration.String. The denominator counts exported functions and declared methods, constants and variables, types and public fields on the pinned targets. A type can have missing methods. This percentage measures API availability. Each behavior and each host still needs its own tests. Omit the percentage if a probe or declaration count is unavailable.
+Run the [progress check](../scripts/stdlib_progress.py) with the development compiler. It checks the active package's probe, reads its [Go declarations](../upstream/go1.27.5/api/) and reports each group and the outstanding names. A direct reference or documented Gown adaptation counts once. The probe uses a single import, explicit receivers with declared types and comments for renamed adapters. For example, FormatDuration supplies Duration.String. The denominator counts exported functions and declared methods, constants and variables, types and public fields on the pinned targets. A type can have missing methods. This percentage measures API availability. Each behavior and each host still needs its own tests. Omit the percentage if a probe or declaration count is unavailable. For a package with no exported names such as [time/tzdata](../upstream/go1.27.5/api/time/tzdata.json), report the observed [import behavior](#reproduce-the-embedded-zone-comparison) and leave the name percentage undefined.
 
 ```sh
 python3 -B scripts/stdlib_progress.py --compiler "$GOWN" --json
@@ -27,8 +27,11 @@ mkdir -p "$base"
 go build -o "$base/names" scripts/stdlib_api.go
 for host in darwin-arm64 linux-amd64 windows-amd64
 do
-    "$base/names" time "${host%-*}" "${host#*-}" > "$base/$host.json"
-    cmp "upstream/go1.27.5/api/time.json" "$base/$host.json"
+    for package in time time/tzdata
+    do
+        "$base/names" "$package" "${host%-*}" "${host#*-}" > "$base/$host.json"
+        cmp "upstream/go1.27.5/api/$package.json" "$base/$host.json"
+    done
 done
 ```
 
@@ -46,10 +49,11 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 81 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 82 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [time/tzdata](../src/time/tzdata/) | [Embedded IANA database](language.md#embedding-time-zone-data) | A blank import keeps one copy of the tagged archive at link time. The package exports no names. No platform database search or Go build tag is needed. |
 | [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers), [duration arithmetic, month and weekday names and GoString](language.md#duration-arithmetic-and-calendar-names), [ParseError and detailed parsing](language.md#inspecting-timestamp-parse-errors), [IsDST](language.md#checking-daylight-saving-time), [LoadLocation](language.md#loading-a-named-time-zone), [ZoneBounds](language.md#reading-time-zone-boundaries), [LoadLocationFromTZData](language.md#loading-caller-supplied-time-zone-data), [AfterFunc](language.md#running-a-function-after-a-delay) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration, Month and Weekday use package functions in place of methods on integer aliases. FixedZone returns a location and an error for names longer than seven bytes. LoadLocation reads the pinned IANA archive. Caller-supplied TZif files use immutable storage shared until task shutdown. Abbreviations fit seven printable ASCII bytes. AfterFunc captures reusable values and shared handles by value. A time.Time field in a user record currently produces E102. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
@@ -166,6 +170,32 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the embedded zone comparison
+
+Follow the [comparison setup](#reproduce-the-division-comparison). Reuse the [named location reference](../tests/stdlib/locationdata-oracle.go) and [lookup driver](../tests/stdlib/locationdata.gown) with an explicit blank import. The reference reads the pinned ZIP members directly. This keeps the expected results independent of host zone files.
+
+```sh
+export TZ=UTC
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/tzdata
+mkdir -p "$base" target/stdlib-research/locationdata
+go run tests/stdlib/locationdata-oracle.go > "$base/want.txt"
+sed '/^import ($/a\
+    _ "time/tzdata"
+' tests/stdlib/locationdata.gown > "$base/driver.gown"
+grep -F '_ "time/tzdata"' "$base/driver.gown"
+"$GOWN" emit-llvm "$base/driver.gown" > "$base/tzdata.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/tzdata.ll" -o "$base/tzdata-$level"
+    "$base/tzdata-$level" > "$base/result-$level.txt"
+    cmp "$base/want.txt" "$base/result-$level.txt"
+    wc -l "$base/result-$level.txt"
+done
+```
+
+Expect 46,046 matching lines at each level across 598 locations. The [installed check](../tests/installed.py) builds two otherwise identical programs without a time lookup. Only the importing executable must contain a byte-for-byte copy of the tagged archive, exactly once.
 
 ## Reproduce the function timer comparison
 

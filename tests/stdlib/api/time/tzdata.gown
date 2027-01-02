@@ -1,0 +1,7 @@
+// The tagged time/tzdata package exports no names. Its effect is tested
+// with blank imports in tests/pass/go-tzdata.gown and the linked image.
+package main
+
+import "time/tzdata"
+
+func main() {}

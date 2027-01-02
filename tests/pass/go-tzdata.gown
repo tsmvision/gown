@@ -1,0 +1,26 @@
+// Copyright 2020 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/tzdata_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"time"
+	_ "time/tzdata"
+)
+
+func verify(name &string, winter, summer int) {
+	loc, err := time.LoadLocation(name)
+	if err != nil { println(err); return }
+	first := time.Date(2024, 1, 15, 12, 0, 0, 0, loc)
+	second := time.Date(2024, 7, 15, 12, 0, 0, 0, loc)
+	_, jan := first.Zone()
+	_, jul := second.Zone()
+	if jan != winter || jul != summer || loc.String() != name { println("zone") }
+}
+
+func main() {
+	verify("Asia/Jerusalem", 7200, 10800)
+	verify("America/Los_Angeles", -28800, -25200)
+	println("ok")
+}

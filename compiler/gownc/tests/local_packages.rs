@@ -615,6 +615,7 @@ fn discovery_uses_the_existing_graph_and_preserves_explicit_mappings() {
         "database/sql",
         "context",
         "time",
+        "time/tzdata",
         "sync",
         "net/http",
         "net/http/httptest",

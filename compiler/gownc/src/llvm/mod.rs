@@ -657,10 +657,15 @@ fn static_text(header: &mut String, text: &str, seq: &mut usize) -> String {
     format!("{name}.buf")
 }
 
-pub(crate) fn module(fs: &[Function], options: Options) -> String {
-    with_sources(fs, options, &[])
+pub(crate) fn module(program: &Program, options: Options) -> String {
+    with_sources(program, options, &[])
 }
-pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, &str)]) -> String {
+pub(crate) fn with_sources(
+    program: &Program,
+    options: Options,
+    sources: &[(&str, &str)],
+) -> String {
+    let fs = program.functions.as_slice();
     let mut lines = debug::Lines::new(sources);
     let abi = BoolAbi::new(fs, options.target);
     let c_names = fs
@@ -1495,8 +1500,9 @@ done:
         header.push_str(&include_str!("net.ll").replace("HOST_PAUSE", pause));
     }
     let mut text_seq = 0;
-    if calls("time.tzByte") || calls("time.tzLength") {
-        zoneinfo::emit(&mut header, fs, &mut text_seq, owned_zones);
+    let lookup = calls("time.tzByte") || calls("time.tzLength");
+    if lookup || program.embed_tzdata {
+        zoneinfo::emit(&mut header, program, &mut text_seq, owned_zones, lookup);
     }
     for &(package, field, message) in crate::mir::PACKAGE_ERRORS {
         let name = format!("internal.{package}.{field}");

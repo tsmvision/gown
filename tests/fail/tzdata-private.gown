@@ -1,0 +1,7 @@
+package main
+
+import "time/tzdata"
+
+func main() {
+	tzdata.loadFromEmbeddedTZData("UTC")
+}
