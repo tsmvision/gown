@@ -1,0 +1,22 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go, Cleanup and runCleanup.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+
+// The compiler accepts Cleanup(func()) on T and TB. The private stack
+// owns opaque callbacks. User code cannot supply or extract a handle.
+func saveCleanup(t &mut T, handle int) {
+    if t.count == tableSize(t.cleanups) {
+        grown := extendTable(t.cleanups, t.count+1)
+        t.cleanups = grown
+    }
+    writeEntry(&mut t.cleanups, t.count, handle)
+    t.count++
+}
+
+// The owning test state is dropped once, after the test's deferred calls.
+func (t &T) runCleanups() {
+    for i := t.count; i > 0; i-- {
+        invokeCleanup(readEntry(t.cleanups, i-1))
+    }
+}

@@ -189,7 +189,20 @@ def test_format(cli):
     assert_test_pass(call(cli, "test", "-run", "TestLog", sample).stdout, "command-line-arguments")
 
 
+def test_cleanup(cli):
+    sample = ROOT / "tests/stdlib/testcleanup-modes_test.gown"
+    out = call(cli, "test", "-v", sample, reject=True)
+    assert not out.stderr and "unreachable" not in out.stdout, out
+    assert "body\ndefer\nthird\nsecond\nfirst\n--- PASS: TestPass " in out.stdout, out
+    assert f"defer\nsecond\nfirst\n    {sample}:26:2: assertion failed" in out.stdout, out
+    assert "defer\nsecond\nfirst\n--- SKIP: TestSkip " in out.stdout, out
+    assert out.stdout.count("second\nfirst\n") == 3, out
+    assert "=== RUN   TestLater\nlater\n--- PASS: TestLater " in out.stdout, out
+    assert_test_pass(call(cli, "test", "-run", "TestPass", sample).stdout, "command-line-arguments")
+
+
 def run(cli, work):
+    test_cleanup(cli)
     test_format(cli)
     test_exit(cli)
     helper_positions(cli, work)

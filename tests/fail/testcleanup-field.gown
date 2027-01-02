@@ -1,0 +1,8 @@
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	println(t.count)
+}

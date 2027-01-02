@@ -290,7 +290,8 @@ const PACKAGES: &[Entry] = &[
         source!(
             "testing/testing.gown",
             "testing/flags.gown",
-            "testing/helper.gown"
+            "testing/helper.gown",
+            "testing/cleanup.gown"
         ),
     ),
     ("text/scanner", source!("text/scanner/scanner.gown")),

@@ -423,6 +423,59 @@ impl Builder<'_> {
                 ));
             }
         }
+        let (value, kind) = self.wrap_once(target, results, at)?;
+        Ok(CallResult::Value(value, kind))
+    }
+
+    pub(super) fn test_cleanup(
+        &mut self,
+        slot: Slot,
+        mut args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        match site {
+            CallSite::Go(pos) => {
+                return Err(pos.error("E207", "register testing.Cleanup on the calling test"))
+            }
+            CallSite::Defer => return Err(at.error("E206", "register testing.Cleanup directly")),
+            CallSite::Direct => (),
+        }
+        self.available(slot, at)?;
+        if self.out.locals[slot].mode == Mode::Shared {
+            return Err(at.error("E203", self.shared_write_message(slot)));
+        }
+        let invalid = |pos: Span| {
+            pos.error(
+                "E102",
+                "testing.Cleanup requires one function with signature func()",
+            )
+        };
+        if args.len() != 1 {
+            return Err(invalid(at));
+        }
+        let target = self.zero_arg_function(args.pop().unwrap(), 0, invalid)?;
+        let (handle, ty) = self.wrap_once(target, vec![], at)?;
+        let symbol = if Some(self.out.locals[slot].ty) == self.table.testing_tb {
+            "internal.testing.pushTB"
+        } else {
+            "internal.testing.push"
+        };
+        self.emit(
+            at,
+            Action::Call(
+                vec![],
+                symbol.into(),
+                vec![
+                    Argument::Borrow(Place::local(slot), true, at),
+                    Argument::Value(handle, ty, at),
+                ],
+            ),
+        );
+        Ok(CallResult::Void)
+    }
+
+    fn wrap_once(&mut self, target: String, results: Vec<Ty>, at: Span) -> Result<(Operand, Ty)> {
         // Intern the result signature so two different initializers with
         // the same result types can be assigned to the same local.
         let signatures = &mut self.tasks.once_results;
@@ -447,7 +500,7 @@ impl Builder<'_> {
                 ),
             );
         }
-        Ok(CallResult::Value(Operand::Temp(result), kind))
+        Ok((Operand::Temp(result), kind))
     }
 
     pub(super) fn invoke_once(
@@ -721,6 +774,18 @@ impl Builder<'_> {
                     Ty::Callback(..) => "callback",
                     _ => "borrow",
                 };
+                if matches!(destination, Destination::Once(..)) {
+                    return Err(at
+                        .error(
+                            "E207",
+                            format!("stored callback could outlive captured {subject} '{n}'"),
+                        )
+                        .note(local.at, "binding belongs to the enclosing function")
+                        .note(pos, "callback would keep this binding")
+                        .help(
+                            "move an independent value into the callback or pass a shared handle",
+                        ));
+                }
                 return Err(at
                     .error(
                         "E207",

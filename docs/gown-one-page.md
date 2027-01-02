@@ -5358,6 +5358,29 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
+### Registering test cleanup
+
+Call `t.Cleanup(fn)` on a mutable `testing.T` or `testing.TB` to register a function with no arguments and no results. Registrations belong to the test, so returning from a helper leaves them in place. They run in reverse order after the test's deferred calls, including when the test fails or skips.
+
+```gown
+package main
+
+import "testing"
+
+func register(t &mut testing.TB) {
+	message := "ok"
+	t.Cleanup(func() { println(message) })
+}
+
+func main() {
+	var state testing.T
+	register(&mut state)
+	state.SkipNow()
+}
+```
+
+The example prints `ok` as the state leaves scope. Named functions and function literals are supported. A callback can take ownership of a buffer and retain shared handles. It cannot retain a borrow of a local variable or of the test itself. Register the callback directly in the calling test or a helper.
+
 ### Formatting test messages
 
 `t.Logf`, `t.Errorf`, `t.Fatalf` and `t.Skipf` format a string with the integer verbs of `fmt.Sprintf`. Logf records a message. Errorf also fails the test and continues. Fatalf fails and stops the test. Skipf records the reason and skips the rest of the test.

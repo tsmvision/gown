@@ -37,6 +37,7 @@ type TB interface {
 
 // A test owns its status for one run. An exclusive borrow replaces
 // synchronization and cannot outlive the test. Keep the first failure.
+@drop(runCleanups)
 type T struct {
     line int
     column int
@@ -47,6 +48,8 @@ type T struct {
     depth int
     stopped int
     skipped int
+    cleanups []int
+    count int
 }
 
 // Attribute validation also applies to quiet runs. Only a verbose

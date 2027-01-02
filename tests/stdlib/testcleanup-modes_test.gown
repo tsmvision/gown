@@ -1,0 +1,39 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func first() { println("first") }
+
+func register(t &mut testing.TB) {
+	t.Cleanup(first)
+	t.Cleanup(func() { println("second") })
+}
+
+func TestPass(t &mut testing.T) {
+	defer println("defer")
+	register(t)
+	t.Cleanup(func() { println("third") })
+	println("body")
+}
+
+func TestFail(t &mut testing.T) {
+	register(t)
+	defer println("defer")
+	t.FailNow()
+	println("unreachable")
+}
+
+func TestSkip(t &mut testing.T) {
+	defer println("defer")
+	register(t)
+	t.SkipNow()
+	println("unreachable")
+}
+
+func TestLater(t &mut testing.T) {
+	println("later")
+}

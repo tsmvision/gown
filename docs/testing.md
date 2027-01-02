@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Test cleanup checks
+
+Run the [cleanup comparisons](standard-library.md#reproduce-the-test-cleanup-comparison), [compiler tests](../compiler/gownc/tests/testcleanup.rs) and [driver checks](../tests/tooling.py). Verify callback order across helpers, test returns, FailNow and SkipNow. The [fixture](../tests/pass/go-testcleanup.gown) releases six allocations. The 2,048-callback case releases 2,056 allocations at both optimization levels. Reject [a retained borrow](../tests/fail/testcleanup-retain.gown), [reuse of a moved buffer](../tests/fail/testcleanup-payload.gown) and [a forged handle](../tests/fail/testcleanup-direct.gown).
+
 ## Formatted test message checks
 
 Run the [formatting comparisons](standard-library.md#reproduce-the-formatted-test-message-comparison), [compiler tests](../compiler/gownc/tests/testformat.rs) and [test driver checks](../tests/tooling.py). Verify direct and interface calls, skipped and failed messages, deferred cleanup, helper attribution and the first error after quiet logging. The [fixture](../tests/pass/go-testformat.gown) releases 18 allocations and resizes 14 times. Reject [mixed arguments](../tests/fail/testformat-mix.gown), [reuse after expansion](../tests/fail/testformat-move.gown) and [non-integer inputs](../tests/fail/testformat-type.gown).

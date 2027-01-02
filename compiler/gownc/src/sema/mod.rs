@@ -3647,6 +3647,9 @@ impl Builder<'_> {
                 "testing.T"
             };
             let testing = self.table.testing == receiver_ty || self.table.testing_tb == receiver_ty;
+            if testing && name == "Cleanup" {
+                return self.test_cleanup(slot, args, at, site);
+            }
             test_method = testing;
             stop_method = testing
                 && matches!(

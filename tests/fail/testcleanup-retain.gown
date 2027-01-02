@@ -1,0 +1,9 @@
+package main
+
+import "testing"
+
+func register(t &mut testing.T) {
+	t.Cleanup(func() { t.Fail() })
+}
+
+func main() {}

@@ -1,0 +1,10 @@
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	v := 1
+	r := &v
+	t.Cleanup(func() { println(*r) })
+}

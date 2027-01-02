@@ -1094,6 +1094,12 @@ done:
         || calls("sync.newLinkedCond");
     let locks = conditions || uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
     let wrappers = calls("sync.onceNew");
+    if calls("internal.testing.invokeCleanup") {
+        if !wrappers {
+            header.push_str(include_str!("oncefunc.ll"));
+        }
+        header.push_str(include_str!("test_cleanup.ll"));
+    }
     let values = uses(Ty::Atomic(crate::atomic::Atomic::Value));
     if values {
         header.push_str(include_str!("atomic_value.ll"));

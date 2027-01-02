@@ -124,7 +124,9 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             *name = "internal.checkSlice".into();
         } else if matches!(
             (prefix, name.as_str()),
-            ("maphash", "seedWord" | "checkSeed") | ("list", "newIdentity")
+            ("maphash", "seedWord" | "checkSeed")
+                | ("list", "newIdentity")
+                | ("testing", "invokeCleanup")
         ) {
             *name = format!("internal.{prefix}.{name}");
         }
@@ -576,6 +578,9 @@ pub(crate) fn lower(
             let word = Integer::Uint64.ty();
             table.register("seedWord", &[], &[word]);
             table.register("checkSeed", &[(Mode::Value, word)], &[]);
+        }
+        if id == Some(PackageId::Bundled("testing")) {
+            table.register("invokeCleanup", &[(Mode::Value, Integer::Int.ty())], &[]);
         }
         if id == Some(PackageId::Bundled("container/list")) {
             table.register("newIdentity", &[], &[Integer::Uint64.ty()]);

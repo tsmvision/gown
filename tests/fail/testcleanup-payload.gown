@@ -1,0 +1,10 @@
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	a := []byte{1}
+	t.Cleanup(func() { println(a[0]) })
+	println(a[0])
+}

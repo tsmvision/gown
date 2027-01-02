@@ -160,7 +160,29 @@ fn lower_tests(
         {
             return Err(test.at.error("E101", "unknown test").into());
         }
-        format!("package main\nfunc main() {{ var state {arg}.T; {}(&mut state); line, column := state.Result(); println(\"\\nGOWN-RESULT\"); println(line); println(column); if state.Skipped() {{ println(1) }} else {{ println(0) }} }}",test.name)
+        // End the state's scope before the result trailer. Cleanup callbacks
+        // may write output and must never become part of that trailer.
+        format!(
+            r#"package main
+func main() {{
+    var line int
+    var column int
+    var skipped bool
+    if true {{
+        var state {arg}.T
+        {}(&mut state)
+        l, c := state.Result()
+        line = l
+        column = c
+        skipped = state.Skipped()
+    }}
+    println("\nGOWN-RESULT")
+    println(line)
+    println(column)
+    if skipped {{ println(1) }} else {{ println(0) }}
+}}"#,
+            test.name
+        )
     } else {
         "package main\nfunc main() {}".to_owned()
     };

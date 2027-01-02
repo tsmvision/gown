@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Test cleanup lifetime
+
+[Cleanup](../compiler/gownc/src/sema/tasks.rs) validates a zero-argument function with no results and creates a one-shot owner for its captures. The [private test stack](../src/testing/cleanup.gown) takes that reference. Only the compiler can pass opaque handles between this code and the [invocation routines](../compiler/gownc/src/llvm/test_cleanup.ll). A borrowed TB and its T register on the same stack. An owned payload moves into its callback. A shared handle retains a reference. Capturing a local borrow or the test's mutable borrow is an error.
+
+The test returns through ordinary defer processing. The [driver](../compiler/gownc/src/testing.rs) saves the outcome and ends the state scope before writing the result trailer. Dropping the state invokes the callbacks from last to first, releases each callback owner and then drops the stack. A function cannot keep a borrowed reference to its own registering test for another registration during cleanup. The first implementation requires direct registration.
+
 ## Formatting test diagnostics
 
 The compiler recognizes the bundled T and TB receiver types, supplies the failure position to Errorf and Fatalf and packs arguments with the existing variadic call rules. The [methods](../src/testing/testing.gown) transfer the argument buffer to fmt.Sprintf. Each method borrows the rendered string for the corresponding ordinary operation, then releases it. The normal log buffer, helper attribution and termination paths handle both kinds of message. User methods with the same names keep their declared signatures.

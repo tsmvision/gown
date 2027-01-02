@@ -1,0 +1,31 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func register(t &mut testing.TB, results chan int) {
+	payload := []byte{2}
+	t.Cleanup(func() { results <- int(payload[0]) })
+}
+
+func exercise(results chan int) {
+	var t testing.T
+	t.Cleanup(func() { results <- 1 })
+	register(&mut t, results)
+	t.Cleanup(func() { results <- 3 })
+	t.SkipNow()
+	println("resumed")
+}
+
+func main() {
+	results := make(chan int, 8)
+	exercise(results)
+	if len(results) != 3 || <-results != 3 || <-results != 2 || <-results != 1 {
+		println("wrong order")
+		return
+	}
+	println("ok")
+}
