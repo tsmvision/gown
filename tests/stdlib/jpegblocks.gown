@@ -1,0 +1,28 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/dct_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"encoding/binary"
+	"os"
+)
+
+func main() {
+	input, err := os.ReadFile("target/stdlib-research/jpegdecode/samples.bin")
+	if err != nil { println("read"); return }
+	out := make([]byte, len(input)*8)
+	b := make([]int, 64)
+	for i := 0; i < len(input); i += 64 {
+		for kind := 0; kind < 2; kind++ {
+			for j := 0; j < 64; j++ { b[j] = input[i+j] }
+			if kind == 0 { fdct(&mut b) } else { idct(&mut b) }
+			for j := 0; j < 64; j++ {
+				p := i*8+kind*256+4*j
+				binary.BigEndian.PutUint32(&mut out[p:], uint32(b[j]&4294967295))
+			}
+		}
+	}
+	if os.WriteFile("target/stdlib-research/jpegdecode/actual.bin", out, 384) != nil { println("write") }
+}

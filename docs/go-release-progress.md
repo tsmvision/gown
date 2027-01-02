@@ -370,6 +370,10 @@ Step 09 adds [GIF writing](language.md#writing-gif-files) within the 80 developm
 
 Step 09 adds [JPEG configuration](language.md#reading-a-jpeg-header) for 81 development paths. A repeated marker fill byte before a stuffed zero now triggers the upstream rejection. The 30 pinned and 631 generated inputs matched 3,787 bytes at O0 and O2. The fixture balanced 105 acquisitions. Local compiler, native, sanitizer, installed source, lint, manual and 12 four-command rejection checks passed. Continue with JPEG block transforms, Huffman scans, pixel reconstruction and writing. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 315](https://github.com/tsmvision/gown/actions/runs/53265215848) at `ada6007` has Windows and Ubuntu running and macOS queued. [Run 306](https://github.com/tsmvision/gown/actions/runs/53260063930) passed all three desktop jobs with installation checks pending. [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) remains the last full pass at 73 paths.
+
+Step 09 adds [JPEG pixels](language.md#decoding-jpeg-pixels) within the 81 development paths. Both optimization levels matched 4,048,979 bytes over 627 streams, 578,560 transform bytes over 1,130 blocks and all 661 header checks. Local checks passed for the manual, 13 invalid programs on four commands, 15 compiler tests, native and installed use, sanitizer, 250 balanced acquisitions, contracts and lint. Continue with JPEG writing. Homebrew remains at `44d0b33` with 45 paths.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

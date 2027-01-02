@@ -1,0 +1,48 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image/jpeg"
+	"os"
+)
+
+func record(out &mut bytes.Buffer, value int) {
+	out.WriteByte((value>>24)&255)
+	out.WriteByte((value>>16)&255)
+	out.WriteByte((value>>8)&255)
+	out.WriteByte(value&255)
+}
+
+func analyze(out &mut bytes.Buffer, raw &[]byte) {
+	r := bytes.NewReader(raw)
+	p, err := jpeg.Decode(&mut r)
+	if err != nil {
+		if len(p.Pix) != 0 { println("partial image") }
+		out.WriteByte(0)
+		return
+	}
+	out.WriteByte(1)
+	b := p.Bounds()
+	record(out, b.Dx())
+	record(out, b.Dy())
+	_, problem := out.Write(p.Pix)
+	if problem != nil { println("pixels") }
+}
+
+func main() {
+	input, err := os.ReadFile("target/stdlib-research/jpegdecode/cases.bin")
+	if err != nil { println("read"); return }
+	var out bytes.Buffer
+	for pos := 0; pos < len(input); {
+		n := int(binary.BigEndian.Uint32(input[pos:]))
+		pos += 4
+		analyze(&mut out, input[pos:pos+n])
+		pos += n
+	}
+	if os.WriteFile("target/stdlib-research/jpegdecode/result.bin", out.Bytes(), 384) != nil { println("write") }
+}

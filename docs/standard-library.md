@@ -67,7 +67,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels), [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
 | [image/gif](../src/image/gif/reader.gown) | [DecodeConfig and Decode](language.md#reading-a-gif), [GIF and DecodeAll](language.md#reading-all-gif-frames), [Encode, EncodePaletted, EncodeAll and Options](language.md#writing-gif-files) | Global palette and first frame with LZW, local colors, transparency and interlacing. Sequence metadata and owned frames. Custom quantizers and drawers remain open. |
-| [image/jpeg](../src/image/jpeg/reader.gown) | [DecodeConfig](language.md#reading-a-jpeg-header) | Frame size, component checks and Gray, YCbCr, RGBA or CMYK configuration. Pixel decoding and writing remain open. |
+| [image/jpeg](../src/image/jpeg/reader.gown) | [DecodeConfig](language.md#reading-a-jpeg-header) and [Decode](language.md#decoding-jpeg-pixels) | Configuration and opaque RGBA64 pixels, including progressive scans, restart markers and Adobe four-channel images. Encoding remains open. |
 | [image/png](../src/image/png/reader.gown) | [DecodeConfig and image.Config](language.md#reading-a-png-header), [Decode](language.md#decoding-png-pixels), [Encoder and writing functions](language.md#writing-png-files) | Owned palette and bounded conversion to straight 16-bit pixels. Use specialized functions for straight and indexed output. Automatic concrete format selection and EncoderBufferPool remain open. |
 | [image/draw](../src/image/draw/draw.gown) | [Draw, DrawMask, DrawWithin, Src, Over, Op, Drawer, Image, RGBA64Image and FloydSteinberg](language.md#drawing-masks-and-indexed-pixels) | Checked RGBA64 compositing, clipped moves and error diffusion. Quantizer, overlapping masks and specialized straight-channel copies remain open. |
 | [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
@@ -139,6 +139,54 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the JPEG pixel comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison) with the pinned mirror. The [Go reader](../tests/stdlib/jpegdecode-oracle.go) and [Gown reader](../tests/stdlib/jpegdecode.gown) compare acceptance, dimensions and all 16 bits of each RGBA channel. Cases include 30 upstream files, generated gray and color images at eight quality settings, Adobe transforms, truncation at every byte of a small stream, invalid selectors, restart sequences and bit refinement. Error text, concrete Go image types and final reader position are excluded.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/jpegdecode
+mkdir -p "$base"
+git -C target/go archive go1.27.5 'src/image/testdata/*.jpeg' | tar -xf - -C "$base"
+test -z "$(gofmt -l tests/stdlib/jpegdecode-oracle.go)"
+go run tests/stdlib/jpegdecode-oracle.go
+"$GOWN" emit-llvm tests/stdlib/jpegdecode.gown > "$base/jpegdecode.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/jpegdecode.ll" -o "$base/jpegdecode-$level"
+    : > "$base/result.bin"
+    "$base/jpegdecode-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    cmp "$base/want.bin" "$base/result.bin"
+    wc -c "$base/result.bin"
+done
+```
+
+Expect 240 images from 627 inputs, with 4,048,979 matching bytes per build. The two Gown allocation limits and rejection of oversubscribed Huffman codes are additional checks.
+
+For a separate block test, combine the [Go driver](../tests/stdlib/jpegblocks-oracle.go) and the [Gown driver](../tests/stdlib/jpegblocks.gown) with their respective private transforms in the working directory. Only the temporary Go package name changes.
+
+```sh
+base=target/stdlib-research/jpegdecode
+mkdir -p "$base"
+git -C target/go show go1.27.5:src/image/jpeg/dct.go | sed 's/^package jpeg$/package main/' > "$base/dct.go"
+cp tests/stdlib/jpegblocks-oracle.go "$base/blocks.go"
+go run "$base/blocks.go" "$base/dct.go"
+cat tests/stdlib/jpegblocks.gown > "$base/all.gown"
+cat src/image/jpeg/dct.gown >> "$base/all.gown"
+"$GOWN" emit-llvm "$base/all.gown" > "$base/blocks.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/blocks.ll" -o "$base/blocks-$level"
+    : > "$base/actual.bin"
+    "$base/blocks-$level"
+    cmp "$base/transforms.bin" "$base/actual.bin"
+    wc -c "$base/actual.bin"
+done
+```
+
+Each build must match 578,560 bytes across both transforms on 1,130 blocks. The fixtures include both polarities of a single impulse at every position, uniform input and a seeded range of sparse samples.
 
 ## Reproduce the JPEG header comparison
 

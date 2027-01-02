@@ -1,0 +1,172 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	MaxPixels = 16777216
+	MaxSamples = 33554432
+)
+
+func unzig() []int {
+	return []int{
+		0, 1, 8, 16, 9, 2, 3, 10,
+		17, 24, 32, 25, 18, 11, 4, 5,
+		12, 19, 26, 33, 40, 48, 41, 34,
+		27, 20, 13, 6, 7, 14, 21, 28,
+		35, 42, 49, 56, 57, 50, 43, 36,
+		29, 22, 15, 23, 30, 37, 44, 51,
+		58, 59, 52, 45, 38, 31, 39, 46,
+		53, 60, 61, 54, 47, 55, 62, 63,
+	}
+}
+
+func processDQT(src &mut io.Reader, tmp &mut []byte, n int, quant &mut []int) error {
+	for n > 0 {
+		x, err := readByte(src, tmp)
+		if err != nil { return err }
+		tq := x&15
+		if tq > 3 { return errors.New("invalid JPEG format: bad Tq value") }
+		size := (x>>4)+1
+		if size > 2 { return errors.New("invalid JPEG format: bad Pq value") }
+		n -= 1+64*size
+		if n < 0 { return errors.New("invalid JPEG format: DQT has wrong length") }
+		err = exact(src, &mut tmp[:64*size])
+		if err != nil { return err }
+		for i := 0; i < 64; i++ {
+			v := tmp[i]
+			if size == 2 { v = (tmp[2*i]<<8)|tmp[2*i+1] }
+			quant[64*tq+i] = v
+		}
+	}
+	return nil
+}
+
+func sample(d &decoder, samples &[]byte, offsets &[]int, mxx, c, x, y int) uint8 {
+	info := &d.info
+	h := info[4*c+1]
+	v := info[4*c+2]
+	sx := x*h/d.maxH
+	sy := y*v/d.maxV
+	tile := (sy/8)*mxx*h+sx/8
+	return uint8(samples[offsets[c]+64*tile+(sy%8)*8+sx%8])
+}
+
+func pixel(d &decoder, samples &[]byte, offsets &[]int, mxx, x, y int, rgb bool) color.RGBA64 {
+	a := sample(d, samples, offsets, mxx, 0, x, y)
+	if d.count == 1 {
+		v := uint16(int(a)*257)
+		return color.RGBA64{R: v, G: v, B: v, A: 65535}
+	}
+	b := sample(d, samples, offsets, mxx, 1, x, y)
+	c := sample(d, samples, offsets, mxx, 2, x, y)
+	if d.count == 4 {
+		k := sample(d, samples, offsets, mxx, 3, x, y)
+		// Adobe stores inverted CMYK. For YCCK, convert the first
+		// three planes before replacing the black channel.
+		ink := color.CMYK{C: 255-a, M: 255-b, Y: 255-c, K: 255-k}
+		if d.adobe != 0 {
+			cyan, magenta, yellow := color.YCbCrToRGB(a, b, c)
+			ink.C = cyan
+			ink.M = magenta
+			ink.Y = yellow
+		}
+		r, g, blue, _ := ink.RGBA()
+		return color.RGBA64{R: uint16(r), G: uint16(g), B: uint16(blue), A: 65535}
+	}
+	if rgb {
+		return color.RGBA64{R: uint16(int(a)*257), G: uint16(int(b)*257), B: uint16(int(c)*257), A: 65535}
+	}
+	col := color.YCbCr{Y: a, Cb: b, Cr: c}
+	r, g, blue, _ := col.RGBA()
+	return color.RGBA64{R: uint16(r), G: uint16(g), B: uint16(blue), A: 65535}
+}
+
+func render(d &decoder, samples &[]byte, offsets &[]int, mxx int) (image.RGBA64, error) {
+	if d.count == 4 && d.adobe < 0 {
+		return image.RGBA64{}, errors.New("unsupported JPEG feature: missing Adobe APP14 metadata")
+	}
+	rgb := d.count == 3 && isRGB(d)
+	if rgb {
+		info := &d.info
+		if info[5] != info[9] || info[6] != info[10] || info[1]%info[5] != 0 || info[2]%info[6] != 0 {
+			return image.RGBA64{}, errors.New("unsupported JPEG feature: RGB subsampling ratio")
+		}
+	}
+	dst := image.NewRGBA64(image.Rect(0, 0, d.width, d.height))
+	for y := 0; y < d.height; y++ {
+		for x := 0; x < d.width; x++ {
+			dst.SetRGBA64(x, y, pixel(d, samples, offsets, mxx, x, y, rgb))
+		}
+	}
+	return dst, nil
+}
+
+func decode(src &mut io.Reader) (image.RGBA64, error) {
+	var d decoder
+	tmp := make([]byte, 512)
+	err := start(&mut d, src, &mut tmp)
+	if err != nil { return image.RGBA64{}, err }
+	tables := make([]int, 8*tableSize)
+	quant := make([]int, 256)
+	order := unzig()
+	ri := 0
+	mxx := 0
+	myy := 0
+	offsets := make([]int, 5)
+	seen := make([]int, 4)
+	coeffs := []int{}
+	samples := []byte{}
+	started := false
+	for {
+		code, bad := nextMarker(src, &mut tmp)
+		if bad != nil { return image.RGBA64{}, bad }
+		if code == eoi { break }
+		n, problem := length(src, &mut tmp)
+		if problem != nil { return image.RGBA64{}, problem }
+		if code == dqt {
+			err = processDQT(src, &mut tmp, n, &mut quant)
+		} else if code == dht {
+			err = processDHT(src, &mut tmp, n, d.frame == sof0, &mut tables)
+		} else if code == dri {
+			if n != 2 { return image.RGBA64{}, errors.New("invalid JPEG format: DRI has wrong length") }
+			err = exact(src, &mut tmp[:2])
+			ri = int(binary.BigEndian.Uint16(tmp))
+		} else if code == sos {
+			if n > 12 { return image.RGBA64{}, errors.New("invalid JPEG format: SOS has wrong length") }
+			err = exact(src, &mut tmp[:n])
+			if err != nil { return image.RGBA64{}, err }
+			var s scan
+			err = readScan(&d, tmp[:n], &mut s)
+			if err != nil { return image.RGBA64{}, err }
+			if !started {
+				if d.width*d.height > MaxPixels { return image.RGBA64{}, errors.New("unsupported JPEG feature: pixel limit") }
+				mxx = (d.width+8*d.maxH-1)/(8*d.maxH)
+				myy = (d.height+8*d.maxV-1)/(8*d.maxV)
+				info := &d.info
+				for c := 0; c < d.count; c++ {
+					offsets[c+1] = offsets[c]+64*mxx*myy*info[4*c+1]*info[4*c+2]
+				}
+				total := offsets[d.count]
+				if total > MaxSamples { return image.RGBA64{}, errors.New("unsupported JPEG feature: sample limit") }
+				samples = make([]byte, total)
+				if d.frame == sof2 { coeffs = make([]int, total) }
+				started = true
+			}
+			err = processSOS(src, &mut tmp, &d, &s, order, tables, quant, offsets, ri, mxx, myy, &mut coeffs, &mut samples, &mut seen)
+		} else {
+			err = metadata(&mut d, src, &mut tmp, code, n)
+		}
+		if err != nil { return image.RGBA64{}, err }
+	}
+	if !started { return image.RGBA64{}, errors.New("invalid JPEG format: missing SOS marker") }
+	if d.frame == sof2 {
+		reconstructProgressive(&d, order, quant, offsets, seen, &mut coeffs, &mut samples)
+	}
+	return render(&d, samples, offsets, mxx)
+}
+
+func Decode(src &mut io.Reader) (image.RGBA64, error) {
+	r := bufio.NewReader(src)
+	return decode(&mut r)
+}

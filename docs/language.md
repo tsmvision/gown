@@ -1869,6 +1869,37 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Decoding JPEG pixels
+
+Call `jpeg.Decode(&mut r)` at the start of the JPEG stream. Success returns an owned image.RGBA64 with opaque, 16-bit channels. Use DecodeConfig separately to learn the original color model.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/hex"
+    "image/jpeg"
+    "strings"
+)
+
+func main() {
+    frame := "ffd8ffc0000b080001000101011100"
+    quant := "ffdb004300"+strings.Repeat("08", 64)
+    codes := "ffc40026000100000000000000000000000000000001100100000000000000000000000000000000"
+    scan := "ffda0008010100003f005fffd9"
+    data, bad := hex.DecodeString(frame+quant+codes+scan)
+    if bad != nil { return }
+    r := bytes.NewReader(data)
+    p, err := jpeg.Decode(&mut r)
+    if err != nil { return }
+    pixel := p.At(0, 0)
+    println(int(pixel.R>>8))
+}
+```
+
+This single gray pixel prints `129`. The reader handles baseline, extended sequential and progressive frames, restart intervals and 8-bit or 16-bit quantization tables. It converts grayscale, YCbCr, RGB, Adobe CMYK and YCCK to RGBA64. The decoder limits images to jpeg.MaxPixels (16,777,216 pixels) and jpeg.MaxSamples (33,554,432 component samples after padding). Errors return an empty image.
+
 ## Reading a JPEG header
 
 Use `jpeg.DecodeConfig(&mut r)` with an io.Reader. The call reads frame dimensions and the color model without allocating pixels.

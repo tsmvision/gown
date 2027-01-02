@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## JPEG scan storage
+
+[Decode](../src/image/jpeg/decode.gown) borrows the input exclusively and releases it on return. Tables are bounded to eight Huffman and four quantization tables. The reader consumes only the requested entropy bits without looking ahead into a restart marker. For each component it reserves one byte per padded sample in contiguous 8 by 8 tiles. Sequential scans reuse a single coefficient block. Progressive scans keep one signed Gown int per padded sample across scans. The 33,554,432 sample limit includes edge tiles and all components. On a 64-bit host this allows up to 256 MiB of progressive coefficients, 32 MiB of samples and 128 MiB for the 16,777,216 pixel RGBA64 image, plus scratch and input storage. The dimension check precedes allocation. On error all temporaries are released and the returned image has no pixels.
+
 ## JPEG metadata
 
 [The JPEG configuration reader](../src/image/jpeg/reader.gown) wraps a temporary exclusive loan in a buffered reader. A 512-byte scratch buffer reads short headers and skips larger segments in pieces. The decoder stores at most four component descriptors. No destination pixels or coefficient arrays are needed. The returned image.Config owns its model name and survives the input.

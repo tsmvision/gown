@@ -1,0 +1,54 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"image/jpeg"
+)
+
+func check(s &string, first, last int) {
+	buf, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture"); return }
+	r := bytes.NewReader(buf)
+	p, err := jpeg.Decode(&mut r)
+	if first < 0 {
+		if err == nil || len(p.Pix) != 0 { println("invalid") }
+		return
+	}
+	if err != nil { println(err); return }
+	b := p.Bounds()
+	if b.Dy() != 1 || b.Dx() < 1 || !p.Opaque() { println("bounds") }
+	c := p.At(0, 0)
+	d := p.At(b.Dx()-1, 0)
+	if int(c.R) != first*257 || c.R != c.G || c.R != c.B || int(d.R) != last*257 { println("samples") }
+}
+
+func main() {
+	// One-bit DC difference and an end-of-block code.
+	q := "ffdb00430008080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808"
+	h := "ffc40026000100000000000000000000000000000001100100000000000000000000000000000000"
+	frame := "ffd8ffc0000b080001000101011100"
+	scan := "ffda0008010100003f00"
+	check(frame+q+h+scan+"5fffd9", 129, 129)
+	check("ffd8ffc2000b080001000101011100"+q+h+"ffda00080101000000017fffda0008010100000010ff00ffd9", 131, 131)
+	check("ffd8ffc1000b080001000101011100"+q+h+scan+"1fffd9", 127, 127)
+	restart := "ffd8ffc0000b080001000901011100ffdd00040001"+q+h+scan
+	check(restart+"5fffd01fffd9", 129, 127)
+	check(restart+"5fffd11fffd9", -1, -1)
+	check(restart+"5fff00ff00", -1, -1)
+	check(frame+q+h+scan+"5f", -1, -1)
+	check(frame+q+h+scan+"ff01", -1, -1)
+	check(frame+q+scan+"5fffd9", -1, -1)
+	check(frame+"ffdb000320", -1, -1)
+	check(frame+"ffdd000300", -1, -1)
+	check(frame+"ffc4000300", -1, -1)
+	check(frame+q+h+"ffda0008010200003f00", -1, -1)
+	check("ffd8ffc2000b080001000101011100"+q+h+scan, -1, -1)
+	check("ffd8ffc0000b08ffffffff01011100"+scan, -1, -1)
+	check("ffd8ffc00011081000100003011100021101031101ffda000c03010002110311003f00", -1, -1)
+	println("ok")
+}

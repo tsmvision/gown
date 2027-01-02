@@ -1,0 +1,16 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/jpeg"
+)
+
+func main() {
+	data := []byte{255, 216}
+	r := bytes.NewReader(data)
+	dst, err := jpeg.Decode(&mut r)
+	v := &dst.Pix
+	next := dst
+	println(len(v))
+}

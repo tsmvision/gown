@@ -1,0 +1,264 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/scan.go.
+// See src/slices/LICENSE and PATENTS.
+
+type scan struct {
+	count int
+	first int
+	last int
+	high int
+	low int
+	// Component index, DC table offset and AC table offset.
+	selectors []int
+}
+
+func readScan(d &decoder, p &[]byte, s &mut scan) error {
+	if d.count == 0 { return errors.New("invalid JPEG format: missing SOF marker") }
+	n := len(p)
+	if n < 6 || n > 4+2*d.count || n%2 != 0 { return errors.New("invalid JPEG format: SOS has wrong length") }
+	s.count = p[0]
+	if n != 4+2*s.count { return errors.New("invalid JPEG format: inconsistent SOS length") }
+	info := &d.info
+	selectors := make([]int, 3*s.count)
+	total := 0
+	for i := 0; i < s.count; i++ {
+		c := -1
+		for j := 0; j < d.count; j++ {
+			if p[1+2*i] == info[j*4] { c = j }
+		}
+		if c < 0 { return errors.New("invalid JPEG format: unknown component selector") }
+		for j := 0; j < i; j++ {
+			if c == selectors[3*j] { return errors.New("invalid JPEG format: repeated component selector") }
+		}
+		total += info[4*c+1]*info[4*c+2]
+		td := p[2+2*i]>>4
+		ta := p[2+2*i]&15
+		if td > 3 || (d.frame == sof0 && td > 1) { return errors.New("invalid JPEG format: bad Td value") }
+		if ta > 3 || (d.frame == sof0 && ta > 1) { return errors.New("invalid JPEG format: bad Ta value") }
+		selectors[3*i] = c
+		selectors[3*i+1] = td*tableSize
+		selectors[3*i+2] = (4+ta)*tableSize
+	}
+	if d.count > 1 && total > 10 { return errors.New("invalid JPEG format: total sampling factors too large") }
+	s.selectors = selectors
+	s.last = 63
+	if d.frame == sof2 {
+		s.first = p[n-3]
+		s.last = p[n-2]
+		s.high = p[n-1]>>4
+		s.low = p[n-1]&15
+		if (s.first == 0 && s.last != 0) || s.first > s.last || s.last >= 64 {
+			return errors.New("invalid JPEG format: bad spectral selection bounds")
+		}
+		if s.first != 0 && s.count != 1 { return errors.New("invalid JPEG format: multiple progressive AC components") }
+		if s.high != 0 && s.high != s.low+1 { return errors.New("invalid JPEG format: bad successive approximation values") }
+	}
+	return nil
+}
+
+func refineNonZeroes(src &mut io.Reader, tmp &mut []byte, b &mut bits, block &mut []int, order &[]int, zig, last, nz, delta int) (int, error) {
+	for zig <= last {
+		u := order[zig]
+		if block[u] == 0 {
+			if nz == 0 { break }
+			nz--
+		} else {
+			bit, err := decodeBits(src, tmp, b, 1)
+			if err != nil { return 0, err }
+			if bit != 0 {
+				if block[u] > 0 {
+					block[u] = int(int32(block[u])+int32(delta))
+				} else {
+					block[u] = int(int32(block[u])-int32(delta))
+				}
+			}
+		}
+		zig++
+	}
+	return zig, nil
+}
+
+// A progressive refinement adds one bit to each existing nonzero
+// coefficient, including those in an end-of-band run.
+func refine(src &mut io.Reader, tmp &mut []byte, b &mut bits, block &mut []int, order, tables &[]int, ac int, s &scan) error {
+	delta := 1<<s.low
+	if s.first == 0 {
+		bit, err := decodeBits(src, tmp, b, 1)
+		if err != nil { return err }
+		if bit != 0 { block[0] = block[0]|delta }
+		return nil
+	}
+	zig := s.first
+	if b.eobRun == 0 {
+		for zig <= s.last {
+			value, err := decodeHuffman(src, tmp, b, tables, ac)
+			if err != nil { return err }
+			run := value>>4
+			size := value&15
+			z := 0
+			if size == 0 {
+				if run != 15 {
+					extra, bad := decodeBits(src, tmp, b, run)
+					if bad != nil { return bad }
+					b.eobRun = (1<<run)+extra
+					break
+				}
+			} else if size == 1 {
+				sign, bad := decodeBits(src, tmp, b, 1)
+				if bad != nil { return bad }
+				z = delta
+				if sign == 0 { z = -delta }
+			} else {
+				return errors.New("invalid JPEG format: unexpected Huffman code")
+			}
+			next, bad := refineNonZeroes(src, tmp, b, block, order, zig, s.last, run, delta)
+			if bad != nil { return bad }
+			if next > s.last { return errors.New("invalid JPEG format: too many coefficients") }
+			if z != 0 { block[order[next]] = z }
+			zig = next+1
+		}
+	}
+	if b.eobRun > 0 {
+		b.eobRun--
+		_, err := refineNonZeroes(src, tmp, b, block, order, zig, s.last, -1, delta)
+		return err
+	}
+	return nil
+}
+
+func readBlock(src &mut io.Reader, tmp &mut []byte, b &mut bits, block, dc &mut []int, order, tables &[]int, s &scan, i int) error {
+	sel := &s.selectors
+	c := sel[3*i]
+	ac := sel[3*i+2]
+	if s.high != 0 { return refine(src, tmp, b, block, order, tables, ac, s) }
+	zig := s.first
+	if zig == 0 {
+		zig++
+		width, err := decodeHuffman(src, tmp, b, tables, sel[3*i+1])
+		if err != nil { return err }
+		if width > 16 { return errors.New("unsupported JPEG feature: excessive DC component") }
+		diff, bad := receiveExtend(src, tmp, b, width)
+		if bad != nil { return bad }
+		dc[c] = int(int32(dc[c])+int32(diff))
+		block[0] = int(int32(dc[c])<<s.low)
+	}
+	if zig > s.last { return nil }
+	if b.eobRun > 0 {
+		b.eobRun--
+		return nil
+	}
+	for zig <= s.last {
+		value, err := decodeHuffman(src, tmp, b, tables, ac)
+		if err != nil { return err }
+		run := value>>4
+		width := value&15
+		if width != 0 {
+			zig += run
+			if zig > s.last { break }
+			x, bad := receiveExtend(src, tmp, b, width)
+			if bad != nil { return bad }
+			block[order[zig]] = int(int32(x)<<s.low)
+		} else if run != 15 {
+			extra, bad := decodeBits(src, tmp, b, run)
+			if bad != nil { return bad }
+			b.eobRun = (1<<run)+extra-1
+			break
+		} else {
+			zig += 15
+		}
+		zig++
+	}
+	return nil
+}
+
+func findRST(src &mut io.Reader, tmp &mut []byte, expected int) error {
+	for {
+		x, err := readByte(src, tmp)
+		if err != nil { return err }
+		if x != 255 { continue }
+		for x == 255 {
+			v, bad := readByte(src, tmp)
+			if bad != nil { return bad }
+			x = v
+		}
+		if x == expected { break }
+		if x != 0 { return errors.New("invalid JPEG format: bad RST marker") }
+	}
+	return nil
+}
+
+// Samples are kept in 8 by 8 tiles. The component's plane starts at
+// offsets[c]. Both the coefficient and the sample buffers use this layout.
+func reconstructBlock(block &mut []int, order, quant &[]int, tq int, samples &mut []byte, pos int) {
+	for zig := 0; zig < 64; zig++ {
+		u := order[zig]
+		block[u] = int(int32(block[u])*int32(quant[64*tq+zig]))
+	}
+	idct(block)
+	for k := 0; k < 64; k++ {
+		v := block[k]+128
+		if v < 0 { v = 0 }
+		if v > 255 { v = 255 }
+		samples[pos+k] = v
+	}
+}
+
+func processSOS(src &mut io.Reader, tmp &mut []byte, d &decoder, s &scan, order, tables, quant, offsets &[]int, ri, mxx, myy int, coeffs &mut []int, samples &mut []byte, seen &mut []int) error {
+	var b bits
+	dc := make([]int, 4)
+	block := make([]int, 64)
+	expected := rst0
+	blockCount := 0
+	info := &d.info
+	sel := &s.selectors
+	for mcu := 0; mcu < mxx*myy; mcu++ {
+		for i := 0; i < s.count; i++ {
+			c := sel[3*i]
+			seen[c] = 1
+			h := info[4*c+1]
+			v := info[4*c+2]
+			stride := mxx*h
+			for j := 0; j < h*v; j++ {
+				bx := h*(mcu%mxx)+j%h
+				by := v*(mcu/mxx)+j/h
+				if s.count == 1 {
+					// A single-component scan visits blocks in raster order.
+					bx = blockCount%stride
+					by = blockCount/stride
+					blockCount++
+					if bx*8 >= d.width || by*8 >= d.height { continue }
+				}
+				pos := offsets[c]+64*(by*stride+bx)
+				if d.frame == sof2 {
+					err := readBlock(src, tmp, &mut b, &mut coeffs[pos:pos+64], &mut dc, order, tables, s, i)
+					if err != nil { return err }
+				} else {
+					for k := 0; k < 64; k++ { block[k] = 0 }
+					err := readBlock(src, tmp, &mut b, &mut block, &mut dc, order, tables, s, i)
+					if err != nil { return err }
+					reconstructBlock(&mut block, order, quant, info[4*c+3], samples, pos)
+				}
+			}
+		}
+		if ri > 0 && (mcu+1)%ri == 0 && mcu+1 < mxx*myy {
+			err := findRST(src, tmp, expected)
+			if err != nil { return err }
+			expected++
+			if expected > rst7 { expected = rst0 }
+			b = bits{}
+			for k := 0; k < 4; k++ { dc[k] = 0 }
+		}
+	}
+	return nil
+}
+
+func reconstructProgressive(d &decoder, order, quant, offsets, seen &[]int, coeffs &mut []int, samples &mut []byte) {
+	info := &d.info
+	for c := 0; c < d.count; c++ {
+		if seen[c] == 0 { continue }
+		for pos := offsets[c]; pos < offsets[c+1]; pos += 64 {
+			reconstructBlock(&mut coeffs[pos:pos+64], order, quant, info[4*c+3], samples, pos)
+		}
+	}
+}

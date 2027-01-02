@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## JPEG pixel checks
+
+[The decoder fixture](../tests/pass/go-jpegdecode.gown) covers the three frame markers, positive and negative coefficient differences, progressive refinement, restart numbering, malformed segments, truncated scans and both allocation limits. Expect 250 acquisitions and releases. The [compiler tests](../compiler/gownc/tests/jpegdecode.rs) check import aliases, ownership, profiles and 13 rejected programs before emission. Run the [pixel and transform comparisons](standard-library.md#reproduce-the-jpeg-pixel-comparison) and repeat the header comparison when changing the shared reader.
+
 ## JPEG header checks
 
 [The configuration fixture](../tests/pass/go-jpeg.gown) checks JFIF and Adobe selection, repeated identifiers, unsupported precision, short segments, bad sampling factors, fill bytes and missing scans. Expect 105 acquisitions and releases. [Compiler cases](../compiler/gownc/tests/jpeg.rs) cover allocation, reader lifetimes and 12 invalid programs. Run the [Go comparison](standard-library.md#reproduce-the-jpeg-header-comparison) for changes to marker and component handling.

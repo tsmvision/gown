@@ -198,7 +198,16 @@ const PACKAGES: &[Entry] = &[
             "image/gif/encode.gown"
         ),
     ),
-    ("image/jpeg", source!("image/jpeg/reader.gown")),
+    (
+        "image/jpeg",
+        source!(
+            "image/jpeg/reader.gown",
+            "image/jpeg/dct.gown",
+            "image/jpeg/huffman.gown",
+            "image/jpeg/scan.gown",
+            "image/jpeg/decode.gown"
+        ),
+    ),
     (
         "image/png",
         source!(

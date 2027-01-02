@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/jpeg"
+)
+
+func main() {
+	data := []byte{255, 216}
+	r := bytes.NewReader(data)
+	var dst image.RGBA
+	v, err := jpeg.Decode(&mut r)
+	dst = v
+}
