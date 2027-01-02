@@ -298,9 +298,29 @@ impl Table {
         }
     }
 
-    pub(super) fn csv_writer_signatures(&mut self) {
+    pub(super) fn csv_signatures(&mut self) {
+        let row = Ty::Owners(crate::OwnedItem::Text, None);
+        let reader = (Mode::Shared, Ty::CsvReader);
+        self.types.insert("csv.Reader".into(), Ty::CsvReader);
+        self.register(
+            "csv.NewReader",
+            &[(Mode::Unique, Ty::READER)],
+            &[Ty::CsvReader],
+        );
+        self.register(
+            "csv.Reader.Read",
+            &[(Mode::Unique, Ty::CsvReader)],
+            &[row, Ty::Error],
+        );
+        self.register("csv.Reader.InputOffset", &[reader], &[Ty::INT]);
+        self.register(
+            "csv.Reader.FieldPos",
+            &[reader, (Mode::Value, Ty::INT)],
+            &[Ty::INT, Ty::INT],
+        );
+
         let writer = (Mode::Unique, Ty::CsvWriter);
-        let fields = (Mode::Shared, Ty::Owners(crate::OwnedItem::Text, None));
+        let fields = (Mode::Shared, row);
         self.types.insert("csv.Writer".into(), Ty::CsvWriter);
         self.register(
             "csv.NewWriter",

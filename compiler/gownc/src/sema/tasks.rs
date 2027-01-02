@@ -204,6 +204,7 @@ impl Builder<'_> {
                         | Ty::Logger
                         | Ty::BufferedReader
                         | Ty::BufferedWriter
+                        | Ty::CsvReader
                         | Ty::CsvWriter
                         | Ty::HexDumper
                         | Ty::CodecWriter(_)

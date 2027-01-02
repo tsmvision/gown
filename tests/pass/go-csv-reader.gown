@@ -1,0 +1,114 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/reader_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"errors"
+	"io"
+	"strings"
+)
+
+func same(fields &[]string, i int, expected &string) bool {
+	field := &fields[i]
+	return field == expected
+}
+
+func position(r &csv.Reader, i, wantLine, wantCol int) {
+	line, col := r.FieldPos(i)
+	if line != wantLine || col != wantCol { println("position") }
+}
+
+func setup(r &mut csv.Reader) {
+	r.Comma = 960
+	r.Comment = 35
+	r.TrimLeadingSpace = true
+}
+
+func records() {
+	s := "\r\n#ignore\r\n　aπ\"b\r\nc\"π  \"\"\"!\"\r\nzπx\n"
+	src := bytes.NewBufferString(s)
+	r := csv.NewReader(&mut src)
+	if r.Comma != 44 || r.Comment != 0 || r.FieldsPerRecord != 0 || r.LazyQuotes || r.TrimLeadingSpace { println("defaults") }
+	setup(&mut r)
+	first, e := r.Read()
+	if e != nil || r.FieldsPerRecord != 3 || len(first) != 3 { println("fields"); return }
+	position(r, 0, 3, 4)
+	position(r, 1, 3, 7)
+	position(r, 2, 4, 7)
+	if r.InputOffset() != len(s)-5 { println("offset") }
+	second, e2 := r.Read()
+	if !errors.Is(e2, csv.ErrFieldCount) || len(second) != 2 || !same(second, 1, "x") { println("count") }
+	position(r, 1, 5, 4)
+	last, end := r.Read()
+	if end != io.EOF || len(last) != 0 || r.InputOffset() != len(s) { println("eof") }
+	position(r, 0, 5, 1)
+	if !same(first, 0, "a") || !same(first, 1, "b\nc") || !same(first, 2, "\"!") { println("retained") }
+}
+
+func quotes() {
+	s := bytes.NewBufferString("a,ba\"re\nb,\"bad\"x\nc,\"last")
+	r := csv.NewReader(&mut s)
+	r.FieldsPerRecord = -1
+	a, e := r.Read()
+	if len(a) != 1 || !same(a, 0, "a") || !errors.Is(e, csv.ErrBareQuote) { println("bare") }
+	b, x := r.Read()
+	if len(b) != 1 || !errors.Is(x, csv.ErrQuote) { println("quote") }
+	r.LazyQuotes = true
+	c, y := r.Read()
+	if len(c) != 2 || !same(c, 1, "last") || y != nil { println("lazy") }
+}
+
+func invalid() {
+	s := bytes.NewBuffer([]byte{97, 44, 0, 10, 255, 10, 98, 13})
+	r := csv.NewReader(&mut s)
+	r.Comment = 44
+	a, x := r.Read()
+	if len(a) != 0 || x == nil || r.InputOffset() != 0 { println("delimiter") }
+	r.Comment = 0
+	b, y := r.Read()
+	if len(b) != 1 || !same(b, 0, "a") || y == nil { println("nul") }
+	c, z := r.Read()
+	if len(c) != 0 || z == nil || r.InputOffset() != 6 { println("encoding") }
+	d, e := r.Read()
+	if e != nil || len(d) != 1 || !same(d, 0, "b") || r.InputOffset() != 8 { println("trailing") }
+}
+
+type Broken struct { Done int }
+func (b &mut Broken) Read(p &mut []byte) (int, error) {
+	if b.Done != 0 { return 0, io.EOF }
+	b.Done = 1
+	copy(p, "a,b")
+	return 3, io.ErrUnexpectedEOF
+}
+
+func stream() {
+	var broken Broken
+	r := csv.NewReader(&mut broken)
+	data, e := r.Read()
+	if !errors.Is(e, io.ErrUnexpectedEOF) || len(data) != 2 || !same(data, 1, "b") { println("stream") }
+}
+
+func large() []string {
+	raw := strings.Repeat("x", 4095) + "πy\n"
+	s := strings.NewReader(raw)
+	r := csv.NewReader(&mut s)
+	r.Comma = 960
+	line, e := r.Read()
+	if e != nil || len(line) != 2 || !same(line, 1, "y") { println("large") }
+	position(r, 1, 1, 4098)
+	return line
+}
+
+func main() {
+	records()
+	quotes()
+	invalid()
+	stream()
+	result := large()
+	first := &result[0]
+	if len(first) != 4095 { println("keep") }
+	println("ok")
+}

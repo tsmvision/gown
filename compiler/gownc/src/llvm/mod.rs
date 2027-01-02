@@ -91,6 +91,7 @@ fn ty(t: Ty) -> String {
         Ty::Scanner => "%scanner".into(),
         Ty::BufferedReader => "%bufio.reader".into(),
         Ty::BufferedWriter => "%bufio.writer".into(),
+        Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
@@ -187,11 +188,14 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     if let Some(pos) = p.index {
         let name = format!("%p{seq}");
         *seq += 1;
-        if let (Ty::CsvWriter, Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
-            // The private buffered writer occupies the first slot.
+        if let (kind @ (Ty::CsvReader | Ty::CsvWriter), Operand::Literal(i)) =
+            (f.locals[p.slot].ty, pos)
+        {
+            // The private buffered stream occupies the first slot.
             writeln!(
                 out,
-                "  {name} = getelementptr %csv.writer, ptr {root}, i32 0, i32 {}",
+                "  {name} = getelementptr {}, ptr {root}, i32 0, i32 {}",
+                ty(kind),
                 i + 1
             )
             .unwrap();
@@ -309,6 +313,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::BufferedReader {
         return format!("%storage{id} = extractvalue %bufio.reader {value}, 0\n  call void @buf.drop(%buf %storage{id})");
+    }
+    if kind == Ty::CsvReader {
+        return format!("%storage{id} = extractvalue %csv.reader {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})\n  %positions{id} = extractvalue %csv.reader {value}, 8\n  call void @buf.drop(%buf %positions{id})");
     }
     if kind == Ty::CsvWriter {
         return format!("%storage{id} = extractvalue %csv.writer {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})");
@@ -1144,13 +1151,18 @@ done:
             header.push_str(include_str!("copy-n.ll"));
         }
     }
-    if uses(Ty::BufferedReader)
+    let csv_reader = uses(Ty::CsvReader) || calls("csv.NewReader");
+    if csv_reader
+        || uses(Ty::BufferedReader)
         || calls("bufio.NewReader")
         || calls("bufio.NewReaderSize")
         || calls("internal.bufferDirect")
         || calls("internal.bufferDirectSize")
     {
         header.push_str(include_str!("bufio-reader.ll"));
+    }
+    if csv_reader {
+        header.push_str(include_str!("csv-reader.ll"));
     }
     let csv_writer = uses(Ty::CsvWriter) || calls("csv.NewWriter");
     if csv_writer

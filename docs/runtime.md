@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## CSV input
+
+[Read](../src/encoding/csv/reader.gown) consumes whole physical lines, keeps original byte counts and normalizes CRLF even in quoted fields. EOF with pending bytes completes a line. An incomplete quoted field produces ErrQuote unless LazyQuotes allows the abrupt end. A malformed field leaves the completed prefix available. A field count error retains the complete row. An underlying read failure remains observable with any completed fields. Lines, fields and rows release their temporary storage on every return.
+
+The [reader wrapper](../compiler/gownc/src/llvm/csv-reader.ll) owns its buffered reader and the last position table. Each entry stores a line and byte column. FieldPos checks the index before multiplying by two. InputOffset reflects consumed bytes, excluding unread bytes in the buffered reader. Resetting or closing the caller's input is outside the reader's responsibilities.
+
 ## CSV output
 
 [NewWriter](../compiler/gownc/src/llvm/csv-writer.ll) wraps the existing 4,096-byte buffered writer and initializes Comma to 44 and UseCRLF to false. [Write](../src/encoding/csv/writer.gown) validates the delimiter first and borrows each UTF-8 field through the call. The first buffer failure remains observable through Error. Flush forwards pending bytes and keeps the failure for inspection. Dropping the wrapper releases its own buffer without an implicit flush or a close of the caller's destination.

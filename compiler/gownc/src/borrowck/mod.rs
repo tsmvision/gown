@@ -321,7 +321,11 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                 loans[*dst] = Some(Loan {
                     owner,
                     additional,
-                    separate_storage: cursor || f.locals[*dst].ty == crate::Ty::CsvWriter,
+                    separate_storage: cursor
+                        || matches!(
+                            f.locals[*dst].ty,
+                            crate::Ty::CsvReader | crate::Ty::CsvWriter
+                        ),
                     bounds: None,
                     unique: !cursor,
                     start: inst.at,
@@ -396,6 +400,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                     crate::Ty::Scanner
                         | crate::Ty::BufferedReader
                         | crate::Ty::BufferedWriter
+                        | crate::Ty::CsvReader
                         | crate::Ty::CsvWriter
                 )
             {

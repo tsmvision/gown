@@ -1,0 +1,10 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+)
+func makeReader(b &mut bytes.Buffer) csv.Reader {
+	return csv.NewReader(b)
+}
+func main() {
+}

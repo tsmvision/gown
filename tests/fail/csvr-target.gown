@@ -1,0 +1,12 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+)
+func main() {
+	s := bytes.NewBufferString("one,two")
+	r := csv.NewReader(&mut s)
+	w := csv.NewWriter(&mut s)
+	w.Flush()
+	r.Read()
+}

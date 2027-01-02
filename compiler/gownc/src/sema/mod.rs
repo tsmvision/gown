@@ -119,6 +119,12 @@ impl Table {
                     .help("use r := bufio.NewReader(&mut source) or borrow &mut bufio.Reader"))
             }
             Type::Named(n)
+                if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::CsvReader) =>
+            {
+                Err(at.error("E205", format!("{n} needs a borrowed reader and cannot be stored or returned by value"))
+                    .help("use r := csv.NewReader(&mut source) or borrow &mut csv.Reader"))
+            }
+            Type::Named(n)
                 if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::CsvWriter) =>
             {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
@@ -219,6 +225,16 @@ impl Table {
         }
     }
     fn field(&self, ty: Ty, name: &str, at: Span) -> Result<usize> {
+        if ty == Ty::CsvReader {
+            return match name {
+                "Comma" => Ok(0),
+                "Comment" => Ok(1),
+                "FieldsPerRecord" => Ok(2),
+                "LazyQuotes" => Ok(3),
+                "TrimLeadingSpace" => Ok(4),
+                _ => Err(at.error("E101", format!("unknown csv.Reader field '{name}'"))),
+            };
+        }
         if ty == Ty::CsvWriter {
             return match name {
                 "Comma" => Ok(0),
@@ -251,6 +267,7 @@ impl Table {
             Ty::HexDumper => Some("hex.dumper"),
             Ty::BufferedReader => Some("bufio.Reader"),
             Ty::BufferedWriter => Some("bufio.Writer"),
+            Ty::CsvReader => Some("csv.Reader"),
             Ty::CsvWriter => Some("csv.Writer"),
             Ty::Logger => Some("log.Logger"),
             Ty::NopReader(false) if name == "WriteTo" => {
@@ -1022,6 +1039,7 @@ impl Builder<'_> {
             Ty::Scanner => "bufio.Scanner".into(),
             Ty::BufferedReader => "bufio.Reader".into(),
             Ty::BufferedWriter => "bufio.Writer".into(),
+            Ty::CsvReader => "csv.Reader".into(),
             Ty::CsvWriter => "csv.Writer".into(),
             Ty::Logger => "log.Logger".into(),
             Ty::BytesReader => "bytes.Reader".into(),
@@ -2509,6 +2527,14 @@ impl Builder<'_> {
                         )
                         .help("keep it in its declaring scope or pass &mut bufio.Reader"));
                 }
+                if ty == Ty::CsvReader {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a CSV reader cannot move away from its borrowed source",
+                        )
+                        .help("keep it in its declaring scope or pass &mut csv.Reader"));
+                }
                 if ty == Ty::CsvWriter {
                     return Err(at
                         .error(
@@ -3875,6 +3901,7 @@ impl Builder<'_> {
                 | Ty::Logger
                 | Ty::BufferedReader
                 | Ty::BufferedWriter
+                | Ty::CsvReader
                 | Ty::CsvWriter
                 | Ty::HexDumper
                 | Ty::CodecReader(_)

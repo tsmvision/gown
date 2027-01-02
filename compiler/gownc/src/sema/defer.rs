@@ -141,6 +141,9 @@ impl Builder<'_> {
         if ty == Ty::Scanner {
             return Err(at.error("E206", "finish scanner operations before deferred cleanup"));
         }
+        if ty == Ty::CsvReader {
+            return Err(at.error("E206", "finish reading CSV records before deferred cleanup"));
+        }
         if matches!(ty, Ty::BufferedWriter | Ty::CsvWriter) {
             return Err(at.error("E206", "flush the buffered writer before deferred cleanup"));
         }

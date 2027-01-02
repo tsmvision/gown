@@ -314,6 +314,10 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 [log.New](language.md#logging-to-a-writer) binds one exclusive writer and moves a string into the logger. The logger cannot move or escape to a deferred call or another task. Writer access resumes after the last use. The logger releases its current prefix during scope cleanup, before a borrowed file closes. Replacing a prefix first evaluates the replacement and then drops the old one. Discarding a newly created handle releases its owned storage immediately. Neither form closes the writer. See the [regression tests](../compiler/gownc/tests/logger.rs).
 
+## CSV reader lifetimes
+
+[NewReader](language.md#reading-csv-records) takes an exclusive input loan. A reader cannot be moved, copied, returned or shared with a task. Its configuration occupies separate storage and borrows of the settings retain the input loan. Read requires exclusive access to replace positions. FieldPos and InputOffset return integers, so subsequent reads cannot invalidate the returned values. Each successful or partial row owns its strings. Moving that row while a field reference remains live fails with E201.
+
 ## CSV writer lifetimes
 
 [The writer](language.md#writing-csv-records) holds an exclusive loan on the destination until its final use, including a deferred Flush. Borrowing Comma or UseCRLF keeps the endpoint loan live. The configuration fields occupy separate local storage. Looking up a field or updating its known value uses the writer's layout, even when the destination is a record with fewer fields. A mutable borrow of one setting leaves the other available. A call that mutates the writer requires both fields to be free. Register the file close before the deferred Flush.

@@ -6,7 +6,9 @@ package csv
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"unicode"
 	"unicode/utf8"

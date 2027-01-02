@@ -55,6 +55,15 @@ pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
     ("strconv", "ErrSyntax", "invalid syntax"),
     ("strconv", "ErrBase", "invalid base"),
     ("strconv", "ErrBitSize", "invalid bit size"),
+    // go1.27.5 src/encoding/csv/reader.go.
+    ("csv", "ErrBareQuote", "bare \" in non-quoted-field"),
+    (
+        "csv",
+        "ErrQuote",
+        "extraneous or missing \" in quoted-field",
+    ),
+    ("csv", "ErrFieldCount", "wrong number of fields"),
+    ("csv", "ErrTrailingComma", "extra delimiter at end of line"),
 ];
 pub(crate) type Label = usize;
 
@@ -202,7 +211,8 @@ impl Function {
             (ty @ (Ty::Record(id, _) | Ty::OwnedRecord(id, _)), Some(Operand::Literal(i))) => {
                 self.record_fields[id].member(ty, i as usize)
             }
-            (Ty::CsvWriter, Some(Operand::Literal(1))) => Ty::Bool,
+            (Ty::CsvReader, Some(Operand::Literal(3 | 4)))
+            | (Ty::CsvWriter, Some(Operand::Literal(1))) => Ty::Bool,
             (Ty::Array(_, kind), _) => kind.ty(),
             (Ty::Owners(k, _), _) => k.ty(),
             _ => Ty::INT,

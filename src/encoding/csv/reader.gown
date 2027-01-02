@@ -1,0 +1,138 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/reader.go. See src/slices/LICENSE and PATENTS.
+
+// Read a complete physical line including LF. Count the original bytes
+// before normalizing CRLF or dropping a lone final CR at EOF.
+func readLine(r &mut bufio.Reader, offset, lineNo &mut int) ([]byte, int, error) {
+	line, err := r.ReadBytes(10)
+	n := len(line)
+	*offset = *offset+n
+	*lineNo = *lineNo+1
+	if n > 0 && err == io.EOF {
+		err = nil
+		if line[n-1] == 13 { n-- }
+	}
+	if n >= 2 && line[n-2] == 13 && line[n-1] == 10 {
+		line[n-2] = 10
+		n--
+	}
+	return line, n, err
+}
+
+func lineEnd(line &[]byte, n int) int {
+	if n > 0 && line[n-1] == 10 { return n-1 }
+	return n
+}
+
+// The flag tells the caller when to replace the previous field positions.
+// Invalid configuration and EOF leave the last record available to FieldPos.
+func readRecord(r &mut bufio.Reader, comma, comment int, expected &mut int, lazy, trim bool, offset, lineNo &mut int) ([]string, []int, bool, error) {
+	var row []string
+	var positions []int
+	if comma == comment || !validDelim(comma) || comment != 0 && !validDelim(comment) {
+		return row, positions, false, errors.New("csv: invalid field or comment delimiter")
+	}
+	var line []byte
+	var inputErr error
+	n := 0
+	for {
+		data, size, status := readLine(r, offset, lineNo)
+		if status == io.EOF { return row, positions, false, status }
+		if comment != 0 {
+			first, _ := utf8.DecodeRune(data[:size])
+			if first == comment {
+				if status != nil { return row, positions, false, status }
+				continue
+			}
+		}
+		if status == nil && lineEnd(data, size) == 0 { continue }
+		line = data
+		n = size
+		inputErr = status
+		break
+	}
+
+	width := utf8.RuneLen(comma)
+	cursor := 0
+	var issue error
+	more := true
+	for more {
+		end := lineEnd(line, n)
+		if trim {
+			for cursor < end {
+				runeValue, count := utf8.DecodeRune(line[cursor:end])
+				if !unicode.IsSpace(runeValue) { break }
+				cursor += count
+			}
+		}
+		fieldLine := *lineNo
+		column := cursor+1
+		var field bytes.Buffer
+		more = false
+		if cursor == end || line[cursor] != 34 {
+			sep := bytes.IndexRune(line[cursor:end], comma)
+			stop := end
+			if sep >= 0 {
+				stop = cursor+sep
+				more = true
+			}
+			if !lazy && bytes.IndexByte(line[cursor:stop], 34) >= 0 {
+				issue = csv.ErrBareQuote
+				break
+			}
+			field.Write(line[cursor:stop])
+			if more { cursor = stop+width }
+		} else {
+			cursor++
+			for {
+				quote := bytes.IndexByte(line[cursor:n], 34)
+				if quote >= 0 {
+					field.Write(line[cursor:cursor+quote])
+					cursor += quote+1
+					if cursor == lineEnd(line, n) { break }
+					next, _ := utf8.DecodeRune(line[cursor:n])
+					if next == 34 {
+						field.WriteByte(34)
+						cursor++
+					} else if next == comma {
+						cursor += width
+						more = true
+						break
+					} else if lazy {
+						field.WriteByte(34)
+					} else {
+						issue = csv.ErrQuote
+						break
+					}
+				} else if cursor < n {
+					field.Write(line[cursor:n])
+					if inputErr != nil { issue = inputErr; break }
+					data, size, status := readLine(r, offset, lineNo)
+					line = data
+					cursor = 0
+					n = size
+					inputErr = status
+					if inputErr == io.EOF { inputErr = nil }
+				} else {
+					if !lazy && inputErr == nil { issue = csv.ErrQuote }
+					break
+				}
+			}
+			if issue != nil { break }
+		}
+		if !valid(field.Bytes()) {
+			issue = errors.New("csv: invalid UTF-8 or NUL in field")
+			break
+		}
+		row = append(row, field.String())
+		positions = append(positions, fieldLine, column)
+	}
+	if issue == nil { issue = inputErr }
+	if *expected > 0 && len(row) != *expected && issue == nil {
+		issue = csv.ErrFieldCount
+	} else if *expected == 0 {
+		*expected = len(row)
+	}
+	return row, positions, true, issue
+}

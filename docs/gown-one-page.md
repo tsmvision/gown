@@ -729,6 +729,37 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+### Reading CSV records
+
+`csv.NewReader(&mut source)` exclusively borrows an input stream. `Read()` returns an owned `[]string` and an error. Keep a row after the next read, or return it from a function. Inspect the error even when the row has fields. A field count mismatch returns the whole row. A malformed field returns the completed prefix. End of input returns `io.EOF`.
+
+```gown
+package main
+
+import (
+	"encoding/csv"
+	"strings"
+)
+
+func main() {
+	src := strings.NewReader("id,name\r\n7,Ada\r\n")
+	r := csv.NewReader(&mut src)
+	header, first := r.Read()
+	row, next := r.Read()
+	if first != nil || next != nil { return }
+	line, column := r.FieldPos(1)
+	println(line)
+	println(column)
+	println(r.InputOffset())
+	println(len(header))
+	println(len(row))
+}
+```
+
+`FieldPos` takes a zero-based field index and returns the one-based line and byte column where that field started in the last record. `InputOffset` includes every original byte read through that record, including both bytes of CRLF. The example prints 2, 3, 16, 2 and 2 on separate lines.
+
+Set `Comma` and optional `Comment` to distinct Unicode code points. Zero disables comments. `FieldsPerRecord` defaults to zero, which learns the first record's size. Set it to a positive count to enforce a size or a negative number to accept variable counts. `TrimLeadingSpace` skips leading Unicode whitespace and `LazyQuotes` accepts loose quoting. Use `errors.Is` with `csv.ErrBareQuote`, `csv.ErrQuote` or `csv.ErrFieldCount`. Field data must be valid UTF-8 without NUL.
+
 ### Writing CSV records
 
 `csv.NewWriter(&mut dst)` borrows a writer exclusively and buffers output. `Write` borrows one `[]string` and returns an error. Call `Flush` before reading the destination and inspect `Error` for a failed write or flush. An invalid delimiter fails the current Write before any field is emitted. It does not set the stored output error.

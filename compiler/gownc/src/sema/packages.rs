@@ -368,8 +368,12 @@ impl Table {
                     standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
                 }
                 "encoding/csv" => {
-                    self.csv_writer_signatures();
-                    standard_source!("encoding/csv/writer.gown")
+                    self.csv_signatures();
+                    standard_source!(
+                        "encoding/csv/writer.gown",
+                        "encoding/csv/reader.gown",
+                        "internal/utf8.gown",
+                    )
                 }
                 "encoding/json" => standard_source!(
                     "encoding/json/json.gown",
@@ -533,7 +537,7 @@ impl Table {
                     },
                 );
             }
-            if matches!(package, "path" | "filepath" | "strconv" | "bufio") {
+            if matches!(package, "path" | "filepath" | "strconv" | "bufio" | "csv") {
                 package_scope
                     .packages
                     .insert(package.into(), package.into());

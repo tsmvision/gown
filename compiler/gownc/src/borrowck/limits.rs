@@ -3102,6 +3102,15 @@ impl State {
                     }
                 }
             }
+            Action::Call(_, ref name, ref args) if name == "csv.Reader.FieldPos" => {
+                if let Some(Argument::Value(x, Ty::INT, pos)) = args.get(1) {
+                    if matches!(self.number(*x), Some(n) if !(0..i64::MAX / 16).contains(&n)) {
+                        return Err(pos
+                            .error("E104", "CSV field index cannot fit the position table")
+                            .help("use a zero-based index within the last record"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args) if name == "bytes.Buffer.Next" => {
                 if let Some(Argument::Value(x, Ty::INT, pos)) = args.get(1) {
                     if matches!(self.number(*x), Some(n) if n < 0) {
