@@ -1,0 +1,61 @@
+// Copyright 2022 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/oncefunc.go and oncefunc_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func answer() int { return 42 }
+func pair() (int, bool) { return 42, true }
+
+func unused() {
+	payload := []byte{8}
+	lazy := sync.OnceValue(func() int { return int(payload[0]) })
+}
+
+func later(ch chan int) {
+	first := sync.OnceFunc(func() { ch <- 4 })
+	defer first()
+	first = sync.OnceFunc(func() { ch <- 2 })
+	first()
+}
+
+func main() {
+	events := make(chan int, 8)
+	f := sync.OnceFunc(func() { events <- 1 })
+	g := f
+	for i := 0; i < 10; i++ { f(); g() }
+	if len(events) != 1 || <-events != 1 { println("duplicate"); return }
+	get := sync.OnceValue[int](answer)
+	both := sync.OnceValues(pair)
+	flag := true
+	ready := sync.OnceValue(func() bool { return flag })
+	for i := 0; i < 10; i++ {
+		n, ok := both()
+		if !ok || !ready() || n != get() { println("value"); return }
+	}
+	later(events)
+	if <-events != 2 || <-events != 4 { println("defer"); return }
+	unused()
+	payload := []byte{42}
+	cached := sync.OnceValues(func() (int, int) {
+		events <- 1
+		return int(payload[0]), 7
+	})
+	var group sync.WaitGroup
+	var once sync.Once
+	once.Do(f)
+	group.Go(g)
+	group.Wait()
+	if len(events) != 0 { println("wrapper"); return }
+	for i := 0; i < 10; i++ {
+		group.Go(func() {
+			n, other := cached()
+			if n != 42 || other != 7 { println("shared") }
+		})
+	}
+	group.Wait()
+	if len(events) != 1 { println("calls"); return }
+	println("ok")
+}

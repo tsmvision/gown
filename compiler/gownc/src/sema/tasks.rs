@@ -16,6 +16,12 @@ pub(super) struct Environment {
     pub(super) direct: HashSet<Slot>,
 }
 
+enum Destination {
+    Worker,
+    Timer(Temp, Operand),
+    Once(Temp, Ty),
+}
+
 struct PendingWorker {
     literal: frontend::Function,
     captures: Environment,
@@ -26,6 +32,7 @@ struct PendingWorker {
 pub(super) struct Tasks {
     literals: HashMap<String, frontend::Function>,
     pending: VecDeque<PendingWorker>,
+    pub(super) once_results: Vec<Vec<Ty>>,
     pub(super) captured: HashSet<String>,
     pub(super) generated: Vec<Function>,
     pub(super) adapters: methods::Adapters,
@@ -75,9 +82,10 @@ impl Tasks {
 impl Builder<'_> {
     // Each API requires a checked, zero-argument Gown function. A name
     // denotes an actual declaration, never an enclosing frame pointer.
-    fn zero_arg_worker(
+    fn zero_arg_function(
         &self,
         arg: Expr,
+        results: usize,
         invalid: impl Fn(Span) -> crate::Diagnostic,
     ) -> Result<String> {
         let target = match arg.kind {
@@ -100,7 +108,8 @@ impl Builder<'_> {
             .functions
             .get(&target)
             .ok_or_else(|| arg.at.error("E101", "unknown worker function"))?;
-        if !sig.args.is_empty() || !sig.ret.is_empty() || !self.table.workers.contains(&target) {
+        if !sig.args.is_empty() || sig.ret.len() != results || !self.table.workers.contains(&target)
+        {
             return Err(invalid(arg.at));
         }
         Ok(target)
@@ -135,10 +144,10 @@ impl Builder<'_> {
         }
         let callback = args.pop().unwrap();
         let delay = self.expected(args.pop().unwrap(), Ty::INT)?;
-        let target = self.zero_arg_worker(callback, invalid)?;
+        let target = self.zero_arg_function(callback, 0, invalid)?;
         let timer = self.temp();
         if target.starts_with("literal.") {
-            self.worker_literal(target, vec![], at, None, Some((timer, delay)))?;
+            self.worker_literal(target, vec![], at, None, Destination::Timer(timer, delay))?;
         } else {
             self.emit(at, Action::AfterFunc(timer, delay, target, vec![]));
         }
@@ -196,14 +205,21 @@ impl Builder<'_> {
             _ => None,
         };
         if let Some(slot) = forwarded {
-            let Ty::Callback(callback) = self.out.locals[slot].ty else { return Err(invalid(arg.at)) };
-            let sig = Signature::from(callback);
-            if !sig.args.is_empty() || !sig.ret.is_empty() {
-                return Err(invalid(arg.at));
+            match self.out.locals[slot].ty {
+                Ty::OnceFn(id) if self.tasks.once_results[id].is_empty() => {
+                    self.invoke_once(slot, id, vec![], at, CallSite::Direct)?;
+                }
+                Ty::Callback(callback) => {
+                    let sig = Signature::from(callback);
+                    if !sig.args.is_empty() || !sig.ret.is_empty() {
+                        return Err(invalid(arg.at));
+                    }
+                    self.emit(at, Action::Invoke(None, slot, vec![]));
+                }
+                _ => return Err(invalid(arg.at)),
             }
-            self.emit(at, Action::Invoke(None, slot, vec![]));
         } else {
-            let name = self.zero_arg_worker(arg, invalid)?;
+            let name = self.zero_arg_function(arg, 0, invalid)?;
             if name.starts_with("literal.") {
                 self.call_once_literal(once, name, at)?;
             } else {
@@ -275,6 +291,186 @@ impl Builder<'_> {
         Ok(())
     }
 
+    // go1.27.5 src/sync/oncefunc.go. A wrapper owns the initializer's
+    // captured arguments and a cache shared by every handle. Only plain
+    // results can be read repeatedly without duplicating ownership.
+    pub(super) fn once_function(
+        &mut self,
+        name: &str,
+        mut args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !matches!(site, CallSite::Direct) {
+            return Err(at.error("E205", "bind the once function before invoking it"));
+        }
+        let (base, explicit) = name
+            .split_once('.')
+            .map_or((name, None), |(n, t)| (n, Some(t)));
+        let count = match base {
+            "OnceFunc" => 0,
+            "OnceValue" => 1,
+            "OnceValues" => 2,
+            _ => unreachable!(),
+        };
+        let invalid = |pos: Span| {
+            pos.error(
+                "E102",
+                format!("sync.{base} requires one func() with {count} result(s)"),
+            )
+        };
+        if args.len() != 1 {
+            return Err(invalid(at));
+        }
+        let arg = args.pop().unwrap();
+        let target = self.zero_arg_function(arg, count, invalid)?;
+        let results = self.table.functions[&target].ret.clone();
+        for &ty in &results {
+            if !matches!(
+                ty,
+                Ty::Number(_)
+                    | Ty::Bool
+                    | Ty::Float(_)
+                    | Ty::Error
+                    | Ty::Instant
+                    | Ty::Location
+                    | Ty::Signal
+                    | Ty::Record(..)
+                    | Ty::Array(..)
+            ) {
+                return Err(at.error("E205",format!("sync.{base} cannot repeatedly return '{}'",self.type_name(ty)))
+                    .help("return a copyable result or use Once.Do to initialize an owner in its original scope"));
+            }
+        }
+        if let Some(explicit) = explicit {
+            let matches = |ty| {
+                self.type_name(ty) == explicit
+                    || crate::Integer::named(explicit).map(Ty::Number) == Some(ty)
+            };
+            if !matches!(results.as_slice(), &[ty] if matches(ty)) {
+                return Err(at.error(
+                    "E102",
+                    format!("type argument does not match the result of sync.{base}"),
+                ));
+            }
+        }
+        // Intern the result signature so two different initializers with
+        // the same result types can be assigned to the same local.
+        let signatures = &mut self.tasks.once_results;
+        let id = signatures
+            .iter()
+            .position(|r| *r == results)
+            .unwrap_or_else(|| {
+                signatures.push(results);
+                signatures.len() - 1
+            });
+        let kind = Ty::OnceFn(id);
+        let result = self.temp();
+        if target.starts_with("literal.") {
+            self.worker_literal(target, vec![], at, None, Destination::Once(result, kind))?;
+        } else {
+            self.emit(
+                at,
+                Action::Call(
+                    vec![(result, kind)],
+                    "sync.onceNew".into(),
+                    vec![Argument::Function(target)],
+                ),
+            );
+        }
+        Ok(CallResult::Value(Operand::Temp(result), kind))
+    }
+
+    pub(super) fn invoke_once(
+        &mut self,
+        slot: Slot,
+        id: usize,
+        args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !args.is_empty() {
+            return Err(at.error("E102", "a once function takes no arguments"));
+        }
+        let results = self.tasks.once_results[id].clone();
+        if let CallSite::Defer = site {
+            return self.defer_once_function(slot, results, at);
+        }
+        let dest: Vec<_> = results.into_iter().map(|ty| (self.temp(), ty)).collect();
+        if let CallSite::Go(start) = site {
+            self.launch_once(slot, dest, start, None);
+            return Ok(CallResult::Void);
+        }
+        self.emit(at, Self::once_call(slot, dest.clone(), at));
+        Ok(match dest.as_slice() {
+            [] => CallResult::Void,
+            &[(t, ty)] => CallResult::Value(Operand::Temp(t), ty),
+            _ => CallResult::Many(dest),
+        })
+    }
+
+    fn once_call(slot: Slot, dest: Vec<(Temp, Ty)>, at: Span) -> Action {
+        Action::Call(
+            dest,
+            "sync.onceRun".into(),
+            vec![Argument::Borrow(Place::local(slot), false, at)],
+        )
+    }
+
+    // A retained wrapper is always released before the optional group
+    // ticket so Wait observes the end of the initializer's lifetime.
+    fn launch_once(
+        &mut self,
+        slot: Slot,
+        dest: Vec<(Temp, Ty)>,
+        at: Span,
+        group: Option<(Local, Temp)>,
+    ) {
+        let number = self.temp();
+        let name = format!("once.launch.{}.{number}", self.out.name);
+        let mut locals = vec![];
+        let mut args = vec![];
+        if let Some((guard, ticket)) = group {
+            locals.push(guard);
+            args.push((Operand::Temp(ticket), Ty::GroupTicket));
+        }
+        let ty = self.out.locals[slot].ty;
+        args.push((self.load(Place::local(slot), at), ty));
+        let mut code = vec![Instruction {
+            at,
+            op: Self::once_call(locals.len(), dest, at),
+        }];
+        locals.push(Local {
+            name: "$once".into(),
+            ty,
+            mode: Mode::Value,
+            at,
+        });
+        for i in (0..locals.len()).rev() {
+            code.push(Instruction {
+                at,
+                op: Action::Release(Place::local(i)),
+            });
+        }
+        code.push(Instruction {
+            at,
+            op: Action::Return(vec![]),
+        });
+        self.tasks.generated.push(Function {
+            source: None,
+            standard: None,
+            record_fields: self.table.record_fields.clone(),
+            name: name.clone(),
+            linkage: Linkage::Internal,
+            is_cleanup: false,
+            ret: vec![],
+            params: locals.len(),
+            locals,
+            code,
+        });
+        self.emit(at, Action::Launch(name, args));
+    }
+
     pub(super) fn group_go(
         &mut self,
         group: Slot,
@@ -310,7 +506,6 @@ impl Builder<'_> {
             return Err(invalid(at));
         }
         let arg = args.pop().unwrap();
-        let target = self.zero_arg_worker(arg, invalid)?;
         // The first by-value parameter is released last, after deferred
         // calls, ordinary locals and all remaining captured owners.
         let guard = Local {
@@ -328,6 +523,22 @@ impl Builder<'_> {
                 vec![Argument::Borrow(Place::local(group), true, at)],
             ),
         );
+        if let Value::Read(Path {
+            name,
+            part: Part::Whole,
+        }) = &arg.kind
+        {
+            if let Some(&slot) = self.vars.get(name) {
+                if let Ty::OnceFn(id) = self.out.locals[slot].ty {
+                    if !self.tasks.once_results[id].is_empty() {
+                        return Err(invalid(arg.at));
+                    }
+                    self.launch_once(slot, vec![], at, Some((guard, ticket)));
+                    return Ok(CallResult::Void);
+                }
+            }
+        }
+        let target = self.zero_arg_function(arg, 0, invalid)?;
         let values = vec![(Operand::Temp(ticket), Ty::GroupTicket)];
         if target.starts_with("literal.") {
             self.launch_literal(target, values, at, Some(guard))?;
@@ -371,7 +582,7 @@ impl Builder<'_> {
         at: Span,
         guard: Option<Local>,
     ) -> Result<()> {
-        self.worker_literal(name, args, at, guard, None)
+        self.worker_literal(name, args, at, guard, Destination::Worker)
     }
 
     fn worker_literal(
@@ -380,7 +591,7 @@ impl Builder<'_> {
         mut args: Vec<(Operand, Ty)>,
         at: Span,
         guard: Option<Local>,
-        timer: Option<(Temp, Operand)>,
+        destination: Destination,
     ) -> Result<()> {
         let literal = self.tasks.literals[&name].clone();
         self.tasks.captured.insert(name.clone());
@@ -452,7 +663,10 @@ impl Builder<'_> {
             }
             // Reset may start a second invocation while the previous one is
             // still using its arguments. Only repeatable captures are safe.
-            if timer.is_some() && ty.needs_release() && !ty.shared_handle() {
+            if matches!(destination, Destination::Timer(..))
+                && ty.needs_release()
+                && !ty.shared_handle()
+            {
                 return Err(at
                     .error(
                         "E207",
@@ -488,8 +702,10 @@ impl Builder<'_> {
                 });
                 continue;
             }
-            if !matches!(ty, Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker)
-                && !ty.shared_handle()
+            if !matches!(
+                ty,
+                Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker | Ty::OnceFn(_)
+            ) && !ty.shared_handle()
                 && crate::Message::from_ty(ty).is_none()
             {
                 return Err(at
@@ -515,10 +731,19 @@ impl Builder<'_> {
         // Any helpers synthesized inside this body must already see the
         // specialization. Renaming afterward leaves duplicate defer entries.
         let worker = format!("{name}.{}", self.out.name);
-        if let Some((result, delay)) = timer {
-            self.emit(at, Action::AfterFunc(result, delay, worker.clone(), args));
-        } else {
-            self.emit(at, Action::Launch(worker.clone(), args));
+        match destination {
+            Destination::Timer(result, delay) => {
+                self.emit(at, Action::AfterFunc(result, delay, worker.clone(), args))
+            }
+            Destination::Worker => self.emit(at, Action::Launch(worker.clone(), args)),
+            Destination::Once(result, kind) => {
+                let mut values = vec![Argument::Function(worker.clone())];
+                values.extend(args.into_iter().map(|(v, t)| Argument::Value(v, t, at)));
+                self.emit(
+                    at,
+                    Action::Call(vec![(result, kind)], "sync.onceNew".into(), values),
+                );
+            }
         }
         self.tasks.pending.push_back(PendingWorker {
             literal,

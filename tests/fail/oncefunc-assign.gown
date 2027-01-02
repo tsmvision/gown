@@ -1,0 +1,8 @@
+package main
+
+import "sync"
+
+func main() {
+	f := sync.OnceValue(func() int { return 1 })
+	f = sync.OnceValue(func() bool { return true })
+}

@@ -170,6 +170,8 @@ pub(crate) enum Ty {
     Mutex,
     RwMutex,
     Once,
+    // Local callable with an interned, copyable result signature.
+    OnceFn(usize),
     ReadLocker,
     Signal,
     Location,
@@ -524,6 +526,7 @@ impl Ty {
                 | Self::Mutex
                 | Self::RwMutex
                 | Self::Once
+                | Self::OnceFn(_)
                 | Self::ReadLocker
                 | Self::String
                 | Self::OwnedRecord(..)

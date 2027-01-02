@@ -1,0 +1,49 @@
+// Copyright 2022 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/oncefunc.go and oncefunc_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func publish(events chan int) {
+	worker := sync.OnceFunc(func() { events <- 1 })
+	go worker()
+}
+
+func main() {
+	events := make(chan int, 16)
+	publish(events)
+	if <-events != 1 { println("detached"); return }
+	var group sync.WaitGroup
+	entered := make(chan int, 10)
+	release := make(chan int)
+	finished := make(chan int)
+	payload := []byte{42}
+	get := sync.OnceValues(func() (int, bool) {
+		defer close(finished)
+		events <- 2
+		<-release
+		return int(payload[0]), true
+	})
+	alias := get
+	for i := 0; i < 10; i++ {
+		group.Go(func() {
+			entered <- 1
+			n, ok := get()
+			if !ok || n != 42 { println("cache") }
+			select {
+			case <-finished:
+			default: println("early")
+			}
+			m, yes := alias()
+			if m != n || !yes { println("alias") }
+		})
+	}
+	for i := 0; i < 10; i++ { <-entered }
+	if <-events != 2 { println("order"); return }
+	close(release)
+	group.Wait()
+	if len(events) != 0 { println("duplicate"); return }
+	println("ok")
+}

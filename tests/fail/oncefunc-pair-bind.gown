@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	f := sync.OnceValues(func() (int, int) { return 1, 2 })
+	x := f()
+	println(x)
+}

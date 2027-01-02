@@ -8,6 +8,7 @@ mod float;
 mod interfaces;
 mod issues;
 mod maps;
+mod oncefunc;
 mod owners;
 mod tasks;
 mod unicode;
@@ -80,6 +81,7 @@ fn ty(t: Ty) -> String {
         | Ty::Mutex
         | Ty::RwMutex
         | Ty::Once
+        | Ty::OnceFn(_)
         | Ty::ReadLocker
         | Ty::Request
         | Ty::Writer
@@ -322,6 +324,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if matches!(kind, Ty::Mutex | Ty::RwMutex | Ty::ReadLocker | Ty::Once) {
         return format!("call void @sync.release(ptr {value})");
+    }
+    if matches!(kind, Ty::OnceFn(_)) {
+        return format!("call void @once.release(ptr {value})");
     }
     if kind == Ty::GroupTicket {
         return format!("call void @group.finish(ptr {value})");
@@ -1047,7 +1052,8 @@ done:
         "sched_yield"
     };
     let locks = uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
-    if uses(Ty::WaitGroup) || locks || uses(Ty::Once) {
+    let wrappers = calls("sync.onceNew");
+    if uses(Ty::WaitGroup) || locks || uses(Ty::Once) || wrappers {
         if !channels {
             writeln!(header, "declare i32 @{yield_fn}()").unwrap();
         }
@@ -1056,8 +1062,12 @@ done:
         if uses(Ty::WaitGroup) {
             header.push_str(&include_str!("group.ll").replace("HOST_YIELD", wait));
         }
-        if uses(Ty::Once) {
+        if uses(Ty::Once) || wrappers {
             header.push_str(&include_str!("once.ll").replace("HOST_YIELD", wait));
+        }
+        if wrappers {
+            header.push_str(include_str!("oncefunc.ll"));
+            oncefunc::wrappers(&mut header, fs, &abi);
         }
         if locks {
             header.push_str(&include_str!("mutex.ll").replace("HOST_YIELD", wait));
@@ -1704,6 +1714,8 @@ positioned:"#
                 Action::AfterFunc(t, delay, name, args) => afterfunc::call(*t, delay, name, args),
                 Action::ReserveClose(_) => continue,
                 Action::MakeChannel(t, n, kind) => channels::make(&mut header, f, *t, n, *kind),
+                Action::Load(t,p) if matches!(f.ty(*p),Ty::OnceFn(_)) => format!(
+                    "%t{t} = call ptr @gown.sync.share(ptr {})",ptr(*p)),
                 Action::Load(t,p) if f.ty(*p).shared_handle() => format!(
                     "%handle{id} = load ptr, ptr {}, align 8\n  %t{t} = call ptr @chan.retain(ptr %handle{id})", ptr(*p)),
                 Action::Length(t,s,capacity) if matches!(f.locals[*s].ty, Ty::Channel(_)) => format!(
@@ -1874,7 +1886,13 @@ positioned:"#
                     out.push_str(&conversions);
                     let name=if name=="json.issue"{"errors.New"}else{name};
                     let prefix=if foreign{""}else{"gown."};
-                    let target = if slot.is_some(){format!("%iface.method{id}({params})")}else{format!("@{prefix}{name}({params})")};
+                    let target = if name=="sync.onceNew" {
+                        let Argument::Function(target)=&args[0] else {unreachable!()};
+                        format!("@once.make.{target}({params})")
+                    } else if name=="sync.onceRun" {
+                        writeln!(out,"  %once{id} = call ptr @once.function({params})").unwrap();
+                        format!("%once{id}({params})")
+                    } else if slot.is_some(){format!("%iface.method{id}({params})")}else{format!("@{prefix}{name}({params})")};
                     match dst.as_slice() {
                         [] => format!("call void {target}"),
                         &[(t,Ty::Bool)] if abi.returns_i1(name) => abi.call(t, &target),

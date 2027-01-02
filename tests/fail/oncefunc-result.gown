@@ -1,0 +1,7 @@
+package main
+
+import "sync"
+
+func main() {
+	f := sync.OnceFunc(func() int { return 1 })
+}

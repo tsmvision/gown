@@ -1151,6 +1151,12 @@ impl Builder<'_> {
             Ty::Mutex => "sync.Mutex".into(),
             Ty::RwMutex => "sync.RWMutex".into(),
             Ty::Once => "sync.Once".into(),
+            Ty::OnceFn(id) => match self.tasks.once_results[id].as_slice() {
+                [] => "func()".into(),
+                &[ty] => format!("func() {}", self.type_name(ty)),
+                &[a, b] => format!("func() ({}, {})", self.type_name(a), self.type_name(b)),
+                _ => unreachable!(),
+            },
             Ty::ReadLocker => "sync.Locker".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
@@ -2873,7 +2879,7 @@ impl Builder<'_> {
                         .error("E205", "a wait group cannot be copied or moved")
                         .help("use the original group or pass it by reference"));
                 }
-                if ty.shared_handle() {
+                if ty.shared_handle() || matches!(ty, Ty::OnceFn(_)) {
                     return Ok((self.load(p, at), ty));
                 }
                 if ty.needs_release() {
@@ -3337,6 +3343,9 @@ impl Builder<'_> {
         };
         if recv.is_none() {
             if let Some(&slot) = self.vars.get(&name) {
+                if let Ty::OnceFn(id) = self.out.locals[slot].ty {
+                    return self.invoke_once(slot, id, args, at, site);
+                }
                 if self.out.locals[slot].ty == Ty::Cancel {
                     if !args.is_empty() {
                         return Err(at.error("E102", "a cancellation function takes no arguments"));
@@ -3421,6 +3430,14 @@ impl Builder<'_> {
             .as_ref()
             .and_then(|alias| self.table.packages.get(alias).map(|p| (alias, p)))
         {
+            if package == "sync"
+                && matches!(
+                    name.split('.').next(),
+                    Some("OnceFunc" | "OnceValue" | "OnceValues")
+                )
+            {
+                return self.once_function(&name, args, at, site);
+            }
             if package == "time" && name == "AfterFunc" {
                 return self.after_func(args, at, site);
             }

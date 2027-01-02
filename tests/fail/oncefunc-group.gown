@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	f := sync.OnceValue(func() int { return 1 })
+	group.Go(f)
+}

@@ -1,0 +1,7 @@
+package main
+
+import "sync"
+
+func main() {
+	f := sync.OnceValues(func() (int, []byte) { return 42, []byte{1} })
+}

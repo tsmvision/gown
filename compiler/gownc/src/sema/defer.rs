@@ -107,6 +107,27 @@ impl Builder<'_> {
         Ok(place)
     }
 
+    pub(super) fn defer_once_function(
+        &mut self,
+        slot: Slot,
+        results: Vec<Ty>,
+        at: Span,
+    ) -> Result<CallResult> {
+        // Retain the current wrapper even if its local is reassigned later.
+        let ty = self.out.locals[slot].ty;
+        let value = self.load(Place::local(slot), at);
+        let holder = self.defer_local(value, ty, at)?;
+        self.deferred.push((
+            Deferred::Call(
+                "sync.onceRun".into(),
+                vec![Argument::Borrow(holder, false, at)],
+                results,
+            ),
+            at,
+        ));
+        Ok(CallResult::Void)
+    }
+
     pub(super) fn defer_cancel(&mut self, slot: Slot, at: Span) -> Result<()> {
         let value = self.load(Place::local(slot), at);
         let holder = self.defer_local(value, Ty::Cancel, at)?;

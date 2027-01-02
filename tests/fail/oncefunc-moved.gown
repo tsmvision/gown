@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	data := []byte{42}
+	f := sync.OnceValue(func() int { return int(data[0]) })
+	println(data[0])
+}

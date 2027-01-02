@@ -3970,6 +3970,32 @@ The example prints `42`. Pass a named Gown function, a `func()` parameter or a f
 
 Pass `&mut sync.Once` to a helper. A worker literal can capture the Once itself and retain its shared state. Call Do inside the worker. Direct `go setup.Do(...)` and `defer setup.Do(...)` are unsupported. Reusing the same Once inside its own initializer fails with `E210` when the capture is visible. Avoid cyclic waits through other functions. Gown has no recoverable panic path for an initializer.
 
+### Calling a function with a cached result
+
+`sync.OnceFunc`, `sync.OnceValue` and `sync.OnceValues` bind an initializer that takes no arguments. Use a named Gown function or a function literal. The returned function starts the initializer on its first invocation. Every call waits for completion and returns the same zero, one or two results.
+
+```gown
+package main
+
+import "sync"
+
+func main() {
+    load := sync.OnceValues(func() (int, bool) {
+        return 42, true
+    })
+    other := load
+    n, ok := other()
+    again, ready := load()
+    if ok && ready && n == again { println(n) }
+}
+```
+
+The example prints `42`. Assigning a function to another local shares its state. Separate constructor calls create independent caches. `sync.OnceValue[int](f)` checks an explicit result type. `sync.OnceValues(f)` infers both types. Results must be copyable. Returning a string, buffer or another owner through a cache fails with `E205`.
+
+A stored initializer captures values as a worker does. It copies scalars, retains shared handles and takes ownership of transferable owners at construction. Updating a captured scalar affects only the copy. Use `Once.Do` to change a caller's variable in place. Stack borrows cannot escape into a stored initializer. Discarding a function that never ran releases its captures.
+
+For `start := sync.OnceFunc(f)`, use `start()`, `go start()`, `defer start()`, `group.Go(start)` or `setup.Do(start)`. An outer deferred call keeps the function bound at registration even if the local is reassigned. Gown does not replay recoverable panics.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

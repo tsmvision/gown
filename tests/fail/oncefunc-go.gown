@@ -1,0 +1,7 @@
+package main
+
+import "sync"
+
+func main() {
+	go sync.OnceValue(func() int { return 1 })
+}

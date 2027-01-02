@@ -539,6 +539,14 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Stored initializers and cached results
+
+An [initializer adapter](../compiler/gownc/src/llvm/oncefunc.rs) constructs a single allocation holding a reference count, a destructor, the Once phase, a typed entry point, the result cache and transferred captures. A wrapper copy or worker launch retains this allocation. A separate construction always has an independent phase and cache even when the entry point is shared. The compiler tracks the result types for every handle and rejects mismatched assignments.
+
+The first caller takes the captures into an ordinary Gown function. The adapter stores its result before publishing completion. Waiting callers acquire that publication before reading the cache. The typed adapter preserves Boolean conversion at the callback boundary and both fields of a paired result. Repeated calls do not allocate new storage for results.
+
+On [last release](../compiler/gownc/src/llvm/oncefunc.ll), a never-started wrapper drops its captures in reverse order. An initializer that already ran cleaned up those arguments itself. An active caller keeps the wrapper alive. A group worker releases the wrapper before releasing its completion ticket.
+
 ## Waiting for one initialization
 
 A [Once](../compiler/gownc/src/llvm/once.ll) shares the synchronization header across captures. A third word holds the phase. Zero means unstarted, one means running and two means complete. The first caller to change zero to one runs the initializer. Another caller that sees one waits with the same scheduler pause or native yield as a lock waiter. It can only return after observing two with acquire ordering.
