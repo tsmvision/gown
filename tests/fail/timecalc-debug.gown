@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	var d time.Duration
+	var stamp time.Time
+	stamp.GoString(d)
+}

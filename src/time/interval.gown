@@ -1,0 +1,122 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time.go and format.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Duration, Month and Weekday share the integer representation. Package
+// functions keep their operations separate from ordinary integer methods.
+func DurationAbs(d int) int {
+	if d == minDuration { return maxDuration }
+	if d < 0 { return -d }
+	return d
+}
+
+func DurationTruncate(d, m int) int {
+	if m <= 0 { return d }
+	return d-d%m
+}
+
+func DurationRound(d, m int) int {
+	if m <= 0 { return d }
+	// Compare the two distances without doubling a remainder or
+	// negating the smallest duration. Ties round away from zero.
+	r := d%m
+	if d < 0 {
+		r = -r
+		if r < m-r { return d+r }
+		if d < minDuration+(m-r) { return minDuration }
+		return d-(m-r)
+	}
+	if r < m-r { return d-r }
+	if d > maxDuration-(m-r) { return maxDuration }
+	return d+(m-r)
+}
+
+func DurationNanoseconds(d int) int64 { return d }
+func DurationMicroseconds(d int) int64 { return d/1000 }
+func DurationMilliseconds(d int) int64 { return d/1000000 }
+
+// Convert whole and fractional units separately to preserve rounding
+// even when the nanosecond count needs more than 53 bits.
+func fractionalUnits(d, unit int) float64 {
+	return float64(d/unit)+float64(d%unit)/float64(unit)
+}
+
+func DurationSeconds(d int) float64 { return fractionalUnits(d, 1000000000) }
+func DurationMinutes(d int) float64 { return fractionalUnits(d, 60000000000) }
+func DurationHours(d int) float64 { return fractionalUnits(d, 3600000000000) }
+
+func unknownName(prefix &string, n int) string {
+	// Go renders unknown month and weekday values as unsigned decimal.
+	value := uint64(0)
+	if n < 0 { value = ^uint64(-(n+1)) } else { value = uint64(n) }
+	divisor := uint64(1)
+	for divisor <= value/10 { divisor = divisor*10 }
+	var out []byte
+	out = writeText(out, prefix, len(prefix))
+	for divisor != 0 {
+		out = append(out, 48+int(value/divisor%10))
+		divisor = divisor/10
+	}
+	out = append(out, 41)
+	return decodedText(out)
+}
+
+func FormatMonth(m int) string {
+	if m >= 1 && m <= 12 { return calendarWord(m) }
+	return unknownName("%!Month(", m)
+}
+
+func FormatWeekday(d int) string {
+	if d >= 0 && d <= 6 { return calendarWord(d+13) }
+	return unknownName("%!Weekday(", d)
+}
+
+func quoteZone(out []byte, name &string) []byte {
+	hex := "0123456789abcdef"
+	out = append(out, 34)
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c < 32 || c >= 128 {
+			out = append(out, 92, 120, hex[c>>4], hex[c&15])
+		} else {
+			if c == 34 || c == 92 { out = append(out, 92) }
+			out = append(out, c)
+		}
+	}
+	return append(out, 34)
+}
+
+func debugField(out []byte, n int) []byte {
+	out = append(out, 44, 32)
+	return number(out, n, 0, 48)
+}
+
+func TimeGoString(t &Time) string {
+	year, month, day := TimeDate(t)
+	hour, minute, second := TimeClock(t)
+	var out []byte
+	out = writeText(out, "time.Date(", 10)
+	out = number(out, year, 0, 48)
+	out = writeText(out, ", time.", 7)
+	name := FormatMonth(month)
+	out = writeText(out, name, len(name))
+	out = debugField(out, day)
+	out = debugField(out, hour)
+	out = debugField(out, minute)
+	out = debugField(out, second)
+	out = debugField(out, TimeNanosecond(t))
+	out = writeText(out, ", time.", 7)
+	_, _, _, zone, _, _ := parts(t)
+	switch zone {
+	case 0: out = writeText(out, "UTC", 3)
+	case -1: out = writeText(out, "Local", 5)
+	default:
+		out = writeText(out, "Location(", 9)
+		loc := zoneText(zone)
+		out = quoteZone(out, loc)
+		out = append(out, 41)
+	}
+	out = append(out, 41)
+	return decodedText(out)
+}

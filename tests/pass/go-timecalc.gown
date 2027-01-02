@@ -1,0 +1,31 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func main() {
+	var span time.Duration = -2*time.Minute-30*time.Second
+	if time.DurationAbs(span) != -span { println("abs") }
+	if time.DurationRound(span, time.Minute) != -3*time.Minute { println("negative tie") }
+	if time.DurationRound(-span, time.Minute) != 3*time.Minute { println("positive tie") }
+	if time.DurationTruncate(span, time.Minute) != -2*time.Minute { println("truncate") }
+	if time.DurationRound(span, -1) != span || time.DurationTruncate(span, 0) != span { println("unchanged") }
+	if time.DurationAbs(-9223372036854775808) != 9223372036854775807 { println("abs limit") }
+	if time.DurationRound(9000000000000000000, 5000000000000000000) != 9223372036854775807 { println("high") }
+	if time.DurationRound(-9000000000000000000, 5000000000000000000) != -9223372036854775808 { println("low") }
+	if time.DurationNanoseconds(-1234567) != -1234567 || time.DurationMicroseconds(-1234567) != -1234 || time.DurationMilliseconds(-1234567) != -1 { println("integer") }
+	if time.DurationSeconds(1500000000) != 1.5 || time.DurationMinutes(span) != -2.5 || time.DurationHours(90*time.Minute) != 1.5 { println("fraction") }
+	if time.FormatMonth(time.September) != "September" || time.FormatWeekday(time.Sunday) != "Sunday" { println("name") }
+	if time.FormatMonth(0) != "%!Month(0)" || time.FormatWeekday(-1) != "%!Weekday(18446744073709551615)" { println("invalid") }
+	var zero time.Time
+	if zero.GoString() != "time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC)" { println("zero") }
+	zone, err := time.FixedZone("A\nB", 20700)
+	if err != nil { println(err); return }
+	t := time.Date(2024, 2, 29, 12, 34, 56, 789, zone)
+	if t.GoString() != "time.Date(2024, time.February, 29, 12, 34, 56, 789, time.Location(\"A\\x0aB\"))" { println("zone") }
+	if t.Nanosecond() != 789 { println("borrow") }
+	println("ok")
+}

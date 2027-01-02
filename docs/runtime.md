@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Duration arithmetic and debug strings
+
+[Duration calculations](../src/time/interval.gown) use signed nanoseconds. A positive scale makes remainder safe at the smallest signed value. Compare distances to the adjacent multiples before adding or subtracting. Check the limit before rounding outward. The fractional conversions divide the whole part first and convert the remainder separately.
+
+Month and weekday diagnostics use unsigned decimal for invalid values. GoString borrows the timestamp, formats local calendar fields and escapes control and non-ASCII bytes of fixed location names. Returned strings own their storage.
+
 ## Timer controller lifetime
 
 A Timer or Ticker owns a reference to the scheduled channel. Controllers move between bindings and may move into a worker. C is a read-only field. [Reading C](../compiler/gownc/src/sema/channels.rs) takes a shared borrow for the read and returns a retained receive handle. A controller does not own a thread. Releasing it leaves the schedule usable through a surviving channel. A deferred Stop uses its owner slot at exit.

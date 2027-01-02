@@ -173,6 +173,7 @@ impl Table {
                         "time/time.gown",
                         "time/calendar.gown",
                         "time/units.gown",
+                        "time/interval.gown",
                         "time/duration.gown",
                         "time/tick.gown",
                         "time/date.gown",

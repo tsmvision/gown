@@ -1,5 +1,16 @@
 // These references check availability. Behavioral tests live in tests/pass.
 // adapter FormatDuration Duration.String
+// adapter DurationAbs Duration.Abs
+// adapter DurationNanoseconds Duration.Nanoseconds
+// adapter DurationMicroseconds Duration.Microseconds
+// adapter DurationMilliseconds Duration.Milliseconds
+// adapter DurationSeconds Duration.Seconds
+// adapter DurationMinutes Duration.Minutes
+// adapter DurationHours Duration.Hours
+// adapter DurationTruncate Duration.Truncate
+// adapter DurationRound Duration.Round
+// adapter FormatMonth Month.String
+// adapter FormatWeekday Weekday.String
 package main
 
 import "time"
@@ -56,6 +67,18 @@ func main() {
 	time.ParseInLocation(time.DateOnly, "2024-02-29", loc)
 	time.ParseDuration("1ns")
 	time.FormatDuration(span)
+	time.DurationAbs(span)
+	time.DurationNanoseconds(span)
+	time.DurationMicroseconds(span)
+	time.DurationMilliseconds(span)
+	time.DurationSeconds(span)
+	time.DurationMinutes(span)
+	time.DurationHours(span)
+	time.DurationTruncate(span, time.Minute)
+	time.DurationRound(span, time.Minute)
+	time.FormatMonth(month)
+	time.FormatWeekday(day)
+	stamp.GoString()
 	time.Since(stamp)
 	time.Until(stamp)
 	loc.String()

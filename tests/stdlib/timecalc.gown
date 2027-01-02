@@ -1,0 +1,60 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "math"
+import "time"
+
+func measure(d int) {
+	println(time.DurationAbs(d))
+	println(time.DurationNanoseconds(d))
+	println(time.DurationMicroseconds(d))
+	println(time.DurationMilliseconds(d))
+	println(math.Float64bits(time.DurationSeconds(d)))
+	println(math.Float64bits(time.DurationMinutes(d)))
+	println(math.Float64bits(time.DurationHours(d)))
+	scales := []int{-9223372036854775808, -1, 0, 1, 2, 3, 7, 1000, 999999999, 1000000000, 60000000000, 3600000000000, 3000000000000000000, 5000000000000000000, 6917529027641081856, 9223372036854775807}
+	for i := 0; i < len(scales); i++ {
+		m := scales[i]
+		println(time.DurationRound(d, m))
+		println(time.DurationTruncate(d, m))
+	}
+}
+
+func main() {
+	values := []int{-9223372036854775808, -9223372036854775807, -9000000000000000000, -8000000000000000000, -9007199254740993, -150000000000, -1001001, -3, -1, 0, 1, 3, 1001001, 150000000000, 9007199254740993, 6917529027641081855, 8000000000000000000, 9000000000000000000, 9223372036854775807}
+	for i := 0; i < len(values); i++ {
+		d := values[i]
+		measure(d)
+		println(time.FormatMonth(d))
+		println(time.FormatWeekday(d))
+	}
+	for i := -32; i <= 32; i++ {
+		println(time.FormatMonth(i))
+		println(time.FormatWeekday(i))
+	}
+	for i := 0; i < 2048; i++ {
+		v := (i*4189723317991777+777777777)%9223372036854775807
+		measure(v)
+		measure(-v)
+	}
+	names := []string{"", "UTC", "A\nB", "\\\"", "서울", "NPT", "\t"}
+	for i := 0; i < len(names); i++ {
+		loc, err := time.FixedZone(names[i], 20700)
+		if err != nil { println(err); return }
+		for month := 1; month <= 12; month++ {
+			stamp := time.Date(-4, month, 28, 22, 7, 14, 9876500, loc)
+			utc := stamp.UTC()
+			println(stamp.GoString())
+			println(utc.GoString())
+		}
+	}
+	var zero time.Time
+	epoch := time.Unix(0, 0)
+	summer := time.Unix(1720401234, 56789)
+	println(zero.GoString())
+	println(epoch.GoString())
+	println(summer.GoString())
+}

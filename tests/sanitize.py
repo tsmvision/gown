@@ -234,6 +234,7 @@ CASES = {
     "tests/pass/go-timewire.gown": "ok\n",
     "tests/pass/go-ticks.gown": "ok\n",
     "tests/pass/go-timers.gown": "ok\n",
+    "tests/pass/go-timecalc.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

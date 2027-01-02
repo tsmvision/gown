@@ -3950,6 +3950,26 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+## Duration arithmetic and calendar names
+
+A duration counts signed nanoseconds. Use `time.DurationRound(d, m)` to round to the nearest multiple of m, with ties away from zero. `time.DurationTruncate(d, m)` rounds toward zero. Both return d when m is nonpositive. Round saturates at either signed limit. `time.DurationAbs(d)` maps the smallest duration to the largest.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    span := -2*time.Minute-30*time.Second
+    rounded := time.DurationRound(span, time.Minute)
+    println(time.FormatDuration(rounded))
+}
+```
+
+This prints `-3m0s`. `DurationNanoseconds`, `DurationMicroseconds` and `DurationMilliseconds` return whole units as `int64`. `DurationSeconds`, `DurationMinutes` and `DurationHours` include fractions and return `float64`. These functions and `FormatDuration` live in the time package because Duration is an integer alias.
+
+Use `time.FormatMonth(time.March)` and `time.FormatWeekday(time.Friday)` for full English names. For diagnostics, `stamp.GoString()` returns a string in Go's time.Date notation, including the location. Fixed zone names use quoted text with byte escapes. The string is intended for inspection.
+
 ## Stopping and resetting timers
 
 `time.NewTimer(d)` returns a `time.Timer` that fires once. `time.NewTicker(d)` returns a `time.Ticker` that repeats at a positive interval. Read the channel in `timer.C` or `ticker.C` to receive a scheduled time. A controller moves on assignment. Its channel can be copied and keeps the same identity across resets.
