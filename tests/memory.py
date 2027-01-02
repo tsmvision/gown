@@ -80,6 +80,7 @@ CASES = [
     ("tests/pass/go-csv-reader.gown", "acquired=78 released=78 resized=20", False),
     ("tests/pass/go-csv-batch.gown", "acquired=96 released=96 resized=18", False),
     ("tests/pass/go-regexp.gown", "acquired=17 released=17 resized=0", False),
+    ("tests/pass/go-regexp-match.gown", "acquired=248 released=248 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

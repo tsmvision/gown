@@ -24,7 +24,35 @@ def inline(s):
     return re.sub(r"\*\*(.*?)\*\*", r"<strong>\1</strong>", marked)
 
 
+def table(s):
+    def cells(row):
+        # Pipes in inline code are operators. Markdown may also escape a pipe.
+        fields = [""]
+        for part in re.findall(r"`[^`]*`|\\\||[^|`\\]+|.", row[1:-1]):
+            if part == "|":
+                fields.append("")
+            else:
+                fields[-1] += part
+        return [inline(field.strip().replace(r"\|", "|")) for field in fields]
+
+    header, separator, *rows = s.splitlines()
+    columns = cells(header)
+    if separator != "|" + "---|" * len(columns):
+        raise ValueError(f"Invalid manual table header {header}")
+    headings = "".join(f'<th scope="col">{cell}</th>' for cell in columns)
+    body = []
+    for row in rows:
+        values = cells(row)
+        if len(values) != len(columns) or not row.startswith("|") or not row.endswith("|"):
+            raise ValueError(f"Invalid manual table row {row}")
+        body.append("<tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr>")
+    return (f'<div class="table-wrap"><table><thead><tr>{headings}</tr></thead>\n'
+            "<tbody>" + "\n".join(body) + "</tbody></table></div>")
+
+
 def prose(s):
+    if s.startswith("|") and "\n|---|" in s:
+        return table(s)
     if s.startswith(("- ", "1. ")):
         tag = "ol" if s.startswith("1. ") else "ul"
         items = [line.split(" ", 1)[1] for line in s.splitlines()]

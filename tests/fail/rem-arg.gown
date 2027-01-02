@@ -1,0 +1,6 @@
+package main
+import "regexp"
+func main() {
+	s := []byte{97}
+	regexp.Compile(s)
+}

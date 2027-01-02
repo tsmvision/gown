@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Compiled pattern checks
+
+The [pattern fixture](../tests/pass/go-regexp-match.gown) must print `ok` and balance 248 acquisitions and releases at O0 and O2 with no resizes. Check an expression that outlives a local string, input mutation after matching, invalid UTF-8, NUL, empty alternatives, quantifiers with empty cycles, and both sides of the program and stack limits. [Compare 65,813 lines](standard-library.md#reproduce-the-pattern-matching-comparison). All 20 rem programs must fail on four compiler actions. The [compiler tests](../compiler/gownc/tests/regexp_match.rs) distinguish errors in arguments and loans from malformed patterns that return an error during execution.
+
 ## Regular expression primitive checks
 
 Run the [instruction fixture](../tests/pass/go-regexp.gown) at O0 and O2 and require `ok`, 17 acquisitions and releases and no resizes. Check a literal owner after its source changes, all metacharacters, ASCII boundaries, a non-ASCII fold cycle, singleton and paired ranges, and incomplete pairs. [Compare 121,495 lines](standard-library.md#reproduce-the-regular-expression-comparison) with Go. All 18 re cases must fail on the four compiler actions. [Check the diagnostic](../compiler/gownc/tests/regexp.rs) for the caller's spelling of a missing method.

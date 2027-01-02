@@ -1,0 +1,148 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/syntax/parse.go and perl_groups.go.
+// See src/slices/LICENSE and PATENTS.
+
+func hexValue(r int) int {
+	if r >= 48 && r <= 57 { return r-48 }
+	if r >= 65 && r <= 70 { return r-55 }
+	if r >= 97 && r <= 102 { return r-87 }
+	return -1
+}
+
+// On entry pos points just past the hex escape prefix.
+func hexRune(s &string, pos int) (int, int) {
+	if pos < len(s) && s[pos] == 123 {
+		pos++
+		start := pos
+		value := 0
+		for pos < len(s) && s[pos] != 125 {
+			v := hexValue(s[pos])
+			if v < 0 { return -1, pos }
+			value = value*16+v
+			if value > 1114111 { return -1, pos }
+			pos++
+		}
+		if start == pos || pos == len(s) { return -1, pos }
+		return value, pos+1
+	}
+	if len(s)-pos < 2 { return -1, pos }
+	high := hexValue(s[pos])
+	low := hexValue(s[pos+1])
+	if high < 0 || low < 0 { return -1, pos }
+	return 16*high+low, pos+2
+}
+
+// Return a literal, a negative Perl group code, or -1 on invalid input.
+func escapedRune(s &string, pos int) (int, int) {
+	if pos == len(s) { return -1, pos }
+	c := s[pos]
+	pos++
+	switch c {
+	case 100, 68, 115, 83, 119, 87:
+		return -c, pos
+	case 97:
+		return 7, pos
+	case 102:
+		return 12, pos
+	case 110:
+		return 10, pos
+	case 114:
+		return 13, pos
+	case 116:
+		return 9, pos
+	case 118:
+		return 11, pos
+	case 120:
+		return hexRune(s, pos)
+	}
+	if c >= 48 && c <= 55 {
+		if c != 48 && (pos == len(s) || s[pos] < 48 || s[pos] > 55) { return -1, pos }
+		v := c-48
+		for i := 0; i < 2; i++ {
+			if pos == len(s) || s[pos] < 48 || s[pos] > 55 { break }
+			v = v*8+s[pos]-48
+			pos++
+		}
+		return v, pos
+	}
+	if c < 128 && (c == 95 || !syntax.IsWordChar(c)) { return c, pos }
+	return -1, pos
+}
+
+// A class contains an end offset, a negation flag and pairs of bounds.
+func classChar(s &string, pos int) (int, int) {
+	if s[pos] == 92 { return escapedRune(s, pos+1) }
+	r, width := utf8.DecodeRuneInString(s[pos:])
+	return r, pos+width
+}
+
+func parseClass(s &string, pos int, sets &mut []int, at int) (int, int, error) {
+	n := at+2
+	if pos < len(s) && s[pos] == 94 {
+		sets[at+1] = 1
+		pos++
+	}
+	for pos < len(s) {
+		if s[pos] == 93 && n != at+2 {
+			sets[at] = n
+			return pos+1, n, nil
+		}
+		if pos+1 < len(s) && s[pos] == 91 && s[pos+1] == 58 {
+			return pos, at, errors.New("regexp: unsupported POSIX character class")
+		}
+		lo, next := classChar(s, pos)
+		if lo == -1 { return pos, at, errors.New("regexp: invalid escape sequence") }
+		pos = next
+		hi := lo
+		if lo >= 0 && pos+1 < len(s) && s[pos] == 45 && s[pos+1] != 93 {
+			last, end := classChar(s, pos+1)
+			if last < lo { return pos, at, errors.New("regexp: invalid character class range") }
+			hi = last
+			pos = end
+		}
+		sets[n] = lo
+		sets[n+1] = hi
+		n = n+2
+	}
+	return pos, at, errors.New("regexp: missing closing ]")
+}
+
+func atom(s &string, pos int, sets &mut []int, used int) (int, int, int, int, error) {
+	c := s[pos]
+	switch c {
+	case 94:
+		return syntax.InstEmptyWidth, syntax.EmptyBeginText, pos+1, used, nil
+	case 36:
+		return syntax.InstEmptyWidth, syntax.EmptyEndText, pos+1, used, nil
+	case 46:
+		return syntax.InstRuneAnyNotNL, 0, pos+1, used, nil
+	case 91:
+		end, n, err := parseClass(s, pos+1, sets, used)
+		return syntax.InstRune, used, end, n, err
+	case 92:
+		if pos+1 == len(s) { return 0, 0, pos, used, errors.New("regexp: trailing backslash at end of expression") }
+		switch s[pos+1] {
+		case 65:
+			return syntax.InstEmptyWidth, syntax.EmptyBeginText, pos+2, used, nil
+		case 122:
+			return syntax.InstEmptyWidth, syntax.EmptyEndText, pos+2, used, nil
+		case 98:
+			return syntax.InstEmptyWidth, syntax.EmptyWordBoundary, pos+2, used, nil
+		case 66:
+			return syntax.InstEmptyWidth, syntax.EmptyNoWordBoundary, pos+2, used, nil
+		}
+		r, end := escapedRune(s, pos+1)
+		if r == -1 { return 0, 0, pos, used, errors.New("regexp: invalid escape sequence") }
+		if r < 0 { return syntax.InstRune, r, end, used, nil }
+		return syntax.InstRune1, r, end, used, nil
+	case 42, 43, 63:
+		return 0, 0, pos, used, errors.New("regexp: missing argument to repetition operator")
+	case 123:
+		if pos+1 < len(s) && s[pos+1] >= 48 && s[pos+1] <= 57 {
+			return 0, 0, pos, used, errors.New("regexp: unsupported counted repetition")
+		}
+	}
+	r, width := utf8.DecodeRuneInString(s[pos:])
+	return syntax.InstRune1, r, pos+width, used, nil
+}

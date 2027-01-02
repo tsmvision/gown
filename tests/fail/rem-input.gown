@@ -1,0 +1,6 @@
+package main
+import "regexp"
+func main() {
+	s := "a"
+	regexp.Compile(&mut s)
+}

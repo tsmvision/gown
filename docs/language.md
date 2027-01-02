@@ -739,6 +739,37 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+## Compiling and matching regular expressions
+
+Use `regexp.Compile(pattern)` to build an owned `regexp.Regexp` and check the returned error. A successful expression keeps an independent copy of the pattern. Its `MatchString` and `Match` methods borrow a string or byte slice for one call and report whether any substring matches. Anchor both ends for a whole input match. The package functions `regexp.MatchString(pattern, text)` and `regexp.Match(pattern, data)` compile on each call and return `(bool, error)`.
+
+```gown
+package main
+
+import "regexp"
+
+func main() {
+	re, err := regexp.Compile("^(ab|π+)(?:[0-9]+)\\b$")
+	if err != nil { return }
+	if re.MatchString("π42") { println(re.NumSubexp()) }
+	data := []byte{97, 98, 49}
+	if re.Match(data) { println(re.String()) }
+}
+```
+
+This prints `1` followed by the original pattern. The first parentheses count as a capture. The `(?:...)` group only groups digits. `String()` returns an owned copy. Changing or moving the compiled expression during a live borrow is a compile-time error. A malformed pattern, including a literal supplied to `Compile`, produces a library error when the call runs.
+
+| Pattern | Meaning |
+|---|---|
+| Literals, `.`, `[a-z]`, `[^0-9]` | Match a Unicode code point. Dot excludes newline. A negated class includes newline unless explicitly excluded. |
+| `xy`, `x\|y`, `(x)`, `(?:x)` | Concatenation, alternatives, capturing and noncapturing groups. Empty alternatives are allowed. |
+| `*`, `+`, `?` | Zero or more, one or more, or optional. A trailing `?` makes a repetition lazy. Boolean results do not distinguish priorities. |
+| `^`, `$`, `\A`, `\z`, `\b`, `\B` | Start or end of text, ASCII word boundary or its complement. |
+| `\d`, `\s`, `\w` | ASCII digits, space characters and word characters. Uppercase escapes take the complement. |
+| `\n`, `\t`, `\141`, `\x61`, `\x{3C0}` | Control, octal and hexadecimal escapes. In a Gown string double each backslash. |
+
+The [matching examples](../tests/pass/go-regexp-match.gown) include malformed bytes, empty loops and nested groups. Each invalid UTF-8 byte in a byte slice is processed as U+FFFD. This port accepts patterns up to 65,536 bytes and 1,000 nested groups. Counted repetition, inline flags, named captures, POSIX classes, Unicode property classes and quoted blocks remain outside this subset. Search positions, captured text and replacements are pending.
+
 ## Quoting regular expressions and matching instructions
 
 Use `regexp.QuoteMeta(s)` to quote literal text for a regular expression. The function borrows a string and returns an independent string. It prefixes each of the fourteen Go metacharacters with a backslash. Other bytes, including UTF-8 sequences and hyphens, pass through unchanged. This operation quotes a complete literal outside a character class.
@@ -768,7 +799,7 @@ This prints `a\+b\?`, `21` and `0`. At the start of an underscore, the beginning
 | `i.MatchEmptyWidth(before, after)` | Check one assertion in `i.Arg`. An unknown or combined assertion returns false. |
 | `i.MatchRune(r)`, `i.MatchRunePos(r)` | Test a rune and return a boolean or the zero-based matching pair index. A miss gives `-1`. |
 
-The six assertion bits are `EmptyBeginLine`, `EmptyEndLine`, `EmptyBeginText`, `EmptyEndText`, `EmptyWordBoundary` and `EmptyNoWordBoundary` in increasing order from 1 through 32. A [syntax.Inst](../src/regexp/syntax/prog.gown) uses integers for `Op`, `Out` and `Arg`. Its `Rune` field takes ownership of an integer slice. Supply a single code point with optional `FoldCase`, or sorted, disjoint inclusive pairs. An empty slice or an incomplete list of pairs longer than one returns no match. The methods borrow the instruction for reading. The [examples](../tests/pass/go-regexp.gown) use individual instructions. Parsing, compiling and searching a pattern remain separate work.
+The six assertion bits are `EmptyBeginLine`, `EmptyEndLine`, `EmptyBeginText`, `EmptyEndText`, `EmptyWordBoundary` and `EmptyNoWordBoundary` in increasing order from 1 through 32. A [syntax.Inst](../src/regexp/syntax/prog.gown) uses integers for `Op`, `Out` and `Arg`. Its `Rune` field takes ownership of an integer slice. Supply a single code point with optional `FoldCase`, or sorted, disjoint inclusive pairs. An empty slice or an incomplete list of pairs longer than one returns no match. The methods borrow the instruction for reading. The [examples](../tests/pass/go-regexp.gown) use individual instructions. For complete patterns see [compiling and matching](#compiling-and-matching-regular-expressions).
 
 ## Reading and writing CSV batches
 

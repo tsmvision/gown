@@ -1,0 +1,8 @@
+package main
+import "regexp"
+func main() {
+	b := []byte{97}
+	w := &mut b
+	regexp.Match("a", b)
+	println(len(w))
+}

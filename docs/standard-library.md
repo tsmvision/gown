@@ -65,7 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [regexp](../src/regexp/regexp.gown), [regexp/syntax](../src/regexp/syntax/prog.gown) | [QuoteMeta, IsWordChar, EmptyOpContext, Inst and its three matching methods](language.md#quoting-regular-expressions-and-matching-instructions), instruction codes, flags and empty assertions | Owned quotes, borrowed instructions, integer runes and flags. Uses strings and unicode in alloc or std. Pattern parsing, compilation, execution, replacement and formatting remain open. |
+| [regexp](../src/regexp/regexp.gown), [regexp/syntax](../src/regexp/syntax/prog.gown) | [QuoteMeta, IsWordChar, EmptyOpContext, Inst and its three matching methods](language.md#quoting-regular-expressions-and-matching-instructions), instruction codes, flags and empty assertions | Owned quotes, borrowed instructions, integer runes and flags. Uses strings and unicode in alloc or std. [Compile, Match, MatchString, String and NumSubexp](language.md#compiling-and-matching-regular-expressions) support a pattern subset. Captured text, search positions, replacement and full syntax support remain open. |
 | [encoding/csv](../src/encoding/csv/writer.gown) | [NewWriter, Write, Flush, Error, Comma and UseCRLF](language.md#writing-csv-records) | Borrow the destination exclusively and the record for reading. Use alloc or std. Invalid delimiters fail before writing. [NewReader, Read, FieldPos and InputOffset](language.md#reading-csv-records) return owned rows and expose raw positions. [ReadAll and WriteAll](language.md#reading-and-writing-csv-batches) transfer or borrow a `[][]string` batch. ParseError wrappers and ReuseRecord remain open. |
 | [encoding/json](../src/encoding/json/scanner.gown) | [Valid](language.md#validating-json-syntax) checks a single JSON value, including fractions and exponents, on a shared byte slice. | [Compact, Indent, HTMLEscape and MarshalIndent](language.md#formatting-json) use checked buffers. Syntax validation is independent of the typed Marshal and Unmarshal adapters. Formatting errors omit Go's byte offset. The stack allows 10,000 levels. Streaming decoding and arbitrary destination types remain open. |
 | [encoding/xml](../src/encoding/xml/xml.gown) | [EscapeText and Escape](language.md#escaping-xml-text) | Borrow an io.Writer exclusively and a byte slice for reading in alloc or std. Preserve empty writes and errors. [Name, Attr, StartElement, EndElement, ProcInst and SyntaxError](language.md#copying-xml-elements) support explicit copies, matching end names and error formatting. Token parsing, CopyToken and marshaling remain open. |
@@ -116,6 +116,27 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the pattern matching comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/regexp-match.gown) compiles 90 valid and 23 invalid patterns. For each valid pattern it checks the capture count, original expression, string and byte matches for 729 input pairs, and a byte slice with NUL and invalid UTF-8. Both native builds matched 65,813 Go lines. The invalid patterns compare error presence. Exact error messages and unsupported extensions have separate coverage.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/regexp-match
+mkdir -p "$base"
+sed 's/\&string/string/g;s/\&\[\]string/[]string/g' tests/stdlib/regexp-match.gown > "$base/regexp-match.go"
+go run "$base/regexp-match.go" > "$base/regexp-match.expected"
+test "$(wc -l < "$base/regexp-match.expected")" -eq 65813
+"$GOWN" emit-llvm tests/stdlib/regexp-match.gown > "$base/regexp-match.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/regexp-match.ll" -o "$base/regexp-match-$level"
+    "$base/regexp-match-$level" > "$base/regexp-match-$level.txt"
+    cmp "$base/regexp-match.expected" "$base/regexp-match-$level.txt"
+    wc -l "$base/regexp-match-$level.txt"
 done
 ```
 

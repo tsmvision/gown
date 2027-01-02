@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Regular expression compilation and execution
+
+[Compile](../src/regexp/compile.gown) reserves at most three instructions per pattern byte plus the fail, empty and success slots. Each instruction occupies three integer words for operation, destination and argument. The class buffer reserves two words per pattern byte. A group stack holds four integers per open group. Compilation rejects input above 65,536 bytes or 1,000 open groups and releases partial storage on a syntax error.
+
+[Search](../src/regexp/exec.gown) borrows the expression and either a byte slice or a string. Two queues alternate on decoded rune boundaries. Each stores a dense list and a sparse map from instruction index to list position. Clearing a count invalidates stale positions. Even an empty cycle visits each instruction at most once per input boundary. Insert the program start at every boundary, including the final one. A successful thread ends the search immediately. Both scratch queues are released on return.
+
 ## Regular expression instructions
 
 [QuoteMeta](../src/regexp/regexp.gown) only splits at ASCII metacharacters. A string builder copies the plain prefix and escapes the remaining text. The returned string always owns its storage. [Instruction matching](../src/regexp/syntax/prog.gown) borrows the rune buffer. Each singleton with FoldCase follows unicode.SimpleFold until it returns to the original value. Up to four pairs use a linear scan. Larger tables use binary search. Positions count pairs. Empty assertions inspect adjacent code points without consuming either one.

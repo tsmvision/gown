@@ -1,0 +1,8 @@
+package main
+import "regexp"
+func main() {
+	r, e := regexp.Compile("a")
+	input := []byte{97}
+	a := input
+	r.Match(input)
+}

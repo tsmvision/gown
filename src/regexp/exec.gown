@@ -1,0 +1,110 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/exec.go. See src/slices/LICENSE and PATENTS.
+
+// A queue stores the dense list of active program counters followed by a
+// sparse index. Resetting the count invalidates the old index entries.
+// Each instruction can enter a queue only once at a given input position.
+func enqueue(q &mut []int, pc int) {
+	if pc == 0 { return }
+	slot := len(q)/2+pc/3
+	index := q[slot]
+	if index > 0 && index <= q[0] && q[index] == pc { return }
+	n := q[0]+1
+	q[0] = n
+	q[n] = pc
+	q[slot] = n
+}
+
+func inGroup(group, r int) bool {
+	switch group {
+	case 100, 68:
+		return (48 <= r && r <= 57) == (group == 100)
+	case 115, 83:
+		return (r == 9 || r == 10 || r == 12 || r == 13 || r == 32) == (group == 115)
+	case 119, 87:
+		return syntax.IsWordChar(r) == (group == 119)
+	}
+	return false
+}
+
+// A negative lower bound denotes a Perl character group.
+func inClass(sets &[]int, index, r int) bool {
+	if index < 0 { return inGroup(-index, r) }
+	end := sets[index]
+	negative := sets[index+1] != 0
+	for j := index+2; j < end; j += 2 {
+		lo := sets[j]
+		if lo < 0 {
+			if inGroup(-lo, r) { return !negative }
+		} else if lo <= r && r <= sets[j+1] {
+			return !negative
+		}
+	}
+	return negative
+}
+
+// Expand empty transitions iteratively, including loops with empty bodies.
+// A boolean search is complete as soon as any thread reaches InstMatch.
+func step(code, sets &[]int, q, next &mut []int, start, before, r int) bool {
+	enqueue(q, start)
+	flags := syntax.EmptyOpContext(before, r)
+	for j := 1; j <= q[0]; j++ {
+		pc := q[j]
+		op := code[pc]
+		out := code[pc+1]
+		arg := code[pc+2]
+		switch op {
+		case syntax.InstMatch:
+			return true
+		case syntax.InstAlt:
+			enqueue(q, out)
+			enqueue(q, arg)
+		case syntax.InstNop:
+			enqueue(q, out)
+		case syntax.InstEmptyWidth:
+			if flags & arg != 0 { enqueue(q, out) }
+		case syntax.InstRune1:
+			if r == arg { enqueue(next, out) }
+		case syntax.InstRuneAnyNotNL:
+			if r >= 0 && r != 10 { enqueue(next, out) }
+		case syntax.InstRune:
+			if r >= 0 && inClass(sets, arg, r) { enqueue(next, out) }
+		}
+	}
+	q[0] = 0
+	return false
+}
+
+func search(code, sets &[]int, start int, data &[]byte, text &string) bool {
+	if start == 0 { return false }
+	size := 2*(1+len(code)/3)
+	left := make([]int, size)
+	right := make([]int, size)
+	before := -1
+	even := true
+	limit := len(data)+len(text)
+	pos := 0
+	for pos <= limit {
+		r := -1
+		width := 1
+		if pos < len(text) {
+			c, n := utf8.DecodeRuneInString(text[pos:])
+			r = c
+			width = n
+		} else if pos < len(data) {
+			c, n := utf8.DecodeRune(data[pos:])
+			r = c
+			width = n
+		}
+		if even {
+			if step(code, sets, &mut left, &mut right, start, before, r) { return true }
+		} else {
+			if step(code, sets, &mut right, &mut left, start, before, r) { return true }
+		}
+		before = r
+		pos += width
+		even = !even
+	}
+	return false
+}

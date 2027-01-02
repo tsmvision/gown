@@ -1,0 +1,159 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/syntax/compile.go and parse.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Each instruction occupies three words (Op, Out, Arg). A fragment has one
+// entry and one unfilled output slot. An explicit join replaces a patch list.
+func emit(code &mut []int, cursor &mut int, op, out, arg int) int {
+	pc := *cursor
+	code[pc] = op
+	code[pc+1] = out
+	code[pc+2] = arg
+	*cursor = pc+3
+	return pc
+}
+
+func alternative(code &mut []int, cursor &mut int, left, leftOut, right, rightOut int) (int, int) {
+	first := right
+	last := rightOut
+	if right == 0 {
+		first = emit(code, cursor, syntax.InstNop, 0, 0)
+		last = first+1
+	}
+	if left == 0 { return first, last }
+	split := emit(code, cursor, syntax.InstAlt, left, first)
+	join := emit(code, cursor, syntax.InstNop, 0, 0)
+	code[leftOut] = join
+	code[last] = join
+	return split, join+1
+}
+
+func repeat(code &mut []int, cursor &mut int, first, last, op int, lazy bool) (int, int) {
+	split := emit(code, cursor, syntax.InstAlt, 0, 0)
+	toBody := split+1
+	skip := split+2
+	if lazy {
+		toBody = split+2
+		skip = split+1
+	}
+	code[toBody] = first
+	if op == 63 {
+		join := emit(code, cursor, syntax.InstNop, 0, 0)
+		code[skip] = join
+		code[last] = join
+		return split, join+1
+	}
+	code[last] = split
+	if op == 43 { return first, skip }
+	return split, skip
+}
+
+func quantifier(c int) bool { return c == 42 || c == 43 || c == 63 }
+
+// Keep the open group contexts on a bounded stack instead of recursing.
+// At most three instructions per pattern byte cover even a chain of empty
+// alternatives. Reserve one more empty branch, a fail slot and a match.
+func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
+	n := len(expr)
+	limit := n
+	if limit > 1000 { limit = 1000 }
+	stack := make([]int, 4*limit)
+	top := 0
+	captures := 0
+	cursor := 3
+	used := 0
+	head := 0
+	tail := 0
+	left := 0
+	leftOut := 0
+	pos := 0
+	for pos < n {
+		c := expr[pos]
+		if c == 40 {
+			if top == len(stack) { return 0, 0, errors.New("regexp: expression nests too deeply") }
+			stack[top] = head
+			stack[top+1] = tail
+			stack[top+2] = left
+			stack[top+3] = leftOut
+			top = top+4
+			head = 0
+			tail = 0
+			left = 0
+			leftOut = 0
+			pos++
+			if pos < n && expr[pos] == 63 {
+				if pos+1 >= n || expr[pos+1] != 58 {
+					return 0, 0, errors.New("regexp: invalid or unsupported Perl syntax")
+				}
+				pos = pos+2
+			} else {
+				captures++
+			}
+			continue
+		}
+		if c == 124 {
+			a, end := alternative(code, &mut cursor, left, leftOut, head, tail)
+			left = a
+			leftOut = end
+			head = 0
+			tail = 0
+			pos++
+			continue
+		}
+		first := 0
+		last := 0
+		if c == 41 {
+			if top == 0 { return 0, 0, errors.New("regexp: unexpected )") }
+			start, exit := alternative(code, &mut cursor, left, leftOut, head, tail)
+			first = start
+			last = exit
+			pos++
+			top = top-4
+			head = stack[top]
+			tail = stack[top+1]
+			left = stack[top+2]
+			leftOut = stack[top+3]
+		} else {
+			op, arg, next, count, err := atom(expr, pos, sets, used)
+			if err != nil { return 0, 0, err }
+			first = emit(code, &mut cursor, op, 0, arg)
+			last = first+1
+			pos = next
+			used = count
+		}
+		if pos < n && quantifier(expr[pos]) {
+			q := expr[pos]
+			pos++
+			lazy := pos < n && expr[pos] == 63
+			if lazy { pos++ }
+			if pos < n && quantifier(expr[pos]) {
+				return 0, 0, errors.New("regexp: invalid nested repetition operator")
+			}
+			from, until := repeat(code, &mut cursor, first, last, q, lazy)
+			first = from
+			last = until
+		}
+		if head == 0 {
+			head = first
+		} else {
+			code[tail] = first
+		}
+		tail = last
+	}
+	if top != 0 { return 0, 0, errors.New("regexp: missing closing )") }
+	entry, out := alternative(code, &mut cursor, left, leftOut, head, tail)
+	done := emit(code, &mut cursor, syntax.InstMatch, 0, 0)
+	code[out] = done
+	return entry, captures, nil
+}
+
+func Compile(expr &string) (Regexp, error) {
+	var empty Regexp
+	if len(expr) > 65536 { return empty, errors.New("regexp: expression too large") }
+	code := make([]int, 9*(len(expr)+1))
+	sets := make([]int, 2*len(expr))
+	start, captures, err := compileProgram(expr, &mut code, &mut sets)
+	if err != nil { return empty, err }
+	return Regexp{expr: strings.Clone(expr), code: code, sets: sets, start: start, captures: captures}, nil
+}

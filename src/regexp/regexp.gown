@@ -3,7 +3,12 @@
 // Adapted from go1.27.5 src/regexp/regexp.go. See src/slices/LICENSE and PATENTS.
 package regexp
 
-import "strings"
+import (
+	"errors"
+	"regexp/syntax"
+	"strings"
+	"unicode/utf8"
+)
 
 // The same fourteen ASCII metacharacters as Go's specialBytes bitmap.
 func special(b int) bool {
@@ -27,4 +32,36 @@ func QuoteMeta(s &string) string {
 		i++
 	}
 	return b.String()
+}
+
+type Regexp struct {
+	expr string
+	code []int
+	sets []int
+	start int
+	captures int
+}
+
+func (re &Regexp) String() string { return strings.Clone(re.expr) }
+func (re &Regexp) NumSubexp() int { return re.captures }
+
+func (re &Regexp) MatchString(s &string) bool {
+	var empty []byte
+	return search(re.code, re.sets, re.start, empty, s)
+}
+
+func (re &Regexp) Match(b &[]byte) bool {
+	return search(re.code, re.sets, re.start, b, "")
+}
+
+func MatchString(pattern, s &string) (bool, error) {
+	re, err := Compile(pattern)
+	if err != nil { return false, err }
+	return re.MatchString(s), nil
+}
+
+func Match(pattern &string, b &[]byte) (bool, error) {
+	re, err := Compile(pattern)
+	if err != nil { return false, err }
+	return re.Match(b), nil
 }

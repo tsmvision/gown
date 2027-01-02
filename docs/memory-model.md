@@ -314,6 +314,10 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 [log.New](language.md#logging-to-a-writer) binds one exclusive writer and moves a string into the logger. The logger cannot move or escape to a deferred call or another task. Writer access resumes after the last use. The logger releases its current prefix during scope cleanup, before a borrowed file closes. Replacing a prefix first evaluates the replacement and then drops the old one. Discarding a newly created handle releases its owned storage immediately. Neither form closes the writer. See the [regression tests](../compiler/gownc/tests/logger.rs).
 
+## Regular expression ownership
+
+[Compile](language.md#compiling-and-matching-regular-expressions) borrows its pattern and returns an owned record that keeps a cloned string, program and character class storage. All three are private. The methods borrow this record for reading. A shared match call permits reuse of the input once it returns. A live instruction owner loan prevents a move or an exclusive borrow. [String](../src/regexp/regexp.gown) returns an independent copy. A failed compilation releases both work buffers and returns an empty record alongside the error.
+
 ## Nested string slices
 
 A [CSV batch](language.md#reading-and-writing-csv-batches) owns the outer slice, each row descriptor and every string. The caller can release the input and keep the result. A shared row loan prevents removal or growth while it remains live. Taking a row from an owned record field borrows the field exclusively for the operation and leaves the shortened slice in the record. Cloning a batch copies the rows and all strings independently. Cleanup visits each row exactly once, including on a failed ReadAll.

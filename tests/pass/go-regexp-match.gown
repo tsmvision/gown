@@ -1,0 +1,79 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/all_test.go and find_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"regexp"
+	"strings"
+)
+
+func compileOwned() (regexp.Regexp, error) {
+	local := "^" + "(ab|π+)(?:[0-9]+)\\b$"
+	return regexp.Compile(local)
+}
+
+func matches() {
+	re, err := compileOwned()
+	if err != nil || re.NumSubexp() != 1 || re.String() != "^(ab|π+)(?:[0-9]+)\\b$" { println("compile"); return }
+	if !re.MatchString("ππ42") || !re.MatchString("ab1") || re.MatchString("π42\n") || re.MatchString("ab") { println("string") }
+	data := []byte{97, 98, 49}
+	if !re.Match(data) { println("bytes") }
+	data[2] = 128
+	if re.Match(data) { println("byte edit") }
+	raw := []byte{255, 0, 128}
+	found, problem := regexp.Match("^\\x{FFFD}\\000.$", raw)
+	if !found || problem != nil { println("malformed UTF8") }
+	ok, status := regexp.MatchString("^[^\\d]+\\s\\w+$", "한글 abc_9")
+	if !ok || status != nil { println("groups") }
+}
+
+func literals() {
+	pieces := []string{"", "foo", "日本語+", "foo\\.\\$", "!@#$%^&*()_+-=[{]}\\|,<.>/?~", "π\n한"}
+	for _, text := range pieces {
+		pattern := "^" + regexp.QuoteMeta(text) + "$"
+		hit, err := regexp.MatchString(pattern, text)
+		if !hit || err != nil { println("literal") }
+	}
+}
+
+func rejects() {
+	bad := []string{"*", "+", "?", "(abc", "abc)", "x[a-z", "[z-a]", "abc\\", "a**", "a*+", "\\x", "\\x{}", "\\x{110000}", "\\1", "\\k", "[", "[]", "[\\", "a???", "[9-\\d]", "\\xnn", "\\8", "(?>a)", "(?i)a", "a{2}", "[[:alpha:]]"}
+	for _, pattern := range bad {
+		_, err := regexp.Compile(pattern)
+		if err == nil { println("accepted") }
+	}
+	no, issue := regexp.MatchString("a**", "a")
+	if no || issue == nil { println("nested") }
+	var empty []byte
+	other, problem := regexp.Match("[", empty)
+	if other || problem == nil { println("class") }
+	var zero regexp.Regexp
+	if zero.MatchString("a") || zero.Match(empty) { println("zero") }
+}
+
+func bounds() {
+	long := strings.Repeat("a", 4096)
+	re, err := regexp.Compile("^((a?|aa)*)*b$")
+	if err != nil || re.MatchString(long) || !re.MatchString(strings.Clone(long)+"b") { println("cycle") }
+	wide := strings.Repeat("|", 65536)
+	p, status := regexp.Compile(wide)
+	if status != nil || !p.MatchString("") { println("empty branches") }
+	_, tooLarge := regexp.Compile(strings.Repeat("\\pL", 27000))
+	if tooLarge == nil { println("length") }
+	deep := strings.Repeat("(", 1000) + strings.Repeat(")", 1000)
+	groups, issue := regexp.Compile(deep)
+	if issue != nil || groups.NumSubexp() != 1000 || !groups.MatchString("") { println("depth") }
+	_, nesting := regexp.Compile("("+strings.Clone(deep)+")")
+	if nesting == nil { println("nesting") }
+}
+
+func main() {
+	matches()
+	literals()
+	rejects()
+	bounds()
+	println("ok")
+}

@@ -1,0 +1,6 @@
+package main
+import "regexp"
+func main() {
+	b := []byte{97}
+	regexp.Match("a", &mut b)
+}

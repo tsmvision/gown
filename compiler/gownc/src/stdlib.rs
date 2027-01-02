@@ -148,7 +148,15 @@ const PACKAGES: &[Entry] = &[
     ("path", None),
     ("path/filepath", None),
     ("reflect", None),
-    ("regexp", source!("regexp/regexp.gown")),
+    (
+        "regexp",
+        source!(
+            "regexp/regexp.gown",
+            "regexp/parse.gown",
+            "regexp/compile.gown",
+            "regexp/exec.gown"
+        ),
+    ),
     ("regexp/syntax", source!("regexp/syntax/prog.gown")),
     ("slices", None),
     ("sort", source!("sort/sort.gown", "sort/interface.gown")),

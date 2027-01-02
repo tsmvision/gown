@@ -1,0 +1,38 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/all_test.go and find_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+func inspect(pattern &string, pieces &[]string) {
+	re, err := regexp.Compile(pattern)
+	if err != nil { fmt.Println(false); return }
+	fmt.Println(true, re.NumSubexp(), re.String() == pattern)
+	for _, a := range pieces {
+		for _, b := range pieces {
+			text := strings.Clone(a) + strings.Clone(b)
+			data := bytes.NewBufferString(text)
+			fmt.Println(re.MatchString(text), re.Match(data.Bytes()))
+		}
+	}
+	malformed := []byte{255, 0, 97, 128}
+	fmt.Println(re.Match(malformed))
+}
+
+func main() {
+	pieces := []string{"", "ab", "abc", "a", "z", "cd", "d", "$", "-\\]", "[]", "0", "12", "a_b", "a+b", "abc@ab.org", " ", "\n", "\r\n", "\t", "é", "π", "한", "日本語", "😀", "�", "?", "!\\"}
+	common := []string{"", ".", "^.$", "a", "a*", "a+", "a?", "a|b", "a*|b*", "(a*|b)(c*|d)", "[a-z]", "[a-abc-c\\-\\]\\[]", "[a-z]+", "[abc]", "[^1234]", "[^\\n]", "\\!\\\\"}
+	extra := []string{"a+?", "^abcd$", "^bcd'", "[a\\-\\]z]+", "[^\\n]+", "[日本語]+", "日本語+", "()", "(a)", "(.)(.)", "(.*)", "(..)(..)", "(([^xyz]*)(d))", "((a|b|c)*(d))", "(((a|b|c)*)(d))", "\\a\\f\\n\\r\\t\\v", "[\\a\\f\\n\\r\\t\\v]+", "a*(|(b))c*", "(.*).*", "[.]", "/$", "^([\\w]+)@(ab|c)\\.(org|net)$", "\\Aab\\z", "\\x{1F600}", "\\w+", "\\W+", "^\\s+$", "^\\S+$", "\\babc\\b", "\\B", "[\\s\\W]", "[^\\W_]", "[\\D]", "[\\d-]", "\\d+", "\\D+", "\\000", "\\141", "\\77", "\\x61", "\\x{0000061}", "\\x{FFFD}", "\\_", "\\$", "π*한?", "^$", "$^", "\\b", "a(?:b|c)+d", "(a?)*", "(a*|b?)+", "(^)*", "^|ab", "|", "|||", "a|", "|b", "a||b", "^(?:ab|[a-c]+)*(π|\\d)?$", "[][]", "[-a]", "[a-]", "[^]]", "[a-π]", "[^\\n\\r]", "^.+?$", "((ab|a)b?)*c$", "^(?:ab|b(a*))+?$", "(?:(?:)|b)*?x", "(a?b?)*?$", "\\A\\z", "\\x{d800}", "^...$"}
+	bad := []string{"*", "+", "?", "(abc", "abc)", "x[a-z", "[z-a]", "abc\\", "a**", "a*+", "\\x", "\\x{}", "\\x{110000}", "\\1", "\\k", "[", "[]", "[\\", "a???", "[9-\\d]", "\\xnn", "\\8", "(?>a)"}
+	for _, pattern := range common { inspect(pattern, pieces) }
+	for _, pattern := range extra { inspect(pattern, pieces) }
+	for _, pattern := range bad { inspect(pattern, pieces) }
+}
