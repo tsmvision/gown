@@ -288,6 +288,8 @@ impl Table {
         if let Some(receiver) = match ty {
             Ty::Conn => Some("net.Conn"),
             Ty::Listener => Some("net.Listener"),
+            Ty::Timer => Some("time.Timer"),
+            Ty::Ticker => Some("time.Ticker"),
             Ty::Location => Some("time.Location"),
             Ty::Instant => Some("time.Time"),
             Ty::BytesReader => Some("bytes.Reader"),
@@ -803,6 +805,8 @@ fn lower_declarations(
                         | Ty::SqlResult
                         | Ty::Context
                         | Ty::Cancel
+                        | Ty::Timer
+                        | Ty::Ticker
                         | Ty::WaitGroup
                         | Ty::Location
                         | Ty::Instant
@@ -1133,6 +1137,8 @@ impl Builder<'_> {
             Ty::Cancel => "context.CancelFunc".into(),
             Ty::WaitGroup => "sync.WaitGroup".into(),
             Ty::Signal => "struct{}".into(),
+            Ty::Timer => "time.Timer".into(),
+            Ty::Ticker => "time.Ticker".into(),
             Ty::Location => "time.Location".into(),
             Ty::Instant => "time.Time".into(),
             Ty::File => "os.File".into(),
@@ -2093,6 +2099,14 @@ impl Builder<'_> {
         Ok(dest)
     }
     fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
+        if self.timer_source(&path).is_some() {
+            return Err(at
+                .error(
+                    if borrow { "E102" } else { "E202" },
+                    "timer field C is a read-only channel",
+                )
+                .help("copy the receive handle with ch := timer.C"));
+        }
         if let (Some(package), Part::Field(member)) = (self.table.package(&path.name), &path.part) {
             if crate::mir::package_error(package, member)
                 || (package == "io" && member == "EOF")
@@ -2628,6 +2642,9 @@ impl Builder<'_> {
             Value::Read(path) => {
                 if let Some(value) = self.table.constant(&path) {
                     return Ok((Operand::Literal(value.value), value.ty));
+                }
+                if let Some(slot) = self.timer_source(&path) {
+                    return Ok(self.timer_output(slot, at));
                 }
                 if let Some((s, ty, key)) = self.map_path(&path, at, false)? {
                     let item = ty.item.ty();
@@ -4079,7 +4096,7 @@ impl Builder<'_> {
         }
         if let Some(start) = detached {
             let transferable = |t: &Ty| {
-                matches!(t, Ty::Conn | Ty::Listener)
+                matches!(t, Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker)
                     || t.shared_handle()
                     || crate::Message::from_ty(*t).is_some()
             };

@@ -50,7 +50,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -166,6 +166,32 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the timer control comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go test](../tests/stdlib/timers-oracle_test.go) and [Gown driver](../tests/stdlib/timers.gown) share 4,096 time steps under a controlled clock. Alternate Stop, Reset and receive with an unchanged channel reference. Compare active flags, delivery timestamps, stopped channels, expired but unread values and period changes.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/timers
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/timers-oracle_test.go)"
+go test -c -o "$base/oracle" tests/stdlib/timers-oracle_test.go
+"$base/oracle"
+wc -l "$base/want.txt"
+"$GOWN" emit-llvm tests/stdlib/timers.gown --tasks native > "$base/timers.ll"
+sed 's/call i64 @clock.now()/call i64 @gown_test_now()/g' "$base/timers.ll" > "$base/fake.ll"
+echo 'declare i64 @gown_test_now()' >> "$base/fake.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/fake.ll" tests/data/time/ticks.c -o "$base/timers-$level"
+    "$base/timers-$level" > "$base/result.txt"
+    cmp "$base/want.txt" "$base/result.txt"
+    wc -l "$base/result.txt"
+done
+```
+
+Expect 11,378 lines per build. The [public fixture](../tests/pass/go-timers.gown) also exercises a zero Gown controller and a channel that outlives its original owner. The Go comparison uses initialized controllers only.
 
 ## Reproduce the recurring tick comparison
 

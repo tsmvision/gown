@@ -3007,6 +3007,16 @@ impl State {
                     }
                 }
             }
+            Action::Call(_, ref name, ref args)
+                if matches!(name.as_str(), "time.NewTicker" | "time.Ticker.Reset") =>
+            {
+                if let Some(Argument::Value(period, _, pos)) = args.last() {
+                    if matches!(self.number(*period), Some(n) if n <= 0) {
+                        return Err(pos.error("E104", format!("{name} requires a positive period"))
+                            .help("use a duration greater than zero, or time.Tick to disable nonpositive periods"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args) if name == "tabwriter.NewWriter" => {
                 for (arg, (label, max)) in args.iter().skip(1).zip([
                     ("minimum width", MAX_CAP),

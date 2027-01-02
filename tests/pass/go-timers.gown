@@ -1,0 +1,69 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/sleep_test.go and tick_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func requireQuiet(ch <-chan time.Time) {
+	select {
+	case <-ch: println("stale")
+	default:
+	}
+}
+
+func channel() <-chan time.Time {
+	t := time.NewTimer(0)
+	return t.C
+}
+
+func stopped() <-chan time.Time {
+	t := time.NewTimer(0)
+	defer t.Stop()
+	return t.C
+}
+
+func main() {
+	requireQuiet(stopped())
+	t := time.NewTimer(time.Hour)
+	ch := t.C
+	if ch == nil || len(t.C) != 0 || cap(t.C) != 0 { println("channel") }
+	if !t.Stop() || t.Stop() { println("stop") }
+	requireQuiet(ch)
+	if t.Reset(-1) { println("restart") }
+	if !t.Reset(time.Hour) { println("replace due") }
+	requireQuiet(t.C)
+	if !t.Reset(0) { println("active") }
+	a, ok := <-ch
+	if !ok || a.IsZero() || t.Stop() || t.Reset(0) { println("consumed") }
+	select {
+	case <-t.C:
+	default: println("not ready")
+	}
+	if t.Stop() { println("twice") }
+
+	other := t
+	if other.Reset(time.Hour) || !other.Stop() { println("moved") }
+	expired := <-channel()
+	if expired.IsZero() { println("escaped") }
+	var empty time.Timer
+	if empty.C != nil || empty.Stop() || empty.Reset(0) { println("zero") }
+	<-empty.C
+
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	c := ticker.C
+	ticker.Stop()
+	ticker.Stop()
+	requireQuiet(c)
+	ticker.Reset(time.Millisecond)
+	first := <-ticker.C
+	second := <-c
+	if !second.After(first) { println("period") }
+	ticker.Reset(time.Hour)
+	requireQuiet(ticker.C)
+	ticker.Stop()
+	requireQuiet(c)
+	println("ok")
+}

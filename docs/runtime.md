@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Timer controller lifetime
+
+A Timer or Ticker owns a reference to the scheduled channel. Controllers move between bindings and may move into a worker. C is a read-only field. [Reading C](../compiler/gownc/src/sema/channels.rs) takes a shared borrow for the read and returns a retained receive handle. A controller does not own a thread. Releasing it leaves the schedule usable through a surviving channel. A deferred Stop uses its owner slot at exit.
+
+[Stop and Reset](../compiler/gownc/src/llvm/time.ll) require exclusive controller access. The channel lock serializes them with receive and select. Stop removes an unread delivery and suppresses future deliveries without closing the channel. Reset removes any unread delivery, preserves the channel and sets the next deadline from the current monotonic reading. A one-shot is active until a receive commits or Stop cancels it. A zero controller has a nil C and Stop is a no-op. Reset initializes it. Ticker periods must be positive.
+
 ## Sleep and recurring tick delivery
 
 [Sleep](../src/time/tick.gown) receives once on an After channel for a positive delay. A pooled task can park and let another task run. A native receiver uses the normal channel wait path. Nonpositive sleeps allocate nothing.

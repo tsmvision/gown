@@ -156,6 +156,8 @@ impl Builder<'_> {
             && !matches!(
                 ty,
                 Ty::Interface(_)
+                    | Ty::Timer
+                    | Ty::Ticker
                     | Ty::Instant
                     | Ty::Location
                     | Ty::File

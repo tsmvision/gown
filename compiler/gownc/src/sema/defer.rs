@@ -195,12 +195,14 @@ impl Builder<'_> {
         results: &[Ty],
         at: Span,
     ) -> Result<()> {
-        // A deferred flush or stream close uses the original slot at exit,
-        // keeping the endpoint loan live while allowing stream operations.
+        // A deferred flush, stream close or timer stop uses the original slot
+        // at exit. Reads and operations on that owner remain available.
         // Nested registrations still pass through the queued-call checks.
         if !matches!(
             name.as_str(),
-            "bufio.Writer.Flush"
+            "time.Timer.Stop"
+                | "time.Ticker.Stop"
+                | "bufio.Writer.Flush"
                 | "csv.Writer.Flush"
                 | "tabwriter.Writer.Flush"
                 | "tar.Writer.Close"

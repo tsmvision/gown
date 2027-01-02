@@ -4117,6 +4117,30 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Stopping and resetting timers
+
+`time.NewTimer(d)` returns a `time.Timer` that fires once. `time.NewTicker(d)` returns a `time.Ticker` that repeats at a positive interval. Read the channel in `timer.C` or `ticker.C` to receive a scheduled time. A controller moves on assignment. Its channel can be copied and keeps the same identity across resets.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    timer := time.NewTimer(time.Hour)
+    defer timer.Stop()
+    ch := timer.C
+    if timer.Stop() { println("stopped") }
+    timer.Reset(0)
+    <-ch
+    println("received")
+}
+```
+
+This prints `stopped` and then `received`. Stop and Reset require exclusive access. For a timer they return whether a pending delivery was canceled, including a due value that was never received. For a ticker neither returns a value. Stop leaves the channel open. Reset discards an old pending value and starts a new schedule. Ticker intervals must be positive. A known invalid interval produces `E104` and a dynamic invalid interval traps before changing the schedule.
+
+A zero controller has a nil channel. Its first Reset initializes it. A channel copied while it was nil stays nil. Use the constructors when sharing a channel before reset.
+
 ### Sleeping and receiving ticks
 
 `time.Sleep(d)` pauses the current task for at least the positive duration `d`. It returns immediately for zero or negative durations. `time.After(d)` delivers one time value. `time.Tick(d)` delivers successive scheduled times. Both return a receive-only `<-chan time.Time` whose visible length and capacity are zero.

@@ -1,0 +1,61 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/sleep_test.go and tick_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+extern "C" {
+	func advance(n int)
+}
+
+func observe(ch <-chan time.Time, start time.Time) {
+	select {
+	case stamp := <-ch:
+		println(stamp.Sub(start))
+	default: println(-1)
+	}
+	select {
+	case <-ch: println("backlog")
+	default:
+	}
+	if len(ch) != 0 || cap(ch) != 0 { println("visible queue") }
+}
+
+func status(active bool) {
+	if active { println(1) } else { println(0) }
+}
+
+func main() {
+	origin := time.Now()
+	timer := time.NewTimer(7)
+	ticker := time.NewTicker(13)
+	defer timer.Stop()
+	defer ticker.Stop()
+	once := timer.C
+	repeat := ticker.C
+	for i := 0; i < 4096; i++ {
+		advance(i*29%73)
+		switch i%9 {
+		case 0, 4:
+			status(timer.Reset(i*19%61-7))
+		case 1:
+			status(timer.Stop())
+			ticker.Stop()
+		case 2:
+			status(timer.Stop())
+			ticker.Reset(i*17%11+1)
+		case 3, 6:
+			status(timer.Reset(0))
+			ticker.Reset(17)
+		case 5:
+			ticker.Stop()
+		case 7:
+			status(timer.Reset(51))
+		}
+		if timer.C != once || ticker.C != repeat { println("changed channel"); return }
+		observe(once, origin)
+		observe(repeat, origin)
+	}
+}

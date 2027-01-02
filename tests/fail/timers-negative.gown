@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	t := time.NewTimer(0)
+	c := time.NewTicker(1)
+	c.Reset(-time.Minute)
+}

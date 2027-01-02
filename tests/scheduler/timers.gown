@@ -1,0 +1,37 @@
+package main
+
+import (
+	"sync"
+	"time"
+)
+
+func main() {
+	var group sync.WaitGroup
+	timer := time.NewTimer(time.Hour)
+	pending := timer.C
+	signal := make(chan int)
+	group.Go(func() {
+		<-signal
+		timer.Reset(0)
+	})
+	signal <- 1
+	select {
+	case stamp := <-pending:
+		if stamp.IsZero() { println("no value"); return }
+	case <-time.After(time.Second):
+		println("timeout")
+		return
+	}
+	group.Wait()
+	ticker := time.NewTicker(time.Hour)
+	c := ticker.C
+	group.Go(func() {
+		ticker.Stop()
+		ticker.Reset(time.Millisecond)
+	})
+	group.Wait()
+	a := <-c
+	b := <-c
+	if !b.After(a) { println("repeat"); return }
+	println("ok")
+}

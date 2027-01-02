@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	t := time.NewTimer(0)
+	c := time.NewTicker(1)
+	v := &t
+	go func() { <-v.C }()
+}

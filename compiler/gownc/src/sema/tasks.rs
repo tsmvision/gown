@@ -247,7 +247,7 @@ impl Builder<'_> {
                     .note(pos, "capture crosses the task boundary here")
                     .help("pass an independent value or keep this operation synchronous"));
             }
-            if !matches!(ty, Ty::Conn | Ty::Listener)
+            if !matches!(ty, Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker)
                 && !ty.shared_handle()
                 && crate::Message::from_ty(ty).is_none()
             {

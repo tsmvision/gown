@@ -148,6 +148,17 @@ impl Table {
     }
 
     pub(super) fn time_signatures(&mut self, at: Span) {
+        let duration = (Mode::Value, Ty::INT);
+        for (name, kind, returns) in [
+            ("Timer", Ty::Timer, &[Ty::Bool][..]),
+            ("Ticker", Ty::Ticker, &[][..]),
+        ] {
+            self.types.insert(format!("time.{name}"), kind);
+            self.register(&format!("time.New{name}"), &[duration], &[kind]);
+            let owner = (Mode::Unique, kind);
+            self.register(&format!("time.{name}.Stop"), &[owner], returns);
+            self.register(&format!("time.{name}.Reset"), &[owner, duration], returns);
+        }
         self.types.insert("time.Location".into(), Ty::Location);
         for (name, value) in [("UTC", 0), ("Local", -1)] {
             self.constants.insert(

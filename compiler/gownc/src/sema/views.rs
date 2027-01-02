@@ -198,6 +198,12 @@ impl Builder<'_> {
         let pos = expr.at;
         let mut cleanup = None;
         let slot = match expr.kind {
+            Value::Read(path) if self.timer_source(&path).is_some() => {
+                let (value, ty) = self.timer_output(self.timer_source(&path).unwrap(), pos);
+                let owner = self.temporary_owner(value, ty, at);
+                cleanup = Some(owner);
+                owner.slot
+            }
             Value::Read(Path {
                 name,
                 part: Part::Whole,

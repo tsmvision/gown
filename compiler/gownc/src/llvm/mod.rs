@@ -71,6 +71,8 @@ fn ty(t: Ty) -> String {
         | Ty::Context
         | Ty::Server
         | Ty::Cancel
+        | Ty::Timer
+        | Ty::Ticker
         | Ty::WaitGroup
         | Ty::Request
         | Ty::Writer
@@ -314,7 +316,7 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if kind == Ty::WaitGroup {
         return format!("call void @group.release(ptr {value})");
     }
-    if kind.shared_handle() {
+    if kind.shared_handle() || matches!(kind, Ty::Timer | Ty::Ticker) {
         return format!("call void @chan.release(ptr {value})");
     }
     if kind == Ty::Row {
@@ -855,7 +857,7 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.descriptors != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
-    let timed = network || uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
+    let timed = network || uses(Ty::Timer) || uses(Ty::Ticker) || uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(&i.op, Action::Call(_, name, _) if name.starts_with("time.") || name.starts_with("context.")) ||
         matches!(i.op, Action::ContextError(..))
     });

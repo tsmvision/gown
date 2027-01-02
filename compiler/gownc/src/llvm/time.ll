@@ -347,3 +347,89 @@ define internal ptr @gown.time.timerChannel(i64 %duration, i64 %period) {
   %channel = call ptr @time.create(ptr null, i64 %when, i64 %state)
   ret ptr %channel
 }
+
+; Channel-backed timers from go1.27.5 src/time/sleep.go, tick.go and
+; runtime/time.go. Copyright 2009 The Go Authors. See src/slices/LICENSE.
+define internal ptr @gown.time.NewTimer(i64 %delay) {
+  %p = call ptr @gown.time.timerChannel(i64 %delay, i64 0)
+  ret ptr %p
+}
+
+define internal ptr @gown.time.NewTicker(i64 %period) {
+  %ok = icmp sgt i64 %period, 0
+  call void @buf.check(i1 %ok)
+  %p = call ptr @gown.time.timerChannel(i64 %period, i64 %period)
+  ret ptr %p
+}
+
+; C is a read-only projection. Retain the channel independently of the
+; unique timer owner, including when the channel escapes to a worker.
+define internal ptr @gown.time.timerOutput(ptr %holder) {
+  %p = load ptr, ptr %holder, align 8
+  %ch = call ptr @chan.retain(ptr %p)
+  ret ptr %ch
+}
+
+; A pending timestamp that lost a select is still revocable. The same
+; lock covers observation, selection, draining a stale slot and rearming.
+define internal i64 @time.change(ptr %holder, i64 %delay, i64 %desired) {
+entry:
+  %p = load ptr, ptr %holder, align 8
+  %zero = icmp eq ptr %p, null
+  %stop = icmp eq i64 %desired, 4
+  br i1 %zero, label %empty, label %replace
+empty:
+  br i1 %stop, label %inactive, label %initialize
+initialize:
+  %first = call i64 @time.deadline(i64 %delay)
+  %new = call ptr @time.create(ptr null, i64 %first, i64 %desired)
+  store ptr %new, ptr %holder, align 8
+  br label %inactive
+inactive:
+  ret i64 0
+replace:
+  call void @chan.lock(ptr %p)
+  %meta = call ptr @time.meta(ptr %p)
+  %deadline = getelementptr i64, ptr %meta, i64 1
+  %state = getelementptr i64, ptr %meta, i64 2
+  %count = getelementptr i64, ptr %p, i64 4
+  %cause = load i64, ptr %state, align 8
+  %unread = load i64, ptr %count, align 8
+  %armed = icmp ne i64 %cause, 4
+  %pending = icmp ne i64 %unread, 0
+  %active = or i1 %armed, %pending
+  store i64 0, ptr %count, align 8
+  store i64 %desired, ptr %state, align 8
+  br i1 %stop, label %finish, label %reset
+reset:
+  %when = call i64 @time.deadline(i64 %delay)
+  store i64 %when, ptr %deadline, align 8
+  br label %finish
+finish:
+  call void @chan.unlock(ptr %p)
+  %result = zext i1 %active to i64
+  ret i64 %result
+}
+
+define internal i64 @gown.time.Timer.Stop(ptr %holder) {
+  %active = call i64 @time.change(ptr %holder, i64 0, i64 4)
+  ret i64 %active
+}
+
+define internal i64 @gown.time.Timer.Reset(ptr %holder, i64 %delay) {
+  %active = call i64 @time.change(ptr %holder, i64 %delay, i64 3)
+  ret i64 %active
+}
+
+define internal void @gown.time.Ticker.Stop(ptr %holder) {
+  call i64 @time.change(ptr %holder, i64 0, i64 4)
+  ret void
+}
+
+define internal void @gown.time.Ticker.Reset(ptr %holder, i64 %period) {
+  %ok = icmp sgt i64 %period, 0
+  call void @buf.check(i1 %ok)
+  %neg = sub i64 0, %period
+  call i64 @time.change(ptr %holder, i64 %period, i64 %neg)
+  ret void
+}

@@ -3,6 +3,32 @@ use super::*;
 use crate::{Channel, Direction};
 
 impl Builder<'_> {
+    // The owner controls scheduling. Reading C retains only the receive handle.
+    pub(super) fn timer_source(&self, path: &Path) -> Option<Slot> {
+        if !matches!(&path.part, Part::Field(name) if name == "C") {
+            return None;
+        }
+        let slot = *self.vars.get(&path.name)?;
+        matches!(self.out.locals[slot].ty, Ty::Timer | Ty::Ticker).then_some(slot)
+    }
+
+    pub(super) fn timer_output(&mut self, slot: Slot, at: Span) -> (Operand, Ty) {
+        let ty = Ty::Channel(Channel {
+            message: crate::Message::Instant,
+            direction: Direction::Receive,
+        });
+        let t = self.temp();
+        self.emit(
+            at,
+            Action::Call(
+                vec![(t, ty)],
+                "time.timerOutput".into(),
+                vec![Argument::Borrow(Place::local(slot), false, at)],
+            ),
+        );
+        (Operand::Temp(t), ty)
+    }
+
     pub(super) fn channel_operand(
         &mut self,
         expr: Expr,

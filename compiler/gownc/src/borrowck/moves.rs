@@ -71,6 +71,8 @@ pub(super) fn first_error(
                     }
                 }
                 let kind = match f.locals[p.slot].ty {
+                    crate::Ty::Timer => "timer",
+                    crate::Ty::Ticker => "ticker",
                     crate::Ty::File => "file",
                     crate::Ty::Conn => "TCP connection",
                     crate::Ty::Listener => "TCP listener",
