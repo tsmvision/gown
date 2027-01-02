@@ -27,6 +27,7 @@ const (
 	dotToken
 	lenToken
 	htmlToken
+	jsToken
 	queryToken
 	printfToken
 	pipeToken
@@ -45,6 +46,7 @@ func word(s &string) int {
 	if s == "." { return dotToken }
 	if s == "len" { return lenToken }
 	if s == "html" { return htmlToken }
+	if s == "js" { return jsToken }
 	if s == "urlquery" { return queryToken }
 	if s == "printf" { return printfToken }
 	// Other Go bases and unsigned literals require a wider number parser.

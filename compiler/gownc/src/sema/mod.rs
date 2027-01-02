@@ -3200,7 +3200,8 @@ impl Builder<'_> {
                 name = if name == "Collect" { "Clone" } else { "Copy" }.into();
             }
             let symbol = format!("{package}.{name}");
-            if package.starts_with("local.") || package == "cmp" {
+            // Keep private link names out of diagnostics for colliding standard imports.
+            if package.starts_with("local.") || package.contains('$') || package == "cmp" {
                 let (base, explicit) = name
                     .split_once('.')
                     .map_or((name.as_str(), false), |(base, _)| (base, true));

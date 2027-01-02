@@ -1857,22 +1857,51 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Template escaping functions
+
+Use the two import paths with distinct local names. Both expose the same seven helpers. They operate on explicitly selected text contexts.
+
+```gown
+package main
+
+import (
+    page "html/template"
+    text "text/template"
+)
+
+func main() {
+    println(page.HTMLEscaper("<", "A&B", ">"))
+    println(text.JSEscapeString("a=b"))
+    println(page.URLQueryEscaper("a b", "+"))
+}
+```
+
+This prints `&lt;A&amp;B&gt;`, `a\u003Db` and `a+b%2B` on separate lines. The [executable cases](../tests/pass/go-template-escape.gown) cover input borrowing, combined imports, writer failures and the `js` pipeline action.
+
+| Function | Input | Result |
+|---|---|---|
+| `HTMLEscapeString`, `JSEscapeString` | A shared string | An owned escaped string |
+| `HTMLEscaper`, `JSEscaper`, `URLQueryEscaper` | Zero or more strings | Join without separators and escape the result |
+| `HTMLEscape`, `JSEscape` | An exclusive writer and shared bytes | Write directly and ignore writer errors and short counts |
+
+JavaScript escaping quotes both quotation marks and backslash. It emits uppercase hexadecimal escapes for ASCII controls below space, `<`, `>`, `&`, `=` and nonprinting Unicode characters. The byte writer preserves malformed UTF-8. The HTML writer replaces NUL with U+FFFD. Gown limits variadic arguments to strings. Passing `parts...` moves a `[]string` into the call. Use `slices.Clone` first to retain an independent copy. Callers choose the escape function explicitly. Contextual HTML template execution remains separate work.
+
 ### Text templates
 
 Import `"text/template"` with `alloc` or `std`. Use `t := template.New("greeting")` and check the error from `t.Parse("Hello {{. | html}}")`. A successful parse replaces the owned source and instructions. A failed parse preserves the previous program. `t.Name()` returns an independent string. Calling a method on a [moved template](../tests/fail/template-moved.gown) fails with `E204`.
 
 Call `t.Execute(&mut w, "A&B")` with an `io.Writer` to write `Hello A&amp;B`. Check the returned error. Earlier writes survive a later execution error. A template can be executed repeatedly. Syntax and argument errors in a template supplied as data are returned by `Parse` and `Execute` respectively.
 
-Text templates write `{{.}}` verbatim. Use `{{. | html}}` for HTML text. The `html` function does not infer whether an action appears in a URL, script, style or attribute. Gown has no `html/template` package for contextual escaping yet.
+Text templates write `{{.}}` verbatim. Use `{{. | html}}` for HTML text. The `html` function does not infer whether an action appears in a URL, script, style or attribute. The [template escaping functions](#template-escaping-functions) in `html/template` require the caller to choose the context.
 
-The [supported actions](../tests/pass/go-template.gown) use string data (`.`), decimal integers, plain double-quoted strings or raw strings between backticks. `len` counts string bytes. `html` and `urlquery` each escape one input. `printf` takes a format string and integer arguments. The pipe supplies the final argument, so `{{5 | printf "%d:%d" 4}}` produces `4:5`. The engine rejects a mismatched fixed argument or variadic element before calling the function. Escaped string literals, user function maps, variables, conditionals, loops and nested templates are still unsupported.
+The [supported actions](../tests/pass/go-template.gown) use string data (`.`), decimal integers, plain double-quoted strings or raw strings between backticks. `len` counts string bytes. `html`, `js` and `urlquery` each escape one input. `printf` takes a format string and integer arguments. The pipe supplies the final argument, so `{{5 | printf "%d:%d" 4}}` produces `4:5`. The engine rejects a mismatched fixed argument or variadic element before calling the function. Escaped string literals, user function maps, variables, conditionals, loops and nested templates are still unsupported.
 
 ### HTML text and URL queries
 
 The [escaping cases](../tests/pass/go-escape.gown) use the `alloc` or `std` profile. The string functions borrow text and return independent owners. The result stays valid after its input is replaced.
 
 - `html.EscapeString(s &string) string` escapes ampersands, angle brackets and both quotes. The apostrophe and double quote become the numeric references `&#39;` and `&#34;`.
-- Import `"text/template"` for `template.HTMLEscapeString(s &string) string` and `template.HTMLEscape(&mut w, data)`. The [byte version](../tests/pass/go-template.gown) borrows `[]byte` and takes exclusive access to an `io.Writer`. It preserves arbitrary bytes outside the five replacements, ignores write errors and has no return value. Use the string result and check the write separately when delivery matters.
+- Import `"text/template"` for `template.HTMLEscapeString(s &string) string` and `template.HTMLEscape(&mut w, data)`. The [byte version](../tests/pass/go-template.gown) borrows `[]byte` and takes exclusive access to an `io.Writer`. It replaces NUL with U+FFFD, preserves arbitrary bytes outside the six replacements, ignores write errors and has no return value. Use the string result and check the write separately when delivery matters.
 
 - `url.QueryEscape(s &string) string` encodes a query component from UTF-8 bytes. Letters and digits in ASCII and the four characters `-_.~` pass through. A space becomes `+` and a literal plus becomes `%2B`. Each other byte becomes a percent sign and two uppercase hex digits.
 - `url.QueryUnescape(s &string) (string, error)` maps plus to space and accepts either case for hex digits. A short or malformed percent sequence returns an empty string and an error. Decoded text must be valid UTF-8 without NUL. All failures discard partial output.
@@ -3831,7 +3860,7 @@ The [queue package](../examples/local/demo/queue.gown) uses `Queue[T int | []byt
 
 ### Packages and generic functions
 
-Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int`, `[]byte` or `[]string` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
+Use `import "slices"` or a parenthesized group after the package clause. Run `gown list std` for the complete list of ordinary imports. The [standard library](standard-library.md) includes `encoding/base32`, `sort`, `math`, `math/bits`, `unicode/utf16`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` and `io/ioutil`. Existing packages include `unicode`, `unicode/utf8`, `flag`, `mime`, `mime/multipart`, `encoding/asn1`, `encoding/pem`, `reflect`, `html/template` and `text/template`. `path/filepath` uses the host separators. `encoding/ascii85`, `encoding/base64` and `encoding/hex` operate on borrowed buffers. `html` escapes text and `net/url` converts query components. The test command also supplies `testing`. `sync` provides wait groups. `time` supplies durations and one-shot timers. `context` and `database/sql` support an offline driver. `net` provides TCP streams. `net/http` supports bounded HTTP/1.1 exchanges. `net/http/httptest` provides an in-process recorder. `io` supplies stream interfaces and copy functions. `bufio` scans lines. `fmt` wraps errors. `path` processes slash-separated names. `os` reads and writes files, `encoding/json` encodes and decodes structured data, and `errors` constructs, compares and inspects status values. `bytes` provides `Buffer` and `Clone`. `slices.Sort(&mut a)` sorts an owned `[]int`, `[]byte` or `[]string` in place. `slices.Clone(a)` and `maps.Clone(m)` borrow their sources and return independent copies. `cmp` provides the `cmp.Ordered` constraint and two integer comparison functions. The last component of the import path supplies its default name. Use `import list "slices"` to replace it with `list`. Names and paths must be unique within the file. The same alias applies to functions, types, constants and constraints. Local imports use explicit file mappings or one package directory. Exact local versions are supported. Remote resolution and version ranges remain proposed.
 
 Import `"encoding/binary"` to access an unsigned integer at any byte offset. Select `binary.LittleEndian` for the least significant byte first or `binary.BigEndian` for the most significant byte first. With `import wire "encoding/binary"`, use `wire.BigEndian.Uint32(data)`. These selectors cannot be stored as values.
 

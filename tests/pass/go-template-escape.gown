@@ -1,0 +1,83 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/template/exec_test.go and
+// src/html/template/example_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	h "html/template"
+	t "text/template"
+)
+
+func check(s, want &string) {
+	if t.JSEscapeString(s) != want || h.JSEscapeString(s) != want { println("js") }
+	input := bytes.NewBufferString(s)
+	var first bytes.Buffer
+	t.JSEscape(&mut first, input.Bytes())
+	var second bytes.Buffer
+	h.JSEscape(&mut second, input.Bytes())
+	if first.String() != want || second.String() != want { println("writer") }
+	if h.HTMLEscapeString(s) != t.HTMLEscapeString(s) { println("html") }
+}
+
+type Sink struct { calls int; total int; mode int }
+
+func (w &mut Sink) Write(data &[]byte) (int, error) {
+	w.calls++
+	w.total += len(data)
+	if w.mode == 1 { return 0, errors.New("stopped") }
+	if w.mode == 2 { return 0, nil }
+	return len(data), nil
+}
+
+func binary() {
+	raw := []byte{0, 255, 39, 128, 127, 10}
+	var out bytes.Buffer
+	h.JSEscape(&mut out, raw)
+	want := []byte{92, 117, 48, 48, 48, 48, 255, 92, 39, 128, 127, 92, 117, 48, 48, 48, 65}
+	if !bytes.Equal(out.Bytes(), want) { println("invalid") }
+	var html bytes.Buffer
+	h.HTMLEscape(&mut html, raw)
+	escaped := []byte{239, 191, 189, 255, 38, 35, 51, 57, 59, 128, 127, 10}
+	if !bytes.Equal(html.Bytes(), escaped) || raw[0] != 0 { println("nul") }
+	for mode := 0; mode < 3; mode++ {
+		js := Sink{mode: mode}
+		h.JSEscape(&mut js, raw)
+		if js.calls != 15 || js.total != len(want) { println("calls") }
+		ht := Sink{mode: mode}
+		t.HTMLEscape(&mut ht, raw)
+		if ht.calls != 5 || ht.total != len(escaped) { println("html calls") }
+	}
+}
+
+func args() {
+	if t.JSEscaper() != "" || h.HTMLEscaper() != "" || h.URLQueryEscaper() != "" { println("empty") }
+	if h.JSEscaper("<", "=", "λ", ">") != "\\u003C\\u003Dλ\\u003E" { println("joined") }
+	if t.HTMLEscaper("<", "a", "&", ">") != "&lt;a&amp;&gt;" { println("amp") }
+	if h.URLQueryEscaper("a b", "+", "λ") != "a+b%2B%CE%BB" { println("query") }
+	many := []string{"a", "&", "b"}
+	other := slices.Clone(many)
+	if t.URLQueryEscaper(other...) != "a%26b" || h.HTMLEscaper(many...) != "a&amp;b" { println("spread") }
+}
+
+func main() {
+	check("", "")
+	check("'foo", "\\'foo")
+	check("Go \"jump\" \\", "Go \\\"jump\\\" \\\\")
+	check("Yukihiro says \"今日は世界\"", "Yukihiro says \\\"今日は世界\\\"")
+	check("<html>", "\\u003Chtml\\u003E")
+	check("no = in attributes", "no \\u003D in attributes")
+	check("&#x27;", "\\u0026#x27;")
+	check("\t\n\r", "\\u0009\\u000A\\u000D")
+	check("😀", "😀")
+	binary()
+	args()
+	tpl := t.New("script")
+	if tpl.Parse("{{ . | js }}") != nil { println("parse"); return }
+	var buf bytes.Buffer
+	if tpl.Execute(&mut buf, "<&") != nil || buf.String() != "\\u003C\\u0026" { println("pipeline") }
+	println("ok")
+}

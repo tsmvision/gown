@@ -1,0 +1,65 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/template/exec_test.go and
+// src/html/template/exec_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	h "html/template"
+	t "text/template"
+	"unicode/utf8"
+)
+
+func dump(p &[]byte) {
+	var a bytes.Buffer
+	var b bytes.Buffer
+	var c bytes.Buffer
+	var d bytes.Buffer
+	t.HTMLEscape(&mut a, p)
+	h.HTMLEscape(&mut b, p)
+	t.JSEscape(&mut c, p)
+	h.JSEscape(&mut d, p)
+	fmt.Println(hex.EncodeToString(a.Bytes()), " ", hex.EncodeToString(b.Bytes()), " ", hex.EncodeToString(c.Bytes()), " ", hex.EncodeToString(d.Bytes()))
+}
+
+func show(s &string) {
+	b := bytes.NewBufferString(s)
+	fmt.Print(hex.EncodeToString(b.Bytes()), " ")
+}
+
+func main() {
+	for i := 0; i < 256; i++ {
+		for j := 0; j < 256; j++ {
+			p := make([]byte, 2)
+			p[0] = i
+			p[1] = j
+			dump(p)
+		}
+	}
+	for i := 0; i < 1114112; i += 256 {
+		p := make([]byte, 1024)
+		pos := 0
+		for r := i; r < i+256; r++ {
+			pos += utf8.EncodeRune(&mut p[pos:], r)
+		}
+		dump(p[:pos])
+	}
+	samples := []string{"", "<html>", "Go \"jump\" \\", "'foo", "今日は世界", "a=b", "no = in attributes", "&#x27;", "\t\n\r", "😀", "π", "a + %&"}
+	for _, s := range samples {
+		for _, other := range samples {
+			show(t.HTMLEscapeString(s))
+			show(h.JSEscapeString(s))
+			show(h.HTMLEscaper(strings.Clone(s), strings.Clone(other)))
+			show(t.HTMLEscaper(strings.Clone(s), strings.Clone(other)))
+			show(h.JSEscaper(strings.Clone(s), strings.Clone(other)))
+			show(t.JSEscaper(strings.Clone(s), strings.Clone(other)))
+			show(h.URLQueryEscaper(strings.Clone(s), strings.Clone(other)))
+			show(t.URLQueryEscaper(strings.Clone(s), strings.Clone(other)))
+			fmt.Println(".")
+		}
+	}
+}

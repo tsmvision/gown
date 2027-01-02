@@ -1,0 +1,9 @@
+package main
+import (h "html/template"; t "text/template"; "bytes")
+func main() {
+	var buf bytes.Buffer
+	b := []byte{97}
+	view := &buf
+	h.HTMLEscape(&mut buf, b)
+	println(view.Len())
+}

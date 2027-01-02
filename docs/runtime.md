@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Template escape writers
+
+The [HTML and JavaScript helpers](../src/text/template/funcs.gown) hold an exclusive writer loan until the last write. Each writer borrows unchanged spans directly. HTML entities use five bytes of scratch space. JavaScript rune escapes use up to eight bytes for a backslash, u and four to six uppercase hexadecimal digits. ASCII control characters emit the prefix and each hex digit in separate calls. Even an empty trailing span reaches the writer. The functions ignore short writes and errors. Applications that need to check delivery can escape to an owned string and check the subsequent write.
+
 ## Regular expression name storage and replacement
 
 Character classes grow from the front of the compiled table. Name offsets occupy two integers per capture from the back. Each pair points into the owned pattern. [SubexpNames](../src/regexp/names.gown) clones the names. Reloading compiles a temporary expression before replacing the owner.

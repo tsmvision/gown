@@ -80,6 +80,8 @@ func evalCall(s, dot &string, code &[]int, first, end, finalKind int, final &str
 		return intToken, fmt.Sprint(len(head)), nil
 	case htmlToken:
 		return stringToken, HTMLEscapeString(head), nil
+	case jsToken:
+		return stringToken, JSEscapeString(head), nil
 	case queryToken:
 		return stringToken, url.QueryEscape(head), nil
 	case printfToken:

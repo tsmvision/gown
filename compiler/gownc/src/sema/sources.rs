@@ -22,7 +22,18 @@ impl PackageId {
     fn symbol(self) -> String {
         match self {
             Self::Local(index) => format!("local.{index}"),
-            Self::Bundled(name) => name.into(),
+            Self::Bundled(path) => {
+                // Distinct import paths may share a package declaration. Keep
+                // their LLVM symbols distinct even with local import aliases.
+                let name = path.rsplit('/').next().unwrap();
+                if crate::standard_packages()
+                    .any(|other| other != path && other.rsplit('/').next() == Some(name))
+                {
+                    path.replace('/', "$")
+                } else {
+                    name.into()
+                }
+            }
         }
     }
 
@@ -323,8 +334,7 @@ fn order(
                             .error("E302", format!("{path} requires alloc or std")),
                     ));
                 }
-                let name = import_path.rsplit('/').next().unwrap();
-                let id = PackageId::Bundled(name);
+                let id = PackageId::Bundled(import_path);
                 paths.insert(path.to_owned(), id);
                 (id, vec![source.joined], Some(source))
             } else {
@@ -464,7 +474,7 @@ pub(crate) fn lower(
         // indexed by an already resolved nominal identity survive a file.
         table.record_base = table.fields.len();
         table.packages.clear();
-        table.bundled_fs = id == Some(PackageId::Bundled("fs"));
+        table.bundled_fs = id == Some(PackageId::Bundled("io/fs"));
         if table.bundled_fs {
             table.packages.insert("fs".into(), "fs".into());
         }
@@ -530,12 +540,12 @@ pub(crate) fn lower(
             .map_err(report)?;
         // Only the relevant bundled package can access these primitives.
         // Local packages with a matching last path component stay isolated.
-        if id == Some(PackageId::Bundled("maphash")) {
+        if id == Some(PackageId::Bundled("hash/maphash")) {
             let word = Integer::Uint64.ty();
             table.register("seedWord", &[], &[word]);
             table.register("checkSeed", &[(Mode::Value, word)], &[]);
         }
-        if id == Some(PackageId::Bundled("list")) {
+        if id == Some(PackageId::Bundled("container/list")) {
             table.register("newIdentity", &[], &[Integer::Uint64.ty()]);
         }
         if id == Some(PackageId::Bundled("strings")) {

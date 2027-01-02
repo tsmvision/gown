@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Template escaping checks
+
+Run the [two-package fixture](../tests/pass/go-template-escape.gown) at O0 and O2. Require `ok`, 277 acquisitions and releases and 16 resizes. Check [70,032 lines](standard-library.md#reproduce-the-template-escaping-comparison), the original text template suite, short and failed writes and the 19 tesc rejections across all four actions. [Compiler tests](../compiler/gownc/tests/template_escape.rs) check both import orders, profile limits, link symbols, alias diagnostics and private functions.
+
 ## Regular expression replacement checks
 
 Require `ok` from [the fixture](../tests/pass/go-regexp-replace.gown) at O0 and O2 with 155 acquisitions and releases and 37 resizes. Exercise byte inputs with NUL and invalid UTF-8, bound method callbacks, failed reloads, duplicate names and empty matches. [Compare 16,272 lines](standard-library.md#reproduce-the-regular-expression-replacement-comparison) and rerun the capture comparison. The 24 rerep cases must fail on all four actions. [Compiler tests](../compiler/gownc/tests/regexp_replace.rs) cover borrowed byte arguments and callback lifetimes.

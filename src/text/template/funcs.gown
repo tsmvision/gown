@@ -2,11 +2,12 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 src/pkg/text/template/funcs.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/text/template/funcs.go.
+// See src/slices/LICENSE and PATENTS.
 package template
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"html"
@@ -14,6 +15,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // HTMLEscape has no error result. Preserve the upstream write boundaries
@@ -32,9 +35,11 @@ func HTMLEscape(w &mut io.Writer, b &[]byte) {
 	tmp := make([]byte, 5)
 	for i := 0; i < len(b); i++ {
 		c := b[i]
-		if c != 34 && c != 39 && c != 38 && c != 60 && c != 62 { continue }
+		if c != 0 && c != 34 && c != 39 && c != 38 && c != 60 && c != 62 { continue }
 		write(w, b[last:i])
 		switch c {
+		case 0:
+			entity(w, &mut tmp, "�")
 		case 34:
 			entity(w, &mut tmp, "&#34;")
 		case 39:
@@ -53,4 +58,85 @@ func HTMLEscape(w &mut io.Writer, b &[]byte) {
 
 func HTMLEscapeString(s &string) string {
 	return html.EscapeString(s)
+}
+
+func HTMLEscaper(args ...string) string {
+	return HTMLEscapeString(strings.Join(args, ""))
+}
+
+func URLQueryEscaper(args ...string) string {
+	return url.QueryEscape(strings.Join(args, ""))
+}
+
+// Write a non-printable rune with the same minimum width as Go's %04X.
+// Keep the complete code point even for values above the BMP.
+func writeRuneEscape(w &mut io.Writer, tmp &mut []byte, r int) {
+	hex := "0123456789ABCDEF"
+	pos := 8
+	for pos > 4 || r != 0 {
+		pos--
+		tmp[pos] = hex[r%16]
+		r = r/16
+	}
+	tmp[pos-2] = 92
+	tmp[pos-1] = 117
+	write(w, tmp[pos-2:8])
+}
+
+// Keep the writer calls visible, including empty spans and the separate
+// high and low hex digits of ASCII control characters.
+func JSEscape(w &mut io.Writer, b &[]byte) {
+	last := 0
+	tmp := make([]byte, 8)
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+		if c >= 32 && c < 128 && c != 92 && c != 39 && c != 34 && c != 60 && c != 62 && c != 38 && c != 61 { continue }
+		write(w, b[last:i])
+		switch c {
+		case 92:
+			entity(w, &mut tmp, "\\\\")
+		case 39:
+			entity(w, &mut tmp, "\\'")
+		case 34:
+			entity(w, &mut tmp, "\\\"")
+		case 60:
+			entity(w, &mut tmp, "\\u003C")
+		case 62:
+			entity(w, &mut tmp, "\\u003E")
+		case 38:
+			entity(w, &mut tmp, "\\u0026")
+		case 61:
+			entity(w, &mut tmp, "\\u003D")
+		default:
+			if c < 128 {
+				entity(w, &mut tmp, "\\u00")
+				hex := "0123456789ABCDEF"
+				tmp[0] = hex[c/16]
+				tmp[1] = hex[c%16]
+				write(w, tmp[:1])
+				write(w, tmp[1:2])
+			} else {
+				r, size := utf8.DecodeRune(b[i:])
+				if unicode.IsPrint(r) {
+					write(w, b[i:i+size])
+				} else {
+					writeRuneEscape(w, &mut tmp, r)
+				}
+				i += size-1
+			}
+		}
+		last = i+1
+	}
+	write(w, b[last:])
+}
+
+func JSEscapeString(s &string) string {
+	src := bytes.NewBufferString(s)
+	var out strings.Builder
+	JSEscape(&mut out, src.Bytes())
+	return out.String()
+}
+
+func JSEscaper(args ...string) string {
+	return JSEscapeString(strings.Join(args, ""))
 }

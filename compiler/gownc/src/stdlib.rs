@@ -112,6 +112,7 @@ const PACKAGES: &[Entry] = &[
         source!("hash/maphash/maphash.gown", "hash/maphash/hash64.gown"),
     ),
     ("html", None),
+    ("html/template", source!("html/template/escape.gown")),
     ("io", None),
     (
         "io/fs",
