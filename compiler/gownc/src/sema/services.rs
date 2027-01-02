@@ -79,6 +79,22 @@ impl Table {
     }
     pub(super) fn sync_signatures(&mut self) {
         self.types.insert("sync.Locker".into(), interfaces::LOCKER);
+        self.types.insert("sync.Cond".into(), Ty::Cond);
+        self.register("sync.Cond.Wait", &[(Mode::Unique, Ty::Cond)], &[]);
+        for method in ["Signal", "Broadcast"] {
+            self.register(
+                &format!("sync.Cond.{method}"),
+                &[(Mode::Shared, Ty::Cond)],
+                &[],
+            );
+        }
+        for method in ["Lock", "Unlock"] {
+            self.register(
+                &format!("sync.condLocker.{method}"),
+                &[(Mode::Unique, Ty::CondLocker)],
+                &[],
+            );
+        }
         self.types.insert("sync.Once".into(), Ty::Once);
         self.types.insert("sync.Mutex".into(), Ty::Mutex);
         self.types.insert("sync.RWMutex".into(), Ty::RwMutex);
@@ -904,6 +920,103 @@ impl Builder<'_> {
             }
         }
         self.callback(arg, ty, explicit)
+    }
+
+    // A condition retains the underlying lock instead of storing a
+    // reference to an interface or an enclosing stack slot.
+    pub(super) fn new_cond(
+        &mut self,
+        mut args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !matches!(site, CallSite::Direct) {
+            return Err(at.error("E205", "bind a condition before scheduling work"));
+        }
+        if args.len() != 1 {
+            return Err(at.error("E102", "sync.NewCond expects one mutable lock"));
+        }
+        let (lock, kind) = self.borrow_argument(args.pop().unwrap(), Mode::Unique, None, false)?;
+        let symbol = match kind {
+            Ty::Mutex | Ty::RwMutex => "sync.NewCond",
+            Ty::ReadLocker => "sync.newReadCond",
+            Ty::CondLocker => "sync.newLinkedCond",
+            Ty::Interface(_) => {
+                return Err(at
+                    .error("E205", "a condition cannot retain a borrowed interface")
+                    .help("pass a concrete Mutex, RWMutex or read adapter"))
+            }
+            _ => {
+                return Err(at.error(
+                    "E102",
+                    "sync.NewCond requires a Mutex, RWMutex or a retained lock adapter",
+                ))
+            }
+        };
+        let t = self.temp();
+        self.emit(
+            at,
+            Action::Call(vec![(t, Ty::Cond)], symbol.into(), vec![lock]),
+        );
+        Ok(CallResult::Value(Operand::Temp(t), Ty::Cond))
+    }
+
+    pub(super) fn cond_field(&self, path: &Path) -> Option<Slot> {
+        if !matches!(&path.part,Part::Field(name) if name=="L") {
+            return None;
+        }
+        let slot = *self.vars.get(&path.name)?;
+        (self.out.locals[slot].ty == Ty::Cond).then_some(slot)
+    }
+
+    pub(super) fn cond_lock_argument(&self, slot: Slot, at: Span) -> Result<Argument> {
+        let local = &self.out.locals[slot];
+        if local.mode == Mode::Shared {
+            return Err(at
+                .error("E203", self.shared_write_message(slot))
+                .note(local.at, "read-only condition access starts here"));
+        }
+        Ok(Argument::Borrow(Place::local(slot), true, at))
+    }
+
+    pub(super) fn cond_locker_method(
+        &mut self,
+        slot: Slot,
+        name: &str,
+        args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !matches!(name, "Lock" | "Unlock") {
+            return Err(at.error("E101", format!("sync.Locker has no method '{name}'")));
+        }
+        if !args.is_empty() {
+            return Err(at.error("E102", format!("sync.Locker.{name} takes no arguments")));
+        }
+        let symbol = format!("sync.condLocker.{name}");
+        let operands = vec![self.cond_lock_argument(slot, at)?];
+        match site {
+            CallSite::Go(start) => {
+                return Err(start.error(
+                    "E207",
+                    "capture the condition in a worker before using its lock",
+                ))
+            }
+            CallSite::Defer if name == "Unlock" => {
+                let t = self.temp();
+                self.emit(
+                    at,
+                    Action::Call(vec![(t, Ty::CondLocker)], "sync.share".into(), operands),
+                );
+                let held = self.defer_local(Operand::Temp(t), Ty::CondLocker, at)?;
+                self.defer_call(symbol, vec![Argument::Borrow(held, true, at)], &[], at)?;
+            }
+            CallSite::Defer => {
+                return Err(at.error("E206", "acquire the lock before deferring Unlock"))
+            }
+            CallSite::Direct => self.emit(at, Action::Call(vec![], symbol, operands)),
+        }
+        Ok(CallResult::Void)
     }
 
     pub(super) fn invoke(

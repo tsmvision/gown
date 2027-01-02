@@ -539,6 +539,14 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Condition variables
+
+A [condition](../compiler/gownc/src/llvm/cond.ll) retains its associated lock and the original reader or writer mode. It carries its own reference count, metadata gate and issued and notified ticket counts. An extracted L handle retains the condition. A new condition made from that handle retains only the original lock and starts with no waiters.
+
+Wait reserves a ticket under the gate before releasing the associated lock. Signal advances the notified count by one when a waiter exists. Broadcast advances it to the current issued count. With no waiters neither operation stores credit for later calls. A waiter tests the signed difference between the notification count and its ticket to tolerate wraparound. The gate protects this comparison and publishes updates before a caller resumes. Tasks yield or pause without holding the gate. Each notified caller must reacquire the original lock before returning.
+
+The compiler follows known private lock modes through construction, direct L operations and Wait. An escaped handle, an unknown mutation or a worker capture invalidates this knowledge. Runtime release checks still reject missing locks or incompatible modes.
+
 ## Stored initializers and cached results
 
 An [initializer adapter](../compiler/gownc/src/llvm/oncefunc.rs) constructs a single allocation holding a reference count, a destructor, the Once phase, a typed entry point, the result cache and transferred captures. A wrapper copy or worker launch retains this allocation. A separate construction always has an independent phase and cache even when the entry point is shared. The compiler tracks the result types for every handle and rejects mismatched assignments.

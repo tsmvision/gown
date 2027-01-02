@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Mutex
+	c := sync.NewCond(&mut m)
+	c.L.Lock()
+	m.Unlock()
+	c.L.Unlock()
+}

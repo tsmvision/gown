@@ -4163,6 +4163,38 @@ A stored initializer captures values as a worker does. It copies scalars, retain
 
 For `start := sync.OnceFunc(f)`, use `start()`, `go start()`, `defer start()`, `group.Go(start)` or `setup.Do(start)`. An outer deferred call keeps the function bound at registration even if the local is reassigned. Gown does not replay recoverable panics.
 
+### Waiting on a condition
+
+Use `sync.NewCond(&mut m)` with a `sync.Mutex`, a `sync.RWMutex` or a local handle returned by `RLocker`. The condition retains the lock. `c.L.Lock()` and `c.L.Unlock()` operate on the same lock. Hold it while testing the condition and when calling `c.Wait()`.
+
+```gown
+package main
+
+import "sync"
+
+func main() {
+    var m sync.Mutex
+    c := sync.NewCond(&mut m)
+    result := make(chan int, 1)
+    var group sync.WaitGroup
+    c.L.Lock()
+    group.Go(func() {
+        c.L.Lock()
+        result <- 42
+        c.Signal()
+        c.L.Unlock()
+    })
+    for len(result) == 0 { c.Wait() }
+    println(<-result)
+    c.L.Unlock()
+    group.Wait()
+}
+```
+
+The example prints `42`. Wait registers the caller, unlocks, waits for a notification and reacquires the lock before returning. Check the condition in a loop because another task may have changed it. `Signal` wakes one registered waiter and `Broadcast` wakes all current waiters. A notification sent before registration has no effect. Either operation can run without the lock.
+
+Use `&mut sync.Cond` in a helper. Workers can capture a condition directly. The read-only field `L` can be bound with `lock := c.L` and passed through `&mut sync.Locker`. A condition requires a concrete retained lock at construction. An arbitrary borrowed Locker cannot supply that lifetime. Missing initialization or a provably unlocked Wait fails with `E210`. Invalid dynamic releases trap.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.
@@ -5795,7 +5827,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E207` — A detached call could outlive a borrowed argument.
 - `E208` — A send or close targets a known closed channel, or a close targets nil.
 - `E209` — A fixed slot may be empty or an owner literal is incomplete.
-- `E210` — A lock operation conflicts with its known state or a Once initializer captures its own receiver.
+- `E210` — A lock or condition operation conflicts with its known state or a Once initializer captures its own receiver.
 - `E301` — Unsupported C calling convention, signature or symbol.
 - `E302` — A runtime feature or profile is unavailable on this target.
 - `E303` — The worker signature, callee or profile does not support `go`.

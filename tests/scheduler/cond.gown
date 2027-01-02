@@ -1,0 +1,60 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/cond.go and cond_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	var m sync.Mutex
+	c := sync.NewCond(&mut m)
+	ready := make(chan int, 8)
+	awake := make(chan int, 8)
+	c.Signal()
+	c.Broadcast()
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			c.L.Lock()
+			ready <- 1
+			c.Wait()
+			if m.TryLock() { println("unlocked") }
+			awake <- i
+			c.L.Unlock()
+		})
+		<-ready
+		// Lock acquisition proves that this worker registered its wait.
+		m.Lock()
+		m.Unlock()
+	}
+	for i := 0; i < 4; i++ {
+		c.L.Lock()
+		if len(awake) != 0 { println("early"); return }
+		c.Signal()
+		if len(awake) != 0 { println("reacquire"); return }
+		c.L.Unlock()
+		if <-awake != i { println("order"); return }
+	}
+	c.Broadcast()
+	group.Wait()
+	if len(awake) != 4 { println("broadcast"); return }
+	for i := 0; i < 4; i++ { <-awake }
+	var rw sync.RWMutex
+	readLock := rw.RLocker()
+	readers := sync.NewCond(&mut readLock)
+	group.Go(func() {
+		readers.L.Lock()
+		ready <- 1
+		readers.Wait()
+		if rw.TryLock() || !rw.TryRLock() { println("mode") }
+		rw.RUnlock()
+		readers.L.Unlock()
+	})
+	<-ready
+	rw.Lock()
+	readers.Signal()
+	rw.Unlock()
+	group.Wait()
+	println("ok")
+}

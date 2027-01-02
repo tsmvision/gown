@@ -81,6 +81,8 @@ fn ty(t: Ty) -> String {
         | Ty::Mutex
         | Ty::RwMutex
         | Ty::Once
+        | Ty::Cond
+        | Ty::CondLocker
         | Ty::OnceFn(_)
         | Ty::ReadLocker
         | Ty::Request
@@ -327,6 +329,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if matches!(kind, Ty::OnceFn(_)) {
         return format!("call void @once.release(ptr {value})");
+    }
+    if matches!(kind, Ty::Cond | Ty::CondLocker) {
+        return format!("call void @cond.release(ptr {value})");
     }
     if kind == Ty::GroupTicket {
         return format!("call void @group.finish(ptr {value})");
@@ -1051,7 +1056,12 @@ done:
     } else {
         "sched_yield"
     };
-    let locks = uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
+    let conditions = uses(Ty::Cond)
+        || uses(Ty::CondLocker)
+        || calls("sync.NewCond")
+        || calls("sync.newReadCond")
+        || calls("sync.newLinkedCond");
+    let locks = conditions || uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
     let wrappers = calls("sync.onceNew");
     if uses(Ty::WaitGroup) || locks || uses(Ty::Once) || wrappers {
         if !channels {
@@ -1068,6 +1078,9 @@ done:
         if wrappers {
             header.push_str(include_str!("oncefunc.ll"));
             oncefunc::wrappers(&mut header, fs, &abi);
+        }
+        if conditions {
+            header.push_str(&include_str!("cond.ll").replace("HOST_YIELD", wait));
         }
         if locks {
             header.push_str(&include_str!("mutex.ll").replace("HOST_YIELD", wait));

@@ -37,4 +37,15 @@ func main() {
 	group.Done()
 	group.Go(func() {})
 	group.Wait()
+	var c sync.Cond = sync.NewCond(&mut m)
+	c.L.Lock()
+	group.Go(func() {
+		m.Lock()
+		c.Signal()
+		m.Unlock()
+	})
+	c.Wait()
+	c.L.Unlock()
+	group.Wait()
+	c.Broadcast()
 }

@@ -178,6 +178,7 @@ impl Builder<'_> {
                     | Ty::Mutex
                     | Ty::RwMutex
                     | Ty::ReadLocker
+                    | Ty::CondLocker
                     | Ty::Ticker
                     | Ty::Instant
                     | Ty::Location

@@ -1,0 +1,64 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/cond.go and cond_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func roundtrip(l &mut sync.Locker) {
+	l.Lock()
+	l.Unlock()
+}
+
+func wait(c &mut sync.Cond, ready chan int, awake chan int) {
+	c.L.Lock()
+	defer c.L.Unlock()
+	ready <- 1
+	c.Wait()
+	awake <- 1
+}
+
+func main() {
+	var m sync.Mutex
+	c := sync.NewCond(&mut m)
+	c.Signal()
+	c.Broadcast()
+	ready := make(chan int, 4)
+	awake := make(chan int, 4)
+	var group sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		group.Go(func() { wait(&mut c, ready, awake) })
+	}
+	for i := 0; i < 4; i++ { <-ready }
+	m.Lock()
+	if len(awake) != 0 { println("early"); return }
+	c.Signal()
+	m.Unlock()
+	<-awake
+	c.L.Lock()
+	if len(awake) != 0 { println("extra"); return }
+	c.Broadcast()
+	c.L.Unlock()
+	group.Wait()
+	if len(awake) != 3 { println("broadcast"); return }
+	lock := c.L
+	roundtrip(&mut lock)
+	other := sync.NewCond(&mut lock)
+	other.L.Lock()
+	if m.TryLock() { println("linked"); return }
+	other.L.Unlock()
+
+	var rw sync.RWMutex
+	writers := sync.NewCond(&mut rw)
+	writers.L.Lock()
+	if rw.TryRLock() { println("writer"); return }
+	writers.L.Unlock()
+	reader := rw.RLocker()
+	readers := sync.NewCond(&mut reader)
+	readers.L.Lock()
+	if !rw.TryRLock() || rw.TryLock() { println("reader"); return }
+	rw.RUnlock()
+	readers.L.Unlock()
+	println("ok")
+}

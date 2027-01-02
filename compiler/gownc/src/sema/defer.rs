@@ -99,7 +99,7 @@ impl Builder<'_> {
         Ok(())
     }
 
-    fn defer_local(&mut self, value: Operand, ty: Ty, at: Span) -> Result<Place> {
+    pub(super) fn defer_local(&mut self, value: Operand, ty: Ty, at: Span) -> Result<Place> {
         let name = format!("$defer{}", self.out.locals.len());
         let slot = self.declare(name, ty, Mode::Value, at)?;
         let place = Place::local(slot);
@@ -226,6 +226,7 @@ impl Builder<'_> {
                 | "sync.RWMutex.Unlock"
                 | "sync.RWMutex.RUnlock"
                 | "sync.rlocker.Unlock"
+                | "sync.condLocker.Unlock"
                 | "time.Timer.Stop"
                 | "time.Ticker.Stop"
                 | "bufio.Writer.Flush"

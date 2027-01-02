@@ -694,6 +694,8 @@ enum Fact {
     WaitCount(i64),
     // -1 is exclusive, zero is free, positive values count read locks.
     LockMode(i64),
+    // A condition created from a local exclusive lock shares its mode.
+    CondOn(Slot),
     // A token represents aliases of a handle. Closure is permanent even
     // when other tasks change the queue. Readiness is never a static fact.
     Channel(Temp),
@@ -2003,8 +2005,25 @@ impl State {
     ) -> Result<Option<(Slot, i64)>> {
         let [Argument::Borrow(p,true,_)] = args else { return Ok(None) };
         let slot = root(*p, loans).slot;
+        let (slot, name) = match self.locals.get(&slot) {
+            Some(Fact::CondOn(lock)) => (
+                *lock,
+                match name {
+                    "sync.condLocker.Lock" => "sync.Mutex.Lock",
+                    "sync.condLocker.Unlock" => "sync.Mutex.Unlock",
+                    _ => name,
+                },
+            ),
+            _ => (slot, name),
+        };
         let Some(Fact::LockMode(mode)) = self.locals.get(&slot) else { return Ok(None) };
         let next = match name {
+            "sync.Cond.Wait" if *mode == -1 => -1,
+            "sync.Cond.Wait" => {
+                return Err(at
+                    .error("E210", "sync.Cond.Wait requires its associated lock")
+                    .help("acquire the condition's L lock before calling Wait"))
+            }
             "sync.Mutex.Lock" | "sync.RWMutex.Lock" if *mode == 0 => -1,
             "sync.Mutex.Unlock" | "sync.RWMutex.Unlock" if *mode == -1 => 0,
             "sync.RWMutex.RLock" if *mode >= 0 => mode + 1,
@@ -2057,6 +2076,15 @@ impl State {
         use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
+            if name == "sync.NewCond" {
+                if let ([(t, Ty::Cond)], [Argument::Borrow(p, true, _)]) =
+                    (out.as_slice(), args.as_slice())
+                {
+                    let lock = root(*p, loans).slot;
+                    self.temps.insert(*t, Fact::CondOn(lock));
+                    return;
+                }
+            }
             if let Some((slot, delta)) = self.wait_delta(name, args, loans) {
                 if let Some(Fact::WaitCount(n)) = self.locals.get_mut(&slot) {
                     *n = n.saturating_add(delta);
@@ -2295,7 +2323,13 @@ impl State {
                         }))
                     }
                     Ty::WaitGroup => Fact::WaitCount(0),
-                    Ty::Mutex | Ty::RwMutex => Fact::LockMode(0),
+                    Ty::Mutex | Ty::RwMutex => {
+                        // The same declaration can start a fresh lock on
+                        // each iteration while a prior condition survives.
+                        self.locals
+                            .retain(|_, fact| !matches!(fact,Fact::CondOn(lock) if *lock==s));
+                        Fact::LockMode(0)
+                    }
                     Ty::Channel(_) => NilChannel,
                     Ty::Map(_) => Fact::empty_map(),
                     Ty::Owners(..) | Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => {
@@ -2684,6 +2718,16 @@ impl State {
                     if let Some(index) = p.index {
                         self.write_member(f, p, index, None);
                         continue;
+                    }
+                    // A helper or worker may use the associated lock via L.
+                    if f.locals[p.slot].ty == Ty::Cond {
+                        if let Some(&Fact::CondOn(lock)) = self.locals.get(&p.slot) {
+                            self.locals.remove(&lock);
+                        } else {
+                            // A branch can merge conditions with different locks.
+                            self.locals
+                                .retain(|_, fact| !matches!(fact, Fact::LockMode(_)));
+                        }
                     }
                     // A mutable call can invalidate every fact about the argument.
                     self.forget_extent(p.slot);

@@ -343,6 +343,8 @@ impl Table {
             Ty::Mutex => Some("sync.Mutex"),
             Ty::RwMutex => Some("sync.RWMutex"),
             Ty::Once => Some("sync.Once"),
+            Ty::Cond => Some("sync.Cond"),
+            Ty::CondLocker => Some("sync.condLocker"),
             Ty::ReadLocker => Some("sync.rlocker"),
             Ty::Row => Some("sql.Row"),
             Ty::Mux => Some("http.ServeMux"),
@@ -817,6 +819,8 @@ fn lower_declarations(
                         | Ty::Mutex
                         | Ty::RwMutex
                         | Ty::Once
+                        | Ty::Cond
+                        | Ty::CondLocker
                         | Ty::ReadLocker
                         | Ty::Location
                         | Ty::Instant
@@ -1157,7 +1161,8 @@ impl Builder<'_> {
                 &[a, b] => format!("func() ({}, {})", self.type_name(a), self.type_name(b)),
                 _ => unreachable!(),
             },
-            Ty::ReadLocker => "sync.Locker".into(),
+            Ty::Cond => "sync.Cond".into(),
+            Ty::CondLocker | Ty::ReadLocker => "sync.Locker".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
             Ty::Ticker => "time.Ticker".into(),
@@ -1461,6 +1466,11 @@ impl Builder<'_> {
             }
             Statement::Var(name, t, e) => {
                 let ty = self.table.resolve(&t, at)?;
+                if ty == Ty::Cond && e.is_none() {
+                    return Err(at
+                        .error("E210", "sync.Cond needs an associated lock")
+                        .help("initialize the condition with sync.NewCond(&mut lock)"));
+                }
                 let val = e.map(|e| self.expected(e, ty)).transpose()?;
                 let s = self.declare(name, ty, Mode::Value, at)?;
                 self.emit(
@@ -2121,6 +2131,14 @@ impl Builder<'_> {
         Ok(dest)
     }
     fn place(&mut self, path: Path, at: Span, borrow: bool) -> Result<Place> {
+        if self.cond_field(&path).is_some() {
+            return Err(at
+                .error(
+                    if borrow { "E102" } else { "E202" },
+                    "condition field L is a read-only lock handle",
+                )
+                .help("use c.L.Lock(), c.L.Unlock() or bind the handle with lock := c.L"));
+        }
         if self.timer_source(&path).is_some() {
             return Err(at
                 .error(
@@ -2675,6 +2693,15 @@ impl Builder<'_> {
                 if let Some(value) = self.table.constant(&path) {
                     return Ok((Operand::Literal(value.value), value.ty));
                 }
+                if let Some(slot) = self.cond_field(&path) {
+                    let lock = self.cond_lock_argument(slot, at)?;
+                    let t = self.temp();
+                    self.emit(
+                        at,
+                        Action::Call(vec![(t, Ty::CondLocker)], "sync.share".into(), vec![lock]),
+                    );
+                    return Ok((Operand::Temp(t), Ty::CondLocker));
+                }
                 if let Some(slot) = self.timer_source(&path) {
                     return Ok(self.timer_output(slot, at));
                 }
@@ -2866,7 +2893,7 @@ impl Builder<'_> {
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
                 }
-                if matches!(ty, Ty::Mutex | Ty::RwMutex | Ty::Once) {
+                if matches!(ty, Ty::Mutex | Ty::RwMutex | Ty::Once | Ty::Cond) {
                     return Err(at
                         .error(
                             "E205",
@@ -3328,6 +3355,13 @@ impl Builder<'_> {
                 name = self.methods[&slot].selector.clone();
             }
         }
+        if let Some(Receiver::Member(path)) = &recv {
+            if let Some(&slot) = self.vars.get(&path.0) {
+                if path.1 == "L" && self.out.locals[slot].ty == Ty::Cond {
+                    return self.cond_locker_method(slot, &name, args, at, site);
+                }
+            }
+        }
         if let Some(Receiver::Name(owner)) = &recv {
             if let Some(&slot) = self.vars.get(owner) {
                 match (self.out.locals[slot].ty, name.as_str()) {
@@ -3437,6 +3471,9 @@ impl Builder<'_> {
                 )
             {
                 return self.once_function(&name, args, at, site);
+            }
+            if package == "sync" && name == "NewCond" {
+                return self.new_cond(args, at, site);
             }
             if package == "time" && name == "AfterFunc" {
                 return self.after_func(args, at, site);

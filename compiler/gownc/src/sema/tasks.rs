@@ -680,7 +680,13 @@ impl Builder<'_> {
             }
             if matches!(
                 ty,
-                Ty::WaitGroup | Ty::Mutex | Ty::RwMutex | Ty::ReadLocker | Ty::Once
+                Ty::WaitGroup
+                    | Ty::Mutex
+                    | Ty::RwMutex
+                    | Ty::ReadLocker
+                    | Ty::Once
+                    | Ty::Cond
+                    | Ty::CondLocker
             ) {
                 // Retain the heap state while still in the parent. The
                 // child never receives a pointer to the enclosing slot.
@@ -842,7 +848,7 @@ impl Free<'_> {
                         }
                     }
                     Some(Receiver::Result(inner)) => self.expr(inner),
-                    Some(Receiver::Member(_)) => (),
+                    Some(Receiver::Member(path)) => self.use_name(&path.0, e.at),
                 }
                 self.exprs(args);
             }
