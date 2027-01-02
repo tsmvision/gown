@@ -59,4 +59,8 @@ func main() {
 	entries.LoadAndDelete(1)
 	entries.Delete(1)
 	entries.Clear()
+	var pool sync.Pool
+	pool.New = func() []byte { return make([]byte, 0, 16) }
+	data := pool.Get()
+	pool.Put(data)
 }

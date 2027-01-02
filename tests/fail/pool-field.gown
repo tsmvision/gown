@@ -1,0 +1,8 @@
+package main
+
+import "sync"
+
+func main() {
+	p := sync.Pool{Size: 3}
+	p.Get()
+}

@@ -694,6 +694,7 @@ enum Fact {
     WaitCount(i64),
     // -1 is exclusive, zero is free, positive values count read locks.
     LockMode(i64),
+    PoolFactory(bool),
     // A condition created from a local exclusive lock shares its mode.
     CondOn(Slot),
     // A token represents aliases of a handle. Closure is permanent even
@@ -2076,6 +2077,24 @@ impl State {
         use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
+            // A private pool keeps its factory across Get and Put. A
+            // mutable helper or a worker invalidates the fact below.
+            if let Some(Argument::Borrow(p, true, _)) = args.first() {
+                if matches!(
+                    name.as_str(),
+                    "sync.poolSet" | "sync.poolClear" | "sync.Pool.Get" | "sync.Pool.Put"
+                ) {
+                    let slot = root(*p, loans).slot;
+                    if let Some(Fact::PoolFactory(bound)) = self.locals.get_mut(&slot) {
+                        match name.as_str() {
+                            "sync.poolSet" => *bound = true,
+                            "sync.poolClear" => *bound = false,
+                            _ => (),
+                        }
+                    }
+                    return;
+                }
+            }
             if name == "sync.NewCond" {
                 if let ([(t, Ty::Cond)], [Argument::Borrow(p, true, _)]) =
                     (out.as_slice(), args.as_slice())
@@ -2323,6 +2342,7 @@ impl State {
                         }))
                     }
                     Ty::WaitGroup => Fact::WaitCount(0),
+                    Ty::SyncPool => Fact::PoolFactory(false),
                     Ty::Mutex | Ty::RwMutex => {
                         // The same declaration can start a fresh lock on
                         // each iteration while a prior condition survives.
@@ -2903,6 +2923,16 @@ impl State {
                     if !(0..=max).contains(&updated) {
                         return Err(at.error("E104", format!("{name} changes the manual counter from {n} to {updated}"))
                             .help("balance each Done with a prior Add and keep the counter between 0 and 2147483647"));
+                    }
+                }
+            }
+            if name == "sync.Pool.New" {
+                if let [Argument::Borrow(p, _, _)] = args.as_slice() {
+                    let slot = root(*p, loans).slot;
+                    if matches!(self.locals.get(&slot), Some(Fact::PoolFactory(false))) {
+                        return Err(at
+                            .error("E210", "sync.Pool.New has no assigned factory")
+                            .help("assign a func() []byte to New or use Get for an empty buffer"));
                     }
                 }
             }

@@ -1,0 +1,8 @@
+package main
+
+import "sync"
+
+func main() {
+	var p sync.Pool
+	p.New = func() int { return 3 }
+}

@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var p sync.Pool
+	x := []byte{2}
+	p.New = func() []byte { return x }
+}

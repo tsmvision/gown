@@ -1,0 +1,49 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/pool.go and pool_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+
+func fresh() []byte { return []byte{7} }
+
+func take(p &mut sync.Pool) []byte { return p.Get() }
+
+func main() {
+	var p sync.Pool
+	empty := p.Get()
+	if len(empty) != 0 || cap(empty) != 0 { println("zero"); return }
+	p.Put(nil)
+	p.Put(empty)
+	p.New = fresh
+	a := take(&mut p)
+	if len(a) != 1 || a[0] != 7 { println("new"); return }
+	a[0] = 42
+	p.Put(a)
+	b := p.New()
+	c := p.Get()
+	if b[0] != 7 || c[0] != 42 { println("cached"); return }
+	p.New = func() []byte { return make([]byte, 0, 12) }
+	d := p.Get()
+	if len(d) != 0 || cap(d) != 12 { println("factory"); return }
+	p.Put(d)
+	p.New = nil
+	e := p.Get()
+	if cap(e) != 12 { println("capacity"); return }
+	f := p.Get()
+	if cap(f) != 0 { println("cleared"); return }
+	for i := 0; i < 80; i++ {
+		p.Put([]byte{42})
+	}
+	for i := 0; i < 64; i++ {
+		item := p.Get()
+		if len(item) != 1 || item[0] != 42 { println("discard"); return }
+	}
+	last := p.Get()
+	if len(last) != 0 { println("limit"); return }
+	p.Put(c)
+	p.Put(b)
+	println("ok")
+}

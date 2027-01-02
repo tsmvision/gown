@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Buffer pools
+
+A [pool](../compiler/gownc/src/llvm/pool.ll) shares the reference count and metadata gate used by the other sync primitives. Its private state holds a lazily allocated array of 64 descriptors, a count and a static factory pointer. Put consumes an owned byte buffer. A null pointer carries no allocation and is ignored. If the array is full, Put releases the incoming allocation after unlocking. Otherwise it transfers the descriptor into the cache.
+
+Get removes a descriptor and clears its slot under the gate before returning the new owner. On an empty pool it copies the current factory pointer, releases the gate and only then calls the factory. No factory means a zero buffer. Direct New calls bypass the cache. The compiler rejects provably absent factories and validates the argument and return types. An unknown factory is checked at runtime. Worker publication retains the pool. The last release drains all remaining descriptors and frees the array and shared state.
+
 ## Concurrent integer maps
 
 A [sync.Map](../compiler/gownc/src/llvm/sync_map.ll) uses the shared reference count and metadata gate followed by the grouped map descriptor. A read on an uninitialized map returns a miss without allocating. A worker gets a retained handle before publication. Each update holds the gate across lookup, comparison and any change, including growth. Only the copied integer result and flag leave this critical section. Clear detaches the table while holding the gate and releases its storage after unlocking. The last handle drops any remaining table.

@@ -4054,6 +4054,29 @@ This prints `42`. Each comparison and update runs as one operation. `CompareAndD
 
 A worker capture retains the shared map. Pass `&sync.Map` for a lookup and `&mut sync.Map` for updates. Copying the map, letting a borrowed handle escape to a worker or reusing a moved value in a visitor fails during compilation. Dynamic keys and values from Go's `any` interface are outside this implementation.
 
+### Reusing byte buffers
+
+A `sync.Pool` holds spare owned byte buffers. `Put` transfers ownership. Use the buffer returned by `Get` and reset its contents as needed. When the pool is empty, `Get` calls the optional `New` function or returns a buffer of length and capacity zero. `Put(nil)` has no effect.
+
+```gown
+package main
+
+import "sync"
+
+func main() {
+    pool := sync.Pool{New: func() []byte { return make([]byte, 0, 16) }}
+    b := pool.Get()
+    b = append(b, 42)
+    pool.Put(b)
+    reused := pool.Get()
+    println(reused[0])
+}
+```
+
+The example prints `42` with one caller and one cached buffer. Multiple workers may share the pool. Never rely on the order or continued availability of stored buffers. Each pool caches up to 64 allocations. It releases overflow and drops unused buffers when the last handle goes away.
+
+You can also declare `var p sync.Pool` and assign `p.New = fresh` for a named `func() []byte` or a noncapturing literal. Set `p.New = nil` to clear the factory. A direct `p.New()` bypasses the cache. A statically known missing factory causes `E210`. An unresolved missing factory traps at the call. Using a buffer after `Put` fails with `E204`. Finish active borrows before returning a buffer.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

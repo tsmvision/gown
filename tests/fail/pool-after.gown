@@ -1,0 +1,10 @@
+package main
+
+import "sync"
+
+func main() {
+	var p sync.Pool
+	p.Get()
+	p.Put([]byte{1})
+	p.New()
+}

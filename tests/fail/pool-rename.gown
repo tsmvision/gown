@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var p sync.Pool
+	var n sync.Pool
+	p = n
+}

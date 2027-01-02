@@ -173,6 +173,7 @@ pub(crate) enum Ty {
     Cond,
     CondLocker,
     SyncMap,
+    SyncPool,
     // Local callable with an interned, copyable result signature.
     OnceFn(usize),
     ReadLocker,
@@ -532,6 +533,7 @@ impl Ty {
                 | Self::Cond
                 | Self::CondLocker
                 | Self::SyncMap
+                | Self::SyncPool
                 | Self::OnceFn(_)
                 | Self::ReadLocker
                 | Self::String

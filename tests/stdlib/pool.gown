@@ -1,0 +1,76 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/pool.go and pool_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+
+func fresh() []byte { return make([]byte, 0, 64) }
+
+func main() {
+	var p sync.Pool
+	p.Put(nil)
+	z := p.Get()
+	println(len(z))
+	println(cap(z))
+	p.New = fresh
+	for i := 0; i < 512; i++ {
+		a := p.Get()
+		println(len(a))
+		println(cap(a))
+		a = append(a, i%251)
+		p.Put(a)
+		b := p.New()
+		println(len(b))
+		println(cap(b))
+		c := p.Get()
+		println(len(c))
+		println(c[0])
+	}
+	p.New = func() []byte { return []byte{42} }
+	for n := 1; n <= 64; n++ {
+		for i := 0; i < n; i++ {
+			p.Put([]byte{i})
+		}
+		sum := 0
+		for i := 0; i < n; i++ {
+			item := p.Get()
+			sum += item[0]
+		}
+		println(sum)
+		next := p.Get()
+		println(next[0])
+	}
+	p.New = nil
+	empty := p.Get()
+	println(cap(empty))
+	parallel()
+}
+
+func parallel() {
+	p := sync.Pool{New: func() []byte { return []byte{1} }}
+	var group sync.WaitGroup
+	for i := 0; i < 8; i++ { p.Put([]byte{0}) }
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			for j := 0; j < 16; j++ {
+				x := p.Get()
+				x[0] = x[0]+1
+				p.Put(x)
+			}
+		})
+	}
+	group.Wait()
+	sum := 0
+	for i := 0; i < 8; i++ {
+		x := p.Get()
+		sum += x[0]
+	}
+	if sum != 128 { println("handoff"); return }
+	v := p.Get()
+	if v[0] != 1 { println("fallback"); return }
+	p.Put(v)
+	println("ok")
+}

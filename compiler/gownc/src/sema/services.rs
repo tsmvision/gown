@@ -79,6 +79,12 @@ impl Table {
     }
     pub(super) fn sync_signatures(&mut self) {
         self.types.insert("sync.Locker".into(), interfaces::LOCKER);
+        self.types.insert("sync.Pool".into(), Ty::SyncPool);
+        let pool = (Mode::Unique, Ty::SyncPool);
+        let bytes = Ty::Buffer(Element::Byte);
+        self.register("sync.Pool.Get", &[pool], &[bytes]);
+        self.register("sync.Pool.Put", &[pool, (Mode::Value, bytes)], &[]);
+        self.register("sync.Pool.New", &[(Mode::Shared, Ty::SyncPool)], &[bytes]);
         self.types.insert("sync.Map".into(), Ty::SyncMap);
         let read = (Mode::Shared, Ty::SyncMap);
         let write = (Mode::Unique, Ty::SyncMap);
@@ -644,6 +650,67 @@ impl Builder<'_> {
             _ => unreachable!(),
         };
         self.static_callback(arg, expected, message, explicit)
+    }
+
+    pub(super) fn pool_literal(
+        &mut self,
+        items: Vec<(String, Span, Expr)>,
+        at: Span,
+    ) -> Result<(Operand, Ty)> {
+        let slot = self.begin_literal(Ty::SyncPool, at);
+        let mut seen = None;
+        for (key, pos, value) in items {
+            if key != "New" {
+                return Err(pos.error("E101", format!("unknown sync.Pool field '{key}'")));
+            }
+            if let Some(first) = seen {
+                return Err(pos
+                    .error("E102", "duplicate Pool.New initializer")
+                    .note(first, "first initializer here"));
+            }
+            seen = Some(pos);
+            self.set_pool_factory(Argument::Borrow(Place::local(slot), true, pos), value, pos)?;
+        }
+        Ok((self.finish_literal(slot, at), Ty::SyncPool))
+    }
+
+    pub(super) fn pool_factory(&mut self, owner: String, value: Expr, at: Span) -> Result<()> {
+        let recv = Expr {
+            at,
+            kind: Value::Read(Path {
+                name: owner,
+                part: Part::Whole,
+            }),
+        };
+        let (receiver, _) = self.borrow_argument(recv, Mode::Unique, Some(Ty::SyncPool), true)?;
+        self.set_pool_factory(receiver, value, at)
+    }
+
+    fn set_pool_factory(&mut self, receiver: Argument, value: Expr, at: Span) -> Result<()> {
+        let mut args = vec![receiver];
+        let op = if matches!(value.kind, Value::Nil) {
+            "sync.poolClear"
+        } else {
+            if let Value::Read(Path {
+                name,
+                part: Part::Whole,
+            }) = &value.kind
+            {
+                if self.vars.contains_key(name) {
+                    return Err(value
+                        .at
+                        .error("E102", "Pool.New needs a function returning []byte"));
+                }
+            }
+            let signature = Signature {
+                args: vec![],
+                ret: vec![Ty::Buffer(Element::Byte)],
+            };
+            args.push(self.static_callback(value, signature, "func() []byte", None)?);
+            "sync.poolSet"
+        };
+        self.emit(at, Action::Call(vec![], op.into(), args));
+        Ok(())
     }
 
     pub(super) fn static_callback(

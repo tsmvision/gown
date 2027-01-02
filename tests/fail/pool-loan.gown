@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+func main() {
+	var p sync.Pool
+	x := []byte{1}
+	r := &x
+	p.Put(x)
+	println(r[0])
+}

@@ -345,6 +345,7 @@ impl Table {
             Ty::Once => Some("sync.Once"),
             Ty::Cond => Some("sync.Cond"),
             Ty::SyncMap => Some("sync.Map"),
+            Ty::SyncPool => Some("sync.Pool"),
             Ty::CondLocker => Some("sync.condLocker"),
             Ty::ReadLocker => Some("sync.rlocker"),
             Ty::Row => Some("sql.Row"),
@@ -823,6 +824,7 @@ fn lower_declarations(
                         | Ty::Cond
                         | Ty::CondLocker
                         | Ty::SyncMap
+                        | Ty::SyncPool
                         | Ty::ReadLocker
                         | Ty::Location
                         | Ty::Instant
@@ -1165,6 +1167,7 @@ impl Builder<'_> {
             },
             Ty::Cond => "sync.Cond".into(),
             Ty::SyncMap => "sync.Map".into(),
+            Ty::SyncPool => "sync.Pool".into(),
             Ty::CondLocker | Ty::ReadLocker => "sync.Locker".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
@@ -1510,6 +1513,12 @@ impl Builder<'_> {
                 }
             }
             Statement::Assign(path, e) => {
+                if matches!(&path.part,Part::Field(field) if field=="New")
+                    && matches!(self.vars.get(&path.name),Some(&s) if self.out.locals[s].ty==Ty::SyncPool)
+                {
+                    self.pool_factory(path.name, e, at)?;
+                    return Ok(false);
+                }
                 if let Some((s, ty, key)) = self.map_path(&path, at, true)? {
                     // A named key stays available to the RHS until the store.
                     let (key, v) = if matches!(
@@ -2898,7 +2907,7 @@ impl Builder<'_> {
                 }
                 if matches!(
                     ty,
-                    Ty::Mutex | Ty::RwMutex | Ty::Once | Ty::Cond | Ty::SyncMap
+                    Ty::Mutex | Ty::RwMutex | Ty::Once | Ty::Cond | Ty::SyncMap | Ty::SyncPool
                 ) {
                     return Err(at
                         .error(
@@ -3070,6 +3079,9 @@ impl Builder<'_> {
             }
             Value::Record(name, items) => {
                 let ty = self.table.resolve(&Type::Named(name), at)?;
+                if ty == Ty::SyncPool {
+                    return self.pool_literal(items, at);
+                }
                 if ty.record_id().is_none() {
                     return Err(
                         at.error("E102", "a struct literal requires a declared struct type")
@@ -3660,6 +3672,11 @@ impl Builder<'_> {
                     }),
                 },
             )
+        }
+        // A nil Pool.Put is a no-op, but its receiver still needs normal
+        // borrow checking. Pass the zero buffer only for this selector.
+        if name == "sync.Pool.Put" && args.len() == 2 && matches!(args[1].kind, Value::Nil) {
+            args[1].kind = Value::Buffer(Element::Byte, vec![]);
         }
         // Only the actual bufio selectors carry split behavior. Never accept
         // user-supplied mode numbers or fields on a shadowing local.

@@ -84,6 +84,7 @@ fn ty(t: Ty) -> String {
         | Ty::Cond
         | Ty::CondLocker
         | Ty::SyncMap
+        | Ty::SyncPool
         | Ty::OnceFn(_)
         | Ty::ReadLocker
         | Ty::Request
@@ -333,6 +334,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if matches!(kind, Ty::Cond | Ty::CondLocker) {
         return format!("call void @cond.release(ptr {value})");
+    }
+    if kind == Ty::SyncPool {
+        return format!("call void @sync.pool.release(ptr {value})");
     }
     if kind == Ty::SyncMap {
         return format!("call void @sync.map.release(ptr {value})");
@@ -1074,12 +1078,16 @@ done:
         || calls("sync.newLinkedCond");
     let locks = conditions || uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
     let wrappers = calls("sync.onceNew");
-    if uses(Ty::WaitGroup) || sync_maps || locks || uses(Ty::Once) || wrappers {
+    if uses(Ty::WaitGroup) || sync_maps || uses(Ty::SyncPool) || locks || uses(Ty::Once) || wrappers
+    {
         if !channels {
             writeln!(header, "declare i32 @{yield_fn}()").unwrap();
         }
         let wait = if pool { "gown_task_pause" } else { yield_fn };
         header.push_str(&include_str!("sync.ll").replace("HOST_YIELD", wait));
+        if uses(Ty::SyncPool) {
+            header.push_str(include_str!("pool.ll"));
+        }
         if uses(Ty::WaitGroup) {
             header.push_str(&include_str!("group.ll").replace("HOST_YIELD", wait));
         }
