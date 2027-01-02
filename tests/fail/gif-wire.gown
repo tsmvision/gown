@@ -1,0 +1,13 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/gif"
+)
+
+func main() {
+	data := []byte{137, 80}
+	r := bytes.NewReader(data)
+	gif.Decode(&mut data)
+}

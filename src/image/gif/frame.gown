@@ -1,0 +1,115 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Collect one sub-block sequence. Keep the start of its last block to
+// distinguish padding inside a block from surplus blocks after the end code.
+func readBlocks(src &mut io.Reader, tmp &mut []byte, buf &mut bytes.Buffer) (int, error) {
+	last := 0
+	for {
+		n, err := readByte(src, tmp)
+		if err != nil { return 0, err }
+		if n == 0 { break }
+		last = buf.Len()
+		if last > MaxDataBytes-n { return 0, errors.New("gif: image data limit") }
+		err = exact(src, &mut tmp[:n])
+		if err != nil { return 0, err }
+		buf.Write(tmp[:n])
+	}
+	return last, nil
+}
+
+func expand(data &[]byte, last, width int, pix &mut []byte, tmp &mut []byte) error {
+	r := bytes.NewReader(data)
+	z := lzw.NewReader(&mut r, lzw.LSB, width)
+	err := exact(&mut z, pix)
+	if err != nil { z.Close(); return err }
+	n, more := z.Read(&mut tmp[:1])
+	z.Close()
+	if n != 0 { return errors.New("gif: too much image data") }
+	if !errors.Is(more, io.EOF) && !errors.Is(more, io.ErrUnexpectedEOF) {
+		if more != nil { return more }
+		return errors.New("gif: missing end of image")
+	}
+	consumed := len(data)-r.Len()
+	if consumed < last || (consumed == last && r.Len() > 1) { return errors.New("gif: too much image data") }
+	return nil
+}
+
+func uninterlace(p &mut image.Paletted) {
+	r := p.Bounds()
+	width := r.Dx()
+	height := r.Dy()
+	dest := make([]byte, len(p.Pix))
+	src := &p.Pix
+	pos := 0
+	for pass := 0; pass < 4; pass++ {
+		start := 0
+		step := 8
+		if pass == 1 { start = 4 }
+		if pass == 2 { start = 2; step = 4 }
+		if pass == 3 { start = 1; step = 2 }
+		for y := start; y < height; y += step {
+			copy(&mut dest[y*width:(y+1)*width], src[pos:pos+width])
+			pos += width
+		}
+	}
+	p.Pix = dest
+}
+
+func readImage(d &decoder, src &mut io.Reader, tmp &mut []byte) (image.Paletted, error) {
+	err := exact(src, &mut tmp[:9])
+	if err != nil { return image.Paletted{}, err }
+	x := word(tmp, 0)
+	y := word(tmp, 2)
+	w := word(tmp, 4)
+	h := word(tmp, 6)
+	flags := tmp[8]
+	if x+w > d.width || y+h > d.height { return image.Paletted{}, errors.New("gif: frame bounds larger than image bounds") }
+	if w*h > MaxPixels { return image.Paletted{}, errors.New("gif: pixel limit") }
+	var pal color.Palette
+	if flags&128 != 0 {
+		table, problem := colorTable(src, flags)
+		if problem != nil { return image.Paletted{}, problem }
+		pal = colors(table, d.transparent)
+	} else {
+		if len(d.table) == 0 { return image.Paletted{}, errors.New("gif: no color table") }
+		pal = colors(d.table, d.transparent)
+	}
+	bits, bad := readByte(src, tmp)
+	if bad != nil { return image.Paletted{}, bad }
+	if bits < 2 || bits > 8 { return image.Paletted{}, errors.New("gif: pixel size in decode out of range") }
+	var buf bytes.Buffer
+	last, problem := readBlocks(src, tmp, &mut buf)
+	if problem != nil { return image.Paletted{}, problem }
+	n := pal.Len()
+	p := image.NewPaletted(image.Rect(x, y, x+w, y+h), pal)
+	err = expand(buf.Bytes(), last, bits, &mut p.Pix, tmp)
+	if err != nil { return image.Paletted{}, err }
+	if n < 256 {
+		pix := &p.Pix
+		for i := 0; i < len(pix); i++ {
+			if pix[i] >= n { return image.Paletted{}, errors.New("gif: invalid pixel value") }
+		}
+	}
+	if flags&64 != 0 { uninterlace(&mut p) }
+	return p, nil
+}
+
+func Decode(src &mut io.Reader) (image.Paletted, error) {
+	var d decoder
+	tmp := make([]byte, 256)
+	err := readHeader(&mut d, src, &mut tmp)
+	if err != nil { return image.Paletted{}, err }
+	for {
+		label, problem := readByte(src, &mut tmp)
+		if problem != nil { return image.Paletted{}, problem }
+		if label == 44 { return readImage(d, src, &mut tmp) }
+		if label == 59 { break }
+		if label != 33 { return image.Paletted{}, errors.New("gif: unknown block type") }
+		err = extension(&mut d, src, &mut tmp)
+		if err != nil { return image.Paletted{}, err }
+	}
+	return image.Paletted{}, errors.New("gif: missing image data")
+}

@@ -1,0 +1,16 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/gif"
+)
+
+func main() {
+	data := []byte{137, 80}
+	r := bytes.NewReader(data)
+	p, err := gif.Decode(&mut r)
+	v := &p.Pix
+	p.SetColorIndex(1, 1, 1)
+	println(len(v))
+}

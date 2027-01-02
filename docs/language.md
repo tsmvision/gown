@@ -1869,6 +1869,31 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Reading a GIF
+
+Use `gif.DecodeConfig(&mut r)` to read GIF87a or GIF89a dimensions and the global palette. Use `gif.Decode(&mut r)` from the beginning of the stream to get the first frame as an owned image.Paletted.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/hex"
+    "image/gif"
+)
+
+func main() {
+    data, bad := hex.DecodeString("474946383961020001008000001020304050602c0000000002000100000202440a003b")
+    if bad != nil { return }
+    r := bytes.NewReader(data)
+    p, err := gif.Decode(&mut r)
+    if err != nil { return }
+    println(int(p.ColorIndexAt(1, 0)))
+}
+```
+
+This prints `1`. Decode stops after the first frame's data blocks. It preserves the frame offset within the logical screen, applies local palettes and transparency and reorders interlaced rows. Read the returned palette through `t := &p.Palette`. Inspect the error before accessing a frame. A failed read returns an empty result. A frame is limited to gif.MaxPixels (16,777,216 pixels) and gif.MaxDataBytes (67,108,864 compressed bytes).
+
 ## Writing PNG files
 
 Use `png.Encode(&mut dst, src)` for a borrowed image.Image. Pass an io.Writer by exclusive reference. Check the returned error before reading the output.

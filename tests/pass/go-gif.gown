@@ -1,0 +1,64 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"image"
+	"image/gif"
+)
+
+func decode(s &string) image.Paletted {
+	wire, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture") }
+	r := bytes.NewReader(wire)
+	p, err := gif.Decode(&mut r)
+	if err != nil || r.Len() != 1 { println("decode") }
+	return p
+}
+
+func reject(s &string) {
+	wire, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture") }
+	r := bytes.NewReader(wire)
+	p, err := gif.Decode(&mut r)
+	if err == nil || len(p.Pix) != 0 { println("invalid") }
+}
+
+func main() {
+	wire, problem := hex.DecodeString("474946383961020001008000001020304050602c0000000002000100000202440a003b")
+	if problem != nil { return }
+	r := bytes.NewReader(wire)
+	cfg, err := gif.DecodeConfig(&mut r)
+	if err != nil || cfg.Width != 2 || cfg.Height != 1 || cfg.ColorModel != "Palette" || r.Len() != 16 { println("header") }
+	t := &cfg.Palette
+	fg, ok := t.At(1)
+	if !ok || fg.R != 16448 || fg.G != 20560 || fg.B != 24672 || fg.A != 65535 { println("color") }
+	p := decode("4749463839610200010080000010203040506021f90401000001002c0000000002000100000202440a003b")
+	if p.Opaque() || p.ColorIndexAt(1, 0) != 1 { println("index") }
+	c := p.At(1, 0)
+	if c.A != 0 { println("alpha") }
+	local := decode("474946383961020001000000002c0000000002000100801020304050600202440a003b")
+	a := local.At(1, 0)
+	if !local.Opaque() || a.R != fg.R { println("local") }
+	offset := decode("474946383761020001008000001020304050602c01000000010001000002024401003b")
+	b := offset.Bounds()
+	lo := b.Min
+	if lo.X != 1 || b.Dx() != 1 || !offset.Opaque() { println("offset") }
+	long := decode("4749463839610200010080000010203040506021f90401000005002c0000000002000100000202440a003b")
+	table := &long.Palette
+	q, found := table.At(5)
+	if !found || table.Len() != 6 || q.A != 0 { println("extended") }
+	reject("464946383961020001008000001020304050602c0000000002000100000202440a003b")
+	reject("474946383961020001000000002c0000000002000100000202440a003b")
+	reject("474946383961020001008000001020304050602c000000000200010000020244")
+	reject("474946383961020001008000001020304050602c0000000003000100000202440a003b")
+	reject("474946383961020001008000001020304050602c0000000002000100000202840a003b")
+	reject("474946383961020001008000001020304050602c0000000002000100000202440a020102003b")
+	reject("4749463839610200010080000010203040506021f90301000001002c0000000002000100000202440a003b")
+	reject("474946383961ffffffff8000001020304050602c00000000ffffffff00")
+	println("ok")
+}

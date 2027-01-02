@@ -1,0 +1,148 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/reader.go.
+// See src/slices/LICENSE and PATENTS.
+package gif
+
+import (
+	"bytes"
+	"compress/lzw"
+	"encoding/binary"
+	"errors"
+	"image"
+	"image/color"
+	"io"
+)
+
+const (
+	DisposalNone = 1
+	DisposalBackground = 2
+	DisposalPrevious = 3
+	MaxPixels = 16777216
+	MaxDataBytes = 67108864
+)
+
+type decoder struct {
+	width int
+	height int
+	table []byte
+	background int
+	loop int
+	delay int
+	disposal int
+	transparent int
+}
+
+func exact(src &mut io.Reader, buf &mut []byte) error {
+	_, err := io.ReadFull(src, buf)
+	if errors.Is(err, io.EOF) { return io.ErrUnexpectedEOF }
+	return err
+}
+
+func readByte(src &mut io.Reader, tmp &mut []byte) (int, error) {
+	err := exact(src, &mut tmp[:1])
+	return tmp[0], err
+}
+
+func word(p &[]byte, i int) int {
+	return int(binary.LittleEndian.Uint16(p[i:]))
+}
+
+func colorTable(src &mut io.Reader, flags int) ([]byte, error) {
+	size := 3*(2<<(flags&7))
+	raw := make([]byte, size)
+	err := exact(src, &mut raw)
+	return raw, err
+}
+
+func colors(table &[]byte, transparent int) color.Palette {
+	n := len(table)/3
+	if transparent >= n { n = transparent+1 }
+	p := color.NewPalette(n)
+	for i := 0; i < len(table)/3; i++ {
+		if i != transparent {
+			c := color.RGBA{R: uint8(table[3*i]), G: uint8(table[3*i+1]), B: uint8(table[3*i+2]), A: 255}
+			p.Set(i, c)
+		}
+	}
+	return p
+}
+
+func readHeader(d &mut decoder, src &mut io.Reader, tmp &mut []byte) error {
+	err := exact(src, &mut tmp[:13])
+	if err != nil { return err }
+	if tmp[0] != 71 || tmp[1] != 73 || tmp[2] != 70 || tmp[3] != 56 ||
+		(tmp[4] != 55 && tmp[4] != 57) || tmp[5] != 97 {
+		return errors.New("gif: cannot recognize format")
+	}
+	d.width = word(tmp, 6)
+	d.height = word(tmp, 8)
+	d.loop = -1
+	d.transparent = -1
+	if tmp[10]&128 != 0 {
+		d.background = tmp[11]
+		table, problem := colorTable(src, tmp[10])
+		if problem != nil { return problem }
+		d.table = table
+	}
+	return nil
+}
+
+func config(d &decoder) image.Config {
+	return image.Config{ColorModel: "Palette", Width: d.width, Height: d.height, Palette: colors(d.table, -1)}
+}
+
+func DecodeConfig(src &mut io.Reader) (image.Config, error) {
+	var d decoder
+	tmp := make([]byte, 13)
+	err := readHeader(&mut d, src, &mut tmp)
+	if err != nil { return image.Config{}, err }
+	return config(d), nil
+}
+
+func graphicControl(d &mut decoder, src &mut io.Reader, tmp &mut []byte) error {
+	err := exact(src, &mut tmp[:6])
+	if err != nil { return err }
+	if tmp[0] != 4 { return errors.New("gif: invalid graphic control extension block size") }
+	if tmp[5] != 0 { return errors.New("gif: invalid graphic control extension block terminator") }
+	d.disposal = (tmp[1]>>2)&7
+	d.delay = word(tmp, 2)
+	if tmp[1]&1 != 0 { d.transparent = tmp[4] }
+	return nil
+}
+
+func loopApplication(p &[]byte) bool {
+	// NETSCAPE2.0
+	return p[0] == 78 && p[1] == 69 && p[2] == 84 && p[3] == 83 &&
+		p[4] == 67 && p[5] == 65 && p[6] == 80 && p[7] == 69 &&
+		p[8] == 50 && p[9] == 46 && p[10] == 48
+}
+
+func extension(d &mut decoder, src &mut io.Reader, tmp &mut []byte) error {
+	code, err := readByte(src, tmp)
+	if err != nil { return err }
+	if code == 249 { return graphicControl(d, src, tmp) }
+	size := 0
+	if code == 1 {
+		size = 13
+	} else if code == 255 {
+		n, problem := readByte(src, tmp)
+		if problem != nil { return problem }
+		size = n
+	} else if code != 254 { return errors.New("gif: unknown extension") }
+	if size != 0 {
+		err = exact(src, &mut tmp[:size])
+		if err != nil { return err }
+	}
+	app := code == 255 && size == 11 && loopApplication(tmp)
+	for {
+		length, bad := readByte(src, tmp)
+		if bad != nil { return bad }
+		if length == 0 { break }
+		err = exact(src, &mut tmp[:length])
+		if err != nil { return err }
+		if app && length == 3 && tmp[0] == 1 { d.loop = word(tmp, 1) }
+		app = false
+	}
+	return nil
+}

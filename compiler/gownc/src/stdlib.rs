@@ -189,6 +189,10 @@ const PACKAGES: &[Entry] = &[
         source!("image/draw/draw.gown", "image/draw/floyd.gown"),
     ),
     (
+        "image/gif",
+        source!("image/gif/reader.gown", "image/gif/frame.gown"),
+    ),
+    (
         "image/png",
         source!(
             "image/png/reader.gown",

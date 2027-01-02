@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## GIF frame checks
+
+[The native fixture](../tests/pass/go-gif.gown) checks header length, global and local tables, transparent index extension, frame offsets, bad bounds, invalid LZW padding and the frame pixel limit. Expect 83 acquisitions and releases. [Compiler tests](../compiler/gownc/tests/gif.rs) cover aliases, profiles, image ownership and 14 rejected programs. Run the [comparison](standard-library.md#reproduce-the-gif-comparison) after changing color tables, sub-blocks or interlacing.
+
 ## PNG output checks
 
 [The fixture](../tests/pass/go-pngencode.gown) round-trips hidden color, alpha and packed indices. It checks short writes, an injected failure at each of nine writes, an empty image and an invalid index. Expect 231 acquisitions and releases. [Compiler checks](../compiler/gownc/tests/pngencode.rs) cover aliases, allocation profiles, last-use borrows and 12 rejected programs. Use the [Go reader and writer](standard-library.md#reproduce-the-png-writing-comparison) to check the same pixels and raw scanlines independently.
