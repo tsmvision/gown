@@ -1,0 +1,9 @@
+package main
+import j "encoding/json/jsontext"
+func main() {
+	var v j.Value
+	b := []byte{49}
+	r := &mut v
+	println(v.String())
+	r.Indent()
+}

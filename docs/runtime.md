@@ -86,6 +86,14 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Canonical JSON storage
+
+[Canonicalize](../src/encoding/json/jsontext/canonical.gown) validates the complete input and builds a temporary result. Decimal conversion uses the std services. Two explicit stacks store object boundaries and member positions. When an object closes, sort indices by the decoded UTF-16 key bytes. Objects already in order skip the final copy. A reordered object occupies the same byte range, so outer offsets remain valid. Assign the completed result only after success. Repeated sorting of nested objects can copy a value once per enclosing object.
+
+## Raw JSON value storage
+
+A [JSON value](../src/encoding/json/jsontext/value.gown) owns a byte buffer and remembers whether any nonempty input has been stored. A fresh value marshals as null. Reloading it after a nonempty value can produce an empty but present encoding. The validation pass compacts input into scratch space. A second pass decodes and minimally quotes strings. Each object receives its opening byte offset as an identifier. A map holds the identifier and quoted name together, so an escaped NUL cannot terminate a key and equal names in distinct objects remain independent. The scanner and this pass each use an explicit stack. Scratch storage grows with the document and its decoded names. A failed format preserves the original owner.
+
 ## JSON string buffers
 
 [JSON string quoting](../src/encoding/json/jsontext/quote.gown) transfers the destination owner on entry, even when the operation fails. The byte source stays shared. The text wrappers copy a string into a local buffer before invoking the byte path. The decoder reads up to six bytes of lookahead per UTF-16 unit. When the second unit is malformed, it emits U+FFFD for the first and resumes at the second. A truncated but otherwise possible pair returns the replacement with `io.ErrUnexpectedEOF`. Invalid UTF-8 in a complete string produces replacement bytes and an error. Syntax errors can supersede earlier encoding errors.

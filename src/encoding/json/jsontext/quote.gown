@@ -7,8 +7,13 @@ package jsontext
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )

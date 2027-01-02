@@ -1,0 +1,62 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/jsontext/value_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"fmt"
+)
+
+func inspect(src &[]byte) {
+	var v jsontext.Value
+	v.UnmarshalJSON(src)
+	f := v.Clone()
+	c := v.Clone()
+	ind := v.Clone()
+	a, err := jsontext.AppendFormat([]byte{33}, src)
+	fmt.Print(v.Kind(), " ", v.IsValid(), " ", err == nil, " ", hex.EncodeToString(a))
+	fail := f.Format()
+	g, _ := f.MarshalJSON()
+	fmt.Print(" ", fail == nil, " ", hex.EncodeToString(g))
+	compact := c.Compact()
+	h, _ := c.MarshalJSON()
+	fmt.Print(" ", compact == nil, " ", hex.EncodeToString(h))
+	indent := ind.Indent()
+	i, _ := ind.MarshalJSON()
+	raw, _ := v.MarshalJSON()
+	fmt.Println(" ", indent == nil, " ", hex.EncodeToString(i), " ", hex.EncodeToString(raw))
+}
+
+func sample(s &string) {
+	b := bytes.NewBufferString(s)
+	inspect(b.Bytes())
+}
+
+func main() {
+	for a := 0; a < 256; a++ {
+		for b := 0; b < 256; b++ {
+			src := []byte{34, 0, 0, 34}
+			src[1] = a
+			src[2] = b
+			inspect(src)
+		}
+	}
+	values := []string{"", " ", "null", "true", "false", "nil", "n", "f", "t", "00", "-0", "1e+123456", "-", "0.000e-9", "1E30", "1.", ".0", "3.33", "5 5", "[]", "{}", "[", "}", "]", "\"\\u0000\"", "\"\\/\\t\\\\\\\"\"", "\"\\ud800\"", "\"\\udc00\"", "\"\\ud840\\udc00\"", "\"<>&λ\"", "[0, {}]", "{\"a\":1, \"a\":2}", "{\"a\": {\"a\":2}}", "[{\"a\":1},{\"a\":2}]", "{ \"a\":1, \"\\u0061\": 2 }", "{\"\\u0000\":1,\"\\u0000\":2}"}
+	for _, s := range values {
+		sample(s)
+		sample(" \t"+s+" \r\n")
+		sample("[ "+s+" ]")
+		sample("{ \"x\" : "+s+" }")
+	}
+	keys := []string{"x", "\\u0078", "X", "\\u0058", "/", "\\/", "\\u002f", "\\u002F", "\\u0000", "", "日", "\\u65E5", "😀", "\\uD83D\\ude00", "\\uD800"}
+	for _, a := range keys {
+		for _, b := range keys {
+			sample("{\""+a+"\":0,\""+b+"\":1}")
+			sample("{\""+a+"\":{\""+b+"\":1}}")
+		}
+	}
+}

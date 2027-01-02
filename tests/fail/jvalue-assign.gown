@@ -1,0 +1,7 @@
+package main
+import j "encoding/json/jsontext"
+func main() {
+	var v j.Value
+	b := []byte{49}
+	out := v.MarshalJSON()
+}

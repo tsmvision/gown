@@ -86,6 +86,8 @@ CASES = [
     ("tests/pass/go-regexp-replace.gown", "acquired=155 released=155 resized=37", False),
     ("tests/pass/go-template-escape.gown", "acquired=277 released=277 resized=16", False),
     ("tests/pass/go-jsontext-quote.gown", "acquired=72 released=72 resized=38", False),
+    ("tests/pass/go-jsontext-value.gown", "acquired=440 released=440 resized=172", False),
+    ("tests/pass/go-jsontext-canonical.gown", "acquired=935 released=935 resized=289", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),
@@ -211,6 +213,29 @@ func main() {
             if result != expected:
                 raise SystemExit(f"embedded metadata {size} {level}: expected {expected!r}, got {result!r}")
     print("Embedded metadata O0/O2: one 12-byte name for both 0 and 65537 bytes")
+
+
+def check_json_float_width(work):
+    path, ir, exe = [work / name for name in ("width.gown", "width.ll", "width")]
+    path.write_text("""package main
+import "encoding/json/jsontext"
+extern "C" { func external_bound(n int) int }
+func main() {
+    var dst []byte
+    result := jsontext.AppendFloat(dst, 1.5, external_bound(33))
+    println(len(result))
+}
+""")
+    code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
+                                   text=True, timeout=40)
+    ir.write_text(instrument(code))
+    for level in ("-O0", "-O2"):
+        subprocess.run([CLANG, level, "-Wno-override-module", ir, ROOT / "tests/memory.c",
+                        "-o", exe], check=True, timeout=30)
+        p = subprocess.run([exe], text=True, capture_output=True, timeout=10)
+        if p.returncode != 77 or p.stdout.strip() != "acquired=0 released=0 resized=0":
+            raise SystemExit(f"jsontext.AppendFloat width {level}: expected trap before allocation, got {p}")
+    print("JSON float widths O0/O2: invalid dynamic width trapped before allocation")
 
 
 def check_byte_search(work):
@@ -419,6 +444,7 @@ def run():
         check_workers(path)
         check_parked_cleanup(path)
         check_metadata_size(path)
+        check_json_float_width(path)
         check_byte_search(path)
         check_slice_bounds(path)
         check_slice_edits(path)

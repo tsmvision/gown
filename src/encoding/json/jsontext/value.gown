@@ -1,0 +1,166 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/jsontext/value.go and token.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	KindInvalid = 0
+	KindNull = 110
+	KindFalse = 102
+	KindTrue = 116
+	KindString = 34
+	KindNumber = 48
+	KindBeginObject = 123
+	KindEndObject = 125
+	KindBeginArray = 91
+	KindEndArray = 93
+)
+
+// A zero value stands for a nil byte slice. Reusing an existing allocation
+// for zero bytes preserves the distinction between empty input and nil.
+type Value struct {
+	data []byte
+	present int
+}
+
+func (v &Value) Clone() Value {
+	return Value{data: bytes.Clone(v.data), present: v.present}
+}
+
+func (v &Value) MarshalJSON() ([]byte, error) {
+	if v.present == 0 { return []byte{110, 117, 108, 108}, nil }
+	return bytes.Clone(v.data), nil
+}
+
+func (v &mut Value) UnmarshalJSON(b &[]byte) error {
+	v.data = bytes.Clone(b)
+	if len(b) > 0 { v.present = 1 }
+	return nil
+}
+
+func (v &Value) String() string {
+	if v.present == 0 { return "null" }
+	var raw strings.Builder
+	raw.Write(v.data)
+	return raw.String()
+}
+
+// Only the first non-space byte determines the kind. Invalid or incomplete
+// tokens may have a known kind even though the entire document is invalid.
+func leadingKind(b &[]byte) int {
+	for _, c := range b {
+		switch c {
+		case 9, 10, 13, 32:
+			continue
+		case 34, 91, 93, 102, 110, 116, 123, 125:
+			return c
+		}
+		if c == 45 || c >= 48 && c <= 57 { return KindNumber }
+		break
+	}
+	return KindInvalid
+}
+
+func (v &Value) Kind() int { return leadingKind(v.data) }
+
+// json.Compact has already checked every delimiter and escape and removed
+// all insignificant space. Preserve number spellings while reducing strings
+// to their minimal encoding. Each opening brace has a unique byte offset.
+func normalize(compact &[]byte) ([]byte, error) {
+	var objects []int
+	depth := 0
+	var seen map[string]int
+	var out []byte
+	for i := 0; i < len(compact); {
+		c := compact[i]
+		if c == 123 {
+			if depth == len(objects) {
+				objects = append(objects, i)
+			} else {
+				objects[depth] = i
+			}
+			depth++
+		}
+		if c == 125 { depth-- }
+		if c != 34 {
+			out = append(out, c)
+			i++
+			continue
+		}
+		start := i
+		i++
+		for compact[i] != 34 {
+			if compact[i] == 92 { i++ }
+			i++
+		}
+		i++
+		var empty []byte
+		raw, err := AppendUnquote(empty, compact[start:i])
+		if err != nil { return out, err }
+		pos := len(out)
+		next, issue := AppendQuote(out, raw)
+		out = next
+		if issue != nil { return out, issue }
+		if i < len(compact) && compact[i] == 58 {
+			// The quote byte separates the decimal offset from the name.
+			// The canonical spelling contains neither NUL nor invalid UTF-8.
+			var name strings.Builder
+			name.Write(out[pos:])
+			key := strconv.Itoa(objects[depth-1])+name.String()
+			if _, ok := seen[key]; ok { return out, errors.New("jsontext: duplicate object member name") }
+			seen[key] = 1
+		}
+	}
+	return out, nil
+}
+
+func formatted(src &[]byte) ([]byte, error) {
+	var scratch bytes.Buffer
+	if err := json.Compact(&mut scratch, src); err != nil {
+		var empty []byte
+		return empty, err
+	}
+	return normalize(scratch.Bytes())
+}
+
+func (v &Value) IsValid() bool {
+	_, err := formatted(v.data)
+	return err == nil
+}
+
+func (v &mut Value) Format() error {
+	out, err := formatted(v.data)
+	if err != nil { return err }
+	v.data = out
+	return nil
+}
+
+func (v &mut Value) Compact() error {
+	var dst bytes.Buffer
+	if err := json.Compact(&mut dst, v.data); err != nil { return err }
+	v.data = bytes.Clone(dst.Bytes())
+	return nil
+}
+
+func (v &mut Value) Indent() error {
+	var dst bytes.Buffer
+	if err := json.Indent(&mut dst, v.data, "", "\t"); err != nil { return err }
+	// json.Indent keeps trailing whitespace, while Value.Indent omits it.
+	v.data = bytes.TrimRight(dst.Bytes(), " \r\t\n")
+	return nil
+}
+
+func AppendFormat(dst []byte, src &[]byte) ([]byte, error) {
+	data, err := formatted(src)
+	if err != nil {
+		for _, c := range src { dst = append(dst, c) }
+		return dst, err
+	}
+	for _, c := range data { dst = append(dst, c) }
+	return dst, nil
+}
+
+func AppendFormatString(dst []byte, src &string) ([]byte, error) {
+	b := bytes.NewBufferString(src)
+	return AppendFormat(dst, b.Bytes())
+}

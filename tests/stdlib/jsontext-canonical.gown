@@ -1,0 +1,60 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/jsontext/value_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"fmt"
+	"math"
+)
+
+func sample(s &string) {
+	var v jsontext.Value
+	b := bytes.NewBufferString(s)
+	v.UnmarshalJSON(b.Bytes())
+	err := v.Canonicalize()
+	output, _ := v.MarshalJSON()
+	again := v.Canonicalize()
+	other, _ := v.MarshalJSON()
+	fmt.Println(err == nil, again == nil, bytes.Equal(output, other), hex.EncodeToString(output))
+}
+
+func numbers(x float64) {
+	a := jsontext.AppendFloat([]byte{43}, x, 32)
+	b := jsontext.AppendFloat([]byte{45}, x, 64)
+	fmt.Println(hex.EncodeToString(a), " ", hex.EncodeToString(b))
+}
+
+func main() {
+	for exp := 0; exp < 2048; exp++ {
+		word := uint64(exp) << 52
+		for i := 0; i < 16; i++ {
+			bits := word | (uint64(i) << 48) | uint64(i*12345)
+			numbers(math.Float64frombits(bits))
+			numbers(math.Float64frombits(bits | (uint64(1) << 63)))
+		}
+	}
+	numbers(math.NaN())
+	numbers(math.Inf(1))
+	numbers(math.Inf(-1))
+	numbers(0.000001)
+	numbers(0.0000001)
+	numbers(1e21)
+	numbers(1e20)
+	values := []string{"", " ", "null", "true", "false", "-0", "1e+123456", "-1e123456", "0.000e-9", "1E30", "1.", "1e-999", "1e-6", "0.0000001", "1e+21", "1e20", "1e23", "333333333.33333329", "9223372036854775807", "9007199254740993", "[ -0, 0.1e-7, 4.50, 2e-3 ]", "\"\\u0000\"", "\"\\ud800\"", "\"<>&λ\"", "[{}, {}, [1, 2]]", "{\"b\":1,\"a\":2}", "{\"x\": 1, \"\\u0078\":2}", "{\"b\": [ {\"z\": 0,\"a\":2}, {}],\"a\":\"x\"}"}
+	for _, s := range values {
+		sample(s)
+		sample(" {\"b\":["+s+"],\"a\":-0} ")
+	}
+	keys := []string{"x", "\\u0078", "A", "\\n", "\\r", "\\t", "\\\"", "\\\\", "/", "\\/", "\\u002F", "\\u0000", "a\\u0000", "", "日", "한", "😀", "\\uD83D\\ude00", "\\uD800", "\\ue000", "\\uffff", "\\ud800\\udc00", "🔥", "🚀", "é"}
+	for _, a := range keys {
+		for _, b := range keys {
+			sample("{\""+a+"\":2,\""+b+"\":1}")
+			sample("{\""+a+"\":{\""+b+"\":3,\"0\":-0},\"0\":[\"42\",1e30]}")
+		}
+	}
+}

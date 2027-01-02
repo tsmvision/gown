@@ -96,7 +96,12 @@ const PACKAGES: &[Entry] = &[
     ("encoding/json", None),
     (
         "encoding/json/jsontext",
-        source!("encoding/json/jsontext/quote.gown", "internal/unhex.gown"),
+        source!(
+            "encoding/json/jsontext/quote.gown",
+            "encoding/json/jsontext/value.gown",
+            "encoding/json/jsontext/canonical.gown",
+            "internal/unhex.gown"
+        ),
     ),
     ("encoding/pem", None),
     (
@@ -207,6 +212,17 @@ pub(crate) fn lookup(path: &str) -> Option<Entry> {
 
 // The host decimal parser and formatter are available only in std.
 pub(crate) fn source_for(path: &str, profile: crate::Profile) -> Option<Entry> {
+    // Canonical numbers use the std decimal parser and formatter.
+    if path == "encoding/json/jsontext" && profile == crate::Profile::Alloc {
+        return Some((
+            "encoding/json/jsontext",
+            source!(
+                "encoding/json/jsontext/quote.gown",
+                "encoding/json/jsontext/value.gown",
+                "internal/unhex.gown"
+            ),
+        ));
+    }
     if path == "flag" && profile == crate::Profile::Alloc {
         return Some(("flag", source!("flag/flag.gown", "flag/alloc.gown")));
     }

@@ -112,7 +112,10 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             *name = format!("{prefix}.{name}");
         } else if prefix == "strings" && name == "builderText" {
             *name = "internal.decodedText".into();
-        } else if prefix == "strings" && name == "checkString" {
+        } else if matches!(
+            (prefix, name.as_str()),
+            ("strings", "checkString") | ("jsontext", "checkWidth")
+        ) {
             *name = "internal.checkSlice".into();
         } else if matches!(
             (prefix, name.as_str()),
@@ -547,6 +550,11 @@ pub(crate) fn lower(
         }
         if id == Some(PackageId::Bundled("container/list")) {
             table.register("newIdentity", &[], &[Integer::Uint64.ty()]);
+        }
+        if id == Some(PackageId::Bundled("encoding/json/jsontext"))
+            && options.profile == Profile::Std
+        {
+            table.register("checkWidth", &[(Mode::Value, Ty::Bool)], &[]);
         }
         if id == Some(PackageId::Bundled("strings")) {
             table.register("checkString", &[(Mode::Value, Ty::Bool)], &[]);

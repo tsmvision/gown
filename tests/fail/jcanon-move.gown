@@ -1,0 +1,8 @@
+package main
+import js "encoding/json/jsontext"
+func main() {
+	var value js.Value
+	var dst []byte
+	other := value
+	value.Canonicalize()
+}

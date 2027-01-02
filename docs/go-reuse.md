@@ -364,6 +364,18 @@ The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7
 
 Go's [Base32](https://github.com/golang/go/blob/go1.27.5/src/encoding/base32/base32.go) and [Base64](https://github.com/golang/go/blob/go1.27.5/src/encoding/base64/base64.go) implementations supply the write boundaries, final flush, refill sizes, padding and error order. The shared [writer](../src/internal/block-encoder.gown) and [reader](../src/internal/block-reader.gown) adapt those operations to borrowed endpoints. A [single adapter layout](../compiler/gownc/src/llvm/block-stream.ll) keeps the selected alphabet and buffers alive for the same scope as the loan. [Base32](../src/encoding/base32/stream.gown) delivers a saved error with the last buffered output. [Base64](../src/encoding/base64/stream.gown) also handles short unpadded tails. Zero-length requests do no work. The shared reader rejects invalid counts and stops after 100 empty reads without an error. A short write with no error returns io.ErrShortWrite.
 
+## Canonical JSON in go1.27.5
+
+[Gown canonical.gown](../src/encoding/json/jsontext/canonical.gown) adapts [Go object ordering](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/jsontext/value.go) and [number formatting](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/internal/jsonwire/encode.go). The native sort compares big-endian UTF-16 byte keys. The default path rejects duplicate names before sorting. The [fixture](../tests/pass/go-jsontext-canonical.gown) adapts [Go value_test.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/jsontext/value_test.go).
+
+Go's AppendFloat comment describes quoted nonfinite values. The pinned implementation passes those values through strconv as bare `NaN`, `+Inf` and `-Inf`. [Differential testing](standard-library.md#reproduce-the-canonical-json-comparison) confirms these spellings. Only finite results are JSON numbers. The public helper keeps negative zero. Canonicalize converts negative zero to zero and clamps overflow. Known unsupported bit sizes fail Gown compilation. Dynamic widths use a checked trap.
+
+## Raw JSON values in go1.27.5
+
+[Go value.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/jsontext/value.go) supplies the unvalidated copy, zero value behavior and default formatting rules. [Gown value.gown](../src/encoding/json/jsontext/value.gown) returns owned bytes for MarshalJSON and integer values for the [kind constants](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/jsontext/token.go). Reuse the checked JSON scanner for structural validation, then decode and re-encode strings. Object identity and minimal name spelling together implement Go's duplicate-name check. Compact and Indent retain the raw string spelling.
+
+The [fixture](../tests/pass/go-jsontext-value.gown) adapts [Go value_test.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/jsontext/value_test.go) and checks independent storage through mutations. [Compare 66,130 lines](standard-library.md#reproduce-the-json-value-comparison) for strict and permissive modes.
+
 ## JSON string quoting in go1.27.5
 
 The [Gown implementation](../src/encoding/json/jsontext/quote.gown) follows [Go quote.go](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/jsontext/quote.go). The [writer](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/internal/jsonwire/encode.go) supplies the short escapes, lowercase control escapes and replacement rule. The [decoder](https://github.com/golang/go/blob/go1.27.5/src/encoding/json/internal/jsonwire/decode.go) supplies the ordering of error checks, prefix handling and recovery after an unpaired surrogate. Use the existing Gown UTF-8, UTF-16 and hexadecimal helpers.

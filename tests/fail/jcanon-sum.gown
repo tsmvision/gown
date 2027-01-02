@@ -1,0 +1,8 @@
+package main
+import js "encoding/json/jsontext"
+func main() {
+	var value js.Value
+	var dst []byte
+	width := 32+1
+	out := js.AppendFloat(dst, 1.0, width)
+}

@@ -333,6 +333,12 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## JSON value and number checks
+
+Run [the raw value cases](../tests/pass/go-jsontext-value.gown) and [canonicalization cases](../tests/pass/go-jsontext-canonical.gown) at O0 and O2. Require `ok`, with 440 acquisitions and releases and 172 resizes for raw values, and 935 acquisitions and releases and 289 resizes for canonical values. Verify the depth limit, escaped duplicate keys, UTF-16 ordering, nested objects, stable repeated formatting, rounding and unchanged input after failure. [Compare 66,130 value cases](standard-library.md#reproduce-the-json-value-comparison) and [66,849 numeric and canonical cases](standard-library.md#reproduce-the-canonical-json-comparison). Rerun the quoting comparison.
+
+Require the 18 jvalue and 13 jcanon cases to fail on four actions. [Raw value tests](../compiler/gownc/tests/jsontext_value.rs) cover ownership, profiles and aliases. [Canonicalization tests](../compiler/gownc/tests/jsontext_canonical.rs) cover checked widths and float services. [The allocation tests](../tests/memory.py) use a width returned by a C function to verify a dynamic trap before the first allocation at both optimization levels.
+
 ## JSON string checks
 
 The [quoting fixture](../tests/pass/go-jsontext-quote.gown) must print `ok` at O0 and O2 with 72 acquisitions and releases and 38 resizes. Verify embedded NUL, controls, non-ASCII characters, surrogate recovery, malformed UTF-8 and truncated escapes. [Compare 131,282 lines](standard-library.md#reproduce-the-json-string-comparison) and require the 18 jtext cases to fail on all four actions. The [compiler tests](../compiler/gownc/tests/jsontext_quote.rs) also cover aliases, profile limits, concurrent imports of the two JSON packages and retained views.

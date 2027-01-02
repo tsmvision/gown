@@ -1,0 +1,51 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/jsontext/value_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"math"
+)
+
+func check(input, expected &string) {
+	var v jsontext.Value
+	raw := bytes.NewBufferString(input)
+	if v.UnmarshalJSON(raw.Bytes()) != nil { println("load"); return }
+	if v.Canonicalize() != nil || v.String() != expected { println("canonical"); println(v.String()); return }
+	if v.Canonicalize() != nil || v.String() != expected { println("repeat") }
+}
+
+func checkFloat(f float64, width int, want &string) {
+	d := []byte{43}
+	out := jsontext.AppendFloat(d, f, width)
+	raw := bytes.NewBufferString(want)
+	if out[0] != 43 || !bytes.Equal(out[1:], raw.Bytes()) { println("float") }
+}
+
+func main() {
+	check(" [ 333333333.33333329, 1E30, 4.50, 2e-3, -0, 1e-27 ] ", "[333333333.3333333,1e+30,4.5,0.002,0,1e-27]")
+	check("[1e-6,1e-7,1e21,1e+3000,-1e-999,9007199254740993]", "[0.000001,1e-7,1e+21,1.7976931348623157e+308,0,9007199254740992]")
+	check("{\"z\":3.45,\"b\":{\"z\":-0,\"a\":[1e-7,1e21]},\"a\":1}", "{\"a\":1,\"b\":{\"a\":[1e-7,1e+21],\"z\":0},\"z\":3.45}")
+	check("{\"\\ue000\":1,\"😀\":2,\"한\":3,\"\\u0000\":4,\"\":5}", "{\"\":5,\"\\u0000\":4,\"한\":3,\"😀\":2,\"\":1}")
+	check("[{\"d\":true,\"a\":false}, {}, {\"d\":\"1\", \"a\":\"2\"}]", "[{\"a\":false,\"d\":true},{},{\"a\":\"2\",\"d\":\"1\"}]")
+	check("{\"n\":1,\"m\":2,\"f\":3,\"e\":4,\"a\":5,\"b\":6,\"d\":7,\"c\":8,\"g\":9,\"h\":0,\"i\":1,\"j\":2,\"k\":3,\"l\":4}", "{\"a\":5,\"b\":6,\"c\":8,\"d\":7,\"e\":4,\"f\":3,\"g\":9,\"h\":0,\"i\":1,\"j\":2,\"k\":3,\"l\":4,\"m\":2,\"n\":1}")
+	values := []string{" { \"x\": 0, \"\\u0078\": 1 } ", "\"\\ud800\"", " [1,] "}
+	for _, src := range values {
+		b := bytes.NewBufferString(src)
+		var v jsontext.Value
+		v.UnmarshalJSON(b.Bytes())
+		if v.Canonicalize() == nil || v.String() != src { println("changed") }
+	}
+	checkFloat(0.000001, 32, "0.000001")
+	checkFloat(0.0000001, 64, "1e-7")
+	checkFloat(16777217.0, 32, "16777216")
+	checkFloat(16777217.0, 64, "16777217")
+	checkFloat(math.Copysign(0.0, -1.0), 64, "-0")
+	checkFloat(math.Inf(-1), 32, "-Inf")
+	checkFloat(math.Inf(1), 64, "+Inf")
+	checkFloat(math.NaN(), 64, "NaN")
+	println("ok")
+}

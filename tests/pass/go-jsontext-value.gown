@@ -1,0 +1,89 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/jsontext/value_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json"
+)
+
+func load(text &string) jsontext.Value {
+	b := bytes.NewBufferString(text)
+	var v jsontext.Value
+	v.UnmarshalJSON(b.Bytes())
+	b.Reset()
+	return v
+}
+
+func raw() {
+	var v jsontext.Value
+	out, err := v.MarshalJSON()
+	if err != nil || len(out) != 4 || v.String() != "null" || v.Kind() != jsontext.KindInvalid || v.IsValid() { println("zero") }
+	src := []byte{32, 116, 114, 117, 101}
+	if v.UnmarshalJSON(src) != nil { println("load") }
+	src[1] = 120
+	a := v.Clone()
+	first, _ := v.MarshalJSON()
+	first[1] = 120
+	if v.Kind() != jsontext.KindTrue || !v.IsValid() || v.String() != " true" { println("copy") }
+	if v.Format() != nil || v.String() != "true" || a.String() != " true" { println("clone") }
+	empty := []byte{}
+	a.UnmarshalJSON(empty)
+	if a.String() != "" || a.IsValid() || a.Kind() != 0 { println("reset") }
+	d := []byte{34, 255, 34}
+	if v.UnmarshalJSON(d) != nil || v.IsValid() || !json.Valid(d) || v.Kind() != jsontext.KindString { println("raw") }
+	if v.Format() == nil || v.Indent() != nil { println("tolerance") }
+	data, _ := v.MarshalJSON()
+	if !bytes.Equal(data, d) { println("binary") }
+}
+
+func objects() {
+	a := load(" { \"x\" : [ \"\\u0061\", \"\\/\", 1E30 ] } \r\n")
+	b := a.Clone()
+	if !a.IsValid() || a.Kind() != jsontext.KindBeginObject { println("object") }
+	if a.Format() != nil || a.String() != "{\"x\":[\"a\",\"/\",1E30]}" { println("minimal") }
+	if b.Compact() != nil || b.String() != "{\"x\":[\"\\u0061\",\"\\/\",1E30]}" { println("compact") }
+	if b.Indent() != nil || b.String() != "{\n\t\"x\": [\n\t\t\"\\u0061\",\n\t\t\"\\/\",\n\t\t1E30\n\t]\n}" { println("indent") }
+	valid := []string{"{\"a\":{\"a\":1}}", "[{\"a\":1},{\"a\":2}]", "{\"x\":1,\"X\":2}", "{\"\\u0000\":0}", "[-0,2E+5000,3.00]"}
+	for _, text := range valid {
+		item := load(text)
+		if !item.IsValid() || item.Format() != nil { println("valid") }
+	}
+	ambiguous := []string{"{\"x\":1,\"\\u0078\":2}", "{\"😀\":0,\"\\ud83d\\ude00\":1}", "{\"x\":{},\"x\":[]}", "{\"\\u0000\":1,\"\\u0000\":2}", "\"\\ud800\""}
+	for _, s := range ambiguous {
+		v := load(s)
+		if v.IsValid() || v.Format() == nil || v.String() != s { println("strict") }
+		if v.Compact() != nil || v.Indent() != nil { println("permissive") }
+	}
+}
+
+func depths() {
+	for depth := 9999; depth <= 10001; depth++ {
+		data := make([]byte, 2*depth)
+		for i := 0; i < depth; i++ {
+			data[i] = 91
+			data[2*depth-i-1] = 93
+		}
+		var value jsontext.Value
+		value.UnmarshalJSON(data)
+		if value.IsValid() != (depth <= 10000) { println("depth") }
+	}
+}
+
+func main() {
+	depths()
+	raw()
+	objects()
+	v := load("  -broken")
+	if v.Kind() != jsontext.KindNumber || v.IsValid() || v.Format() == nil || v.Compact() == nil || v.Indent() == nil || v.String() != "  -broken" { println("rollback") }
+	out, err := jsontext.AppendFormatString([]byte{43}, " [ 1, \"\\u0078\" ] ")
+	want := bytes.NewBufferString("+[1,\"x\"]")
+	if err != nil || !bytes.Equal(out, want.Bytes()) { println("append") }
+	bad := []byte{32, 91, 49}
+	back, fail := jsontext.AppendFormat([]byte{63}, bad)
+	if fail == nil || len(back) != 4 || back[0] != 63 || !bytes.Equal(back[1:], bad) { println("restore") }
+	println("ok")
+}

@@ -1,0 +1,8 @@
+package main
+import j "encoding/json/jsontext"
+func main() {
+	var v j.Value
+	b := []byte{49}
+	out, err := j.AppendFormatString(b, "x")
+	println(len(b))
+}

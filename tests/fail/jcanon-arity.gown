@@ -1,0 +1,7 @@
+package main
+import js "encoding/json/jsontext"
+func main() {
+	var value js.Value
+	var dst []byte
+	out := js.AppendFloat(dst, 1.0)
+}

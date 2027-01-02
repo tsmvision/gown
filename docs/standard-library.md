@@ -65,7 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [encoding/json/jsontext](../src/encoding/json/jsontext/quote.gown) | [AppendQuote and AppendUnquote](language.md#quoting-and-unquoting-json-strings) and their string forms | Destination moves, input borrows and the result owns its bytes. UTF-8 and UTF-16 decoding with recoverable errors. Options, tokens, streaming and typed syntax errors remain open. |
+| [encoding/json/jsontext](../src/encoding/json/jsontext/quote.gown) | [AppendQuote and AppendUnquote](language.md#quoting-and-unquoting-json-strings) and their string forms | Destination moves, input borrows and the result owns its bytes. UTF-8 and UTF-16 decoding with recoverable errors. [Value and AppendFormat](language.md#owning-and-formatting-json-values) support strict validation and raw formatting. [AppendFloat and Canonicalize](language.md#canonical-json-and-floating-point-numbers) require std. Kind uses integer constants. Options, tokens, streaming and typed syntax errors remain open. |
 | [text/template](../src/text/template/funcs.gown), [html/template](../src/html/template/escape.gown) | [HTMLEscape, HTMLEscapeString, HTMLEscaper, JSEscape, JSEscapeString, JSEscaper and URLQueryEscaper](language.md#template-escaping-functions). The text interpreter also supports the `js` action. | Explicit escaping with borrowed inputs or owned string arguments, in alloc and std. HTML context analysis and arbitrary argument types remain open. |
 | [regexp](../src/regexp/regexp.gown), [regexp/syntax](../src/regexp/syntax/prog.gown) | [QuoteMeta, IsWordChar, EmptyOpContext, Inst and its three matching methods](language.md#quoting-regular-expressions-and-matching-instructions), instruction codes, flags and empty assertions | Owned quotes, borrowed instructions, integer runes and flags. Uses strings and unicode in alloc or std. [Compile, Match, MatchString, String and NumSubexp](language.md#compiling-and-matching-regular-expressions) support a pattern subset. [Find, FindAll, Longest and Split](language.md#finding-and-splitting-regular-expression-matches) provide owned results and byte offsets. [Eight capture methods](language.md#extracting-regular-expression-captures) return owned rows, bytes and offsets. [Named groups, pattern text and replacement methods](language.md#replacing-regular-expression-matches) accept synchronous callbacks and templates. Counted repetition, inline flags, POSIX classes, Unicode properties and quoted blocks remain open. |
 | [encoding/csv](../src/encoding/csv/writer.gown) | [NewWriter, Write, Flush, Error, Comma and UseCRLF](language.md#writing-csv-records) | Borrow the destination exclusively and the record for reading. Use alloc or std. Invalid delimiters fail before writing. [NewReader, Read, FieldPos and InputOffset](language.md#reading-csv-records) return owned rows and expose raw positions. [ReadAll and WriteAll](language.md#reading-and-writing-csv-batches) transfer or borrow a `[][]string` batch. ParseError wrappers and ReuseRecord remain open. |
@@ -118,6 +118,48 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the canonical JSON comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). [The driver](../tests/stdlib/jsontext-canonical.gown) covers all 2,048 binary64 exponent patterns, both signs and 16 significands at both formatting widths. Seven more numeric cases check nonfinite values and exponent boundaries. The 1,306 document cases check object sorting, strings, numbers, repeated canonicalization and errors. Both native builds matched 66,849 Go lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/jsontext-canonical
+mkdir -p "$base"
+sed 's/\&string/string/g' tests/stdlib/jsontext-canonical.gown > "$base/jsontext-canonical.go"
+go run "$base/jsontext-canonical.go" > "$base/jsontext-canonical.expected"
+test "$(wc -l < "$base/jsontext-canonical.expected")" -eq 66849
+"$GOWN" emit-llvm tests/stdlib/jsontext-canonical.gown > "$base/jsontext-canonical.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/jsontext-canonical.ll" -o "$base/jsontext-canonical-$level"
+    "$base/jsontext-canonical-$level" > "$base/jsontext-canonical-$level.txt"
+    cmp "$base/jsontext-canonical.expected" "$base/jsontext-canonical-$level.txt"
+    wc -l "$base/jsontext-canonical-$level.txt"
+done
+```
+
+## Reproduce the JSON value comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/jsontext-value.gown) checks all 65,536 byte pairs in strings, 36 inputs with four wrappers and 225 object name pairs in the same and nested objects. Each line compares the initial kind, validity, appended result, three formatting methods, errors and unmodified original. Both native builds matched 66,130 Go lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/jsontext-value
+mkdir -p "$base"
+sed 's/\&string/string/g;s/\&\[/[/g;s/v.Kind()/int(v.Kind())/;s/src\[1\] = a/src[1] = byte(a)/;s/src\[2\] = b/src[2] = byte(b)/' tests/stdlib/jsontext-value.gown > "$base/jsontext-value.go"
+go run "$base/jsontext-value.go" > "$base/jsontext-value.expected"
+test "$(wc -l < "$base/jsontext-value.expected")" -eq 66130
+"$GOWN" emit-llvm tests/stdlib/jsontext-value.gown > "$base/jsontext-value.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/jsontext-value.ll" -o "$base/jsontext-value-$level"
+    "$base/jsontext-value-$level" > "$base/jsontext-value-$level.txt"
+    cmp "$base/jsontext-value.expected" "$base/jsontext-value-$level.txt"
+    wc -l "$base/jsontext-value-$level.txt"
 done
 ```
 

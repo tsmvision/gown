@@ -3007,6 +3007,18 @@ impl State {
                     }
                 }
             }
+            Action::Call(_, ref name, ref args) if name == "jsontext.AppendFloat" => {
+                if let [_, _, Argument::Value(width, _, pos)] = args.as_slice() {
+                    if matches!(self.number(*width), Some(n) if n != 32 && n != 64) {
+                        return Err(pos
+                            .error(
+                                "E105",
+                                "jsontext.AppendFloat requires a bit size of 32 or 64",
+                            )
+                            .help("choose 32 for float32 rounding or 64 for float64"));
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args) if name == "internal.maphash.checkSeed" => {
                 if let [Argument::Value(word, _, pos)] = args.as_slice() {
                     if self.number(*word) == Some(0) {

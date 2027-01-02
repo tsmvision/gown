@@ -173,6 +173,8 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-regexp-replace.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-template-escape.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-jsontext-quote.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-jsontext-value.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-jsontext-canonical.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -404,7 +406,8 @@ def verify():
     assert all((stable / file).is_file() for file in (
         "GO-LICENSE", "GO-PATENTS", "GO1-LICENSE", "GO1-PATENTS",
         "src/gown.mod", "src/slices/slices.gown", "src/sort/sort.gown", "docs/install.md",
-        "src/encoding/json/jsontext/quote.gown",
+        "src/encoding/json/jsontext/quote.gown", "src/encoding/json/jsontext/value.gown",
+        "src/encoding/json/jsontext/canonical.gown",
         "src/html/template/escape.gown", "src/text/template/funcs.gown",
         "src/regexp/regexp.gown", "src/regexp/syntax/prog.gown",
         "src/unicode/utf16/utf16.gown", "src/math/math.gown", "upstream/" + version + "/stdlib.json",

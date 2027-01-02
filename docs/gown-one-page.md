@@ -1857,6 +1857,66 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Canonical JSON and floating point numbers
+
+Use the std profile for `jsontext.Value.Canonicalize` and `jsontext.AppendFloat`. Quoting and the other [value methods](#owning-and-formatting-json-values) also work with alloc.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/json/jsontext"
+)
+
+func main() {
+    b := bytes.NewBufferString("{\"z\":-0,\"a\":1.500}")
+    var value jsontext.Value
+    if value.UnmarshalJSON(b.Bytes()) != nil { return }
+    if value.Canonicalize() != nil { return }
+    println(value.String())
+}
+```
+
+This prints `{"a":1.5,"z":0}`. The method takes exclusive access, rejects malformed input and duplicate decoded names, minimizes string escapes and sorts each object's names by UTF-16 code units. Array order is preserved. Numbers use double precision. Integers beyond the exact range can lose precision. Overflow saturates to a finite limit. Errors leave the receiver unchanged.
+
+`jsontext.AppendFloat(dst, number, bits)` takes an owned byte slice, a float64 and a width of 32 or 64. It returns owned bytes and preserves negative zero. A known invalid width fails with `E105`. A dynamic invalid width traps. The [numeric examples](../tests/pass/go-jsontext-canonical.gown) follow the pinned Go implementation for nonfinite values. Its raw `NaN`, `+Inf` and `-Inf` output cannot be used as JSON numbers. Check `math.IsNaN` and `math.IsInf` before appending untrusted floating point values.
+
+### Owning and formatting JSON values
+
+A `jsontext.Value` owns raw bytes. Use `UnmarshalJSON` to copy bytes into it. The call accepts malformed input for later inspection. Use `IsValid` to check syntax, UTF-8, surrogate pairs and unique object member names. The zero value marshals as `null` and has no input to validate.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "fmt"
+    "encoding/json/jsontext"
+)
+
+func main() {
+    data := bytes.NewBufferString(" { \"a\" : \"\\u0078\" } ")
+    var value jsontext.Value
+    if value.UnmarshalJSON(data.Bytes()) != nil { return }
+    data.Reset()
+    original := value.Clone()
+    if value.Format() != nil { return }
+    println(value.String())
+    fmt.Println(original.IsValid())
+}
+```
+
+The program prints `{"a":"x"}` and `true`. A clone has independent storage. `MarshalJSON()` returns owned bytes and an error. Use this method for binary input. `String()` returns owned text and requires valid UTF-8 without NUL. `Kind()` examines only the first non-space byte. It returns an integer matching one of `KindInvalid`, `KindNull`, `KindFalse`, `KindTrue`, `KindString`, `KindNumber`, `KindBeginObject`, `KindEndObject`, `KindBeginArray` or `KindEndArray`.
+
+| Method | Result on success |
+|---|---|
+| `Format()` | Check strict validity, remove whitespace and minimize string escapes. Preserve number spelling and object order. |
+| `Compact()` | Remove whitespace outside strings. Preserve raw strings and allow duplicate names. |
+| `Indent()` | Lay out arrays and objects with tabs. Keep the same permissive string and name rules as Compact. |
+
+Each method borrows the receiver exclusively and preserves it on error. The [value tests](../tests/pass/go-jsontext-value.gown) cover the 10,000-level nesting limit and name collisions after decoding escapes. `AppendFormat(dst, src)` and `AppendFormatString(dst, text)` move a destination byte slice and borrow the input. On error, they append the complete original input and return the error. Supply independent storage for the destination and input.
+
 ### Quoting and unquoting JSON strings
 
 Import `"encoding/json/jsontext"` to append a JSON string or decode one. Use `AppendQuote` and `AppendUnquote` for a shared byte slice. Use `AppendQuoteString` and `AppendUnquoteString` for shared text. All four consume the destination and return an owned byte slice and an error. The source must remain independent of that destination.
@@ -4463,7 +4523,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
 - `E103` — Missing or mismatched return, unreachable statement or misplaced `break` or `continue`.
 - `E104` — Provably invalid index or excess array initializers.
-- `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status or narrowing conversion.
+- `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status, map hash seed, JSON float width or narrowing conversion.
 - `E106` — An integer constant overflows its type or a floating-point constant becomes nonfinite.
 - `E107` — The divisor of `/` or `%` is known to be zero.
 - `E108` — A shift count is known to be negative.
