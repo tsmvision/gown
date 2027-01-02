@@ -166,7 +166,7 @@ impl Builder<'_> {
         // calls, ordinary locals and all remaining captured owners.
         let guard = Local {
             name: "$group".into(),
-            ty: Ty::WaitGroup,
+            ty: Ty::GroupTicket,
             mode: Mode::Value,
             at,
         };
@@ -174,12 +174,12 @@ impl Builder<'_> {
         self.emit(
             at,
             Action::Call(
-                vec![(ticket, Ty::WaitGroup)],
+                vec![(ticket, Ty::GroupTicket)],
                 "sync.begin".into(),
                 vec![Argument::Borrow(Place::local(group), true, at)],
             ),
         );
-        let values = vec![(Operand::Temp(ticket), Ty::WaitGroup)];
+        let values = vec![(Operand::Temp(ticket), Ty::GroupTicket)];
         if target.starts_with("literal.") {
             self.launch_literal(target, values, at, Some(guard))?;
         } else {
@@ -321,6 +321,27 @@ impl Builder<'_> {
                     .help(
                         "send values through a channel or create a new owner inside the callback",
                     ));
+            }
+            if ty == Ty::WaitGroup {
+                // Retain the heap state while still in the parent. The
+                // child never receives a pointer to the enclosing slot.
+                let shared = self.temp();
+                self.emit(
+                    at,
+                    Action::Call(
+                        vec![(shared, ty)],
+                        "sync.share".into(),
+                        vec![Argument::Borrow(Place::local(slot), true, pos)],
+                    ),
+                );
+                args.push((Operand::Temp(shared), ty));
+                captures.push(Local {
+                    name: n,
+                    at: pos,
+                    ty,
+                    mode: Mode::Value,
+                });
+                continue;
             }
             if !matches!(ty, Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker)
                 && !ty.shared_handle()

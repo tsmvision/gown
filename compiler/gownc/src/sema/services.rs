@@ -79,6 +79,9 @@ impl Table {
     }
     pub(super) fn sync_signatures(&mut self) {
         self.types.insert("sync.WaitGroup".into(), Ty::WaitGroup);
+        let owner = (Mode::Unique, Ty::WaitGroup);
+        self.register("sync.WaitGroup.Add", &[owner, (Mode::Value, Ty::INT)], &[]);
+        self.register("sync.WaitGroup.Done", &[owner], &[]);
         self.register("sync.WaitGroup.Wait", &[(Mode::Shared, Ty::WaitGroup)], &[]);
     }
 

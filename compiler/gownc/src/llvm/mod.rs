@@ -76,6 +76,7 @@ fn ty(t: Ty) -> String {
         | Ty::Timer
         | Ty::Ticker
         | Ty::WaitGroup
+        | Ty::GroupTicket
         | Ty::Request
         | Ty::Writer
         | Ty::Header
@@ -314,6 +315,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if let Ty::Owners(k, _) = kind {
         return format!("call void @owners.drop.{}(%buf {value})", owners::symbol(k));
+    }
+    if kind == Ty::GroupTicket {
+        return format!("call void @group.finish(ptr {value})");
     }
     if kind == Ty::WaitGroup {
         return format!("call void @group.release(ptr {value})");

@@ -1,0 +1,10 @@
+package main
+
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	r := &group
+	r.Add(1)
+	r.Wait()
+}

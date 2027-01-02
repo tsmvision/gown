@@ -18,7 +18,7 @@ Run the [progress check](../scripts/stdlib_progress.py) with the development com
 python3 -B scripts/stdlib_progress.py --compiler "$GOWN" --json
 ```
 
-Regenerate the Go inventory for time with the [comparison setup](#reproduce-the-division-comparison) and the [export reader](../scripts/stdlib_api.go). Check the pinned compiler version and compare all three target results before changing the tracked file. A host-specific API needs a target-specific count.
+Regenerate the Go inventories for time, time/tzdata and sync with the [comparison setup](#reproduce-the-division-comparison) and the [export reader](../scripts/stdlib_api.go). Check the pinned compiler version and compare all three target results before changing the tracked file. A host-specific API needs a target-specific count.
 
 ```sh
 test "$(go env GOVERSION)" = go1.27.5
@@ -27,7 +27,7 @@ mkdir -p "$base"
 go build -o "$base/names" scripts/stdlib_api.go
 for host in darwin-arm64 linux-amd64 windows-amd64
 do
-    for package in time time/tzdata
+    for package in time time/tzdata sync
     do
         "$base/names" "$package" "${host%-*}" "${host#*-}" > "$base/$host.json"
         cmp "upstream/go1.27.5/api/$package.json" "$base/$host.json"
@@ -53,6 +53,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [sync](../compiler/gownc/src/llvm/group.ll) | [WaitGroup.Go and Wait](language.md#waiting-for-workers), [Add and Done](language.md#counting-work-with-add-and-done) | Capturing a group retains its state without copying the group. Done releases only work registered through Add. The [sync probe](../tests/stdlib/api/sync.gown) tracks the other primitives separately. |
 | [time/tzdata](../src/time/tzdata/) | [Embedded IANA database](language.md#embedding-time-zone-data) | A blank import keeps one copy of the tagged archive at link time. The package exports no names. No platform database search or Go build tag is needed. |
 | [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers), [duration arithmetic, month and weekday names and GoString](language.md#duration-arithmetic-and-calendar-names), [ParseError and detailed parsing](language.md#inspecting-timestamp-parse-errors), [IsDST](language.md#checking-daylight-saving-time), [LoadLocation](language.md#loading-a-named-time-zone), [ZoneBounds](language.md#reading-time-zone-boundaries), [LoadLocationFromTZData](language.md#loading-caller-supplied-time-zone-data), [AfterFunc](language.md#running-a-function-after-a-delay) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration, Month and Weekday use package functions in place of methods on integer aliases. FixedZone returns a location and an error for names longer than seven bytes. LoadLocation reads the pinned IANA archive. Caller-supplied TZif files use immutable storage shared until task shutdown. Abbreviations fit seven printable ASCII bytes. AfterFunc captures reusable values and shared handles by value. A time.Time field in a user record currently produces E102. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
@@ -170,6 +171,37 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the wait group comparison
+
+Follow the [comparison setup](#reproduce-the-division-comparison). The [Go reference](../tests/stdlib/waitcount-oracle.go) and [Gown driver](../tests/stdlib/waitcount.gown) exercise 32 two-group barriers with 16 workers, then 128 batches mixing manual completion, deferred Done and automatic completion. The comparison checks the sum and channel occupancy after each Wait. It avoids assumptions about the order in which workers finish.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/waitcount
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/waitcount-oracle.go)"
+go run tests/stdlib/waitcount-oracle.go > "$base/want.txt"
+wc -l "$base/want.txt"
+for mode in native pool
+do
+    "$GOWN" emit-llvm tests/stdlib/waitcount.gown --tasks "$mode" > "$base/$mode.ll"
+    set --
+    if test "$mode" = pool
+    then
+        set -- compiler/gownc/src/llvm/scheduler/runtime.c
+    fi
+    for level in 0 2
+    do
+        "${GOWN_CLANG:-clang}" -pthread -Wno-override-module -O"$level" "$base/$mode.ll" "$@" -o "$base/$mode-$level"
+        GOWN_WORKERS=1 "$base/$mode-$level" > "$base/$mode-$level.txt"
+        cmp "$base/want.txt" "$base/$mode-$level.txt"
+        wc -l "$base/$mode-$level.txt"
+    done
+done
+```
+
+Expect 289 lines and identical results at both optimization levels with native threads and the worker pool. The [scheduler test](../tests/scheduler/waitcount.gown) also checks the original eight barrier rounds with one and three pool workers.
 
 ## Reproduce the embedded zone comparison
 

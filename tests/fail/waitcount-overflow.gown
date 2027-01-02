@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	group.Add(2147483647)
+	group.Add(1)
+}

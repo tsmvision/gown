@@ -689,6 +689,9 @@ enum ResultOrigin {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Fact {
     Integer(i64),
+    // Explicit Add/Done balance only. A captured handle or another
+    // mutable call can change it and invalidates this local fact.
+    WaitCount(i64),
     // A token represents aliases of a handle. Closure is permanent even
     // when other tasks change the queue. Readiness is never a static fact.
     Channel(Temp),
@@ -1987,6 +1990,21 @@ impl State {
         self.temps.insert(t, fact);
     }
 
+    fn wait_delta(
+        &self,
+        name: &str,
+        args: &[Argument],
+        loans: &[Option<Loan>],
+    ) -> Option<(Slot, i64)> {
+        let [Argument::Borrow(p, true, _), rest @ ..] = args else { return None };
+        let delta = match (name, rest) {
+            ("sync.WaitGroup.Add", [Argument::Value(x, _, _)]) => self.number(*x)?,
+            ("sync.WaitGroup.Done", []) => -1,
+            _ => return None,
+        };
+        Some((root(*p, loans).slot, delta))
+    }
+
     fn apply(
         &mut self,
         f: &Function,
@@ -1997,6 +2015,16 @@ impl State {
         use Fact::{Buffer, Channel, ClosedChannel, Integer, NilChannel};
         let inst = &f.code[i];
         if let Action::Call(out, name, args) = &inst.op {
+            if let Some((slot, delta)) = self.wait_delta(name, args, loans) {
+                if let Some(Fact::WaitCount(n)) = self.locals.get_mut(&slot) {
+                    *n = n.saturating_add(delta);
+                }
+                return;
+            }
+            if name == "sync.begin" {
+                // The compiler-owned worker ticket uses a separate count.
+                return;
+            }
             if self.byte_buffer(f, loans, i, name, args, out)
                 || self.cut(f, loans, i, name, args, out)
                 || self.varint(f, loans, i, name, args, out)
@@ -2210,6 +2238,7 @@ impl State {
                             ..Members::default()
                         }))
                     }
+                    Ty::WaitGroup => Fact::WaitCount(0),
                     Ty::Channel(_) => NilChannel,
                     Ty::Map(_) => Fact::empty_map(),
                     Ty::Owners(..) | Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => {
@@ -2763,6 +2792,19 @@ impl State {
         // Even a discarded result must fit inside the borrowed input.
         // An exclusive callee might grow its receiver before returning.
         if let Action::Call(_, name, args) = &inst.op {
+            if let Some((slot, delta)) = self.wait_delta(name, args, loans) {
+                let max = i64::from(i32::MAX);
+                if !(-max..=max).contains(&delta) {
+                    return Err(at.error("E104", "WaitGroup.Add delta exceeds the counter range"));
+                }
+                if let Some(Fact::WaitCount(n)) = self.locals.get(&slot) {
+                    let updated = n.saturating_add(delta);
+                    if !(0..=max).contains(&updated) {
+                        return Err(at.error("E104", format!("{name} changes the manual counter from {n} to {updated}"))
+                            .help("balance each Done with a prior Add and keep the counter between 0 and 2147483647"));
+                    }
+                }
+            }
             self.slice_edit(name, args, f, loans, at)?;
             if name == "strings.NewReplacer" {
                 if let [Argument::Value(x, _, pos)] = args.as_slice() {

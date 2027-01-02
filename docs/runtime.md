@@ -539,11 +539,13 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
-## Wait groups
+## Manual and automatic worker registration
 
-The [wait group runtime](../compiler/gownc/src/llvm/group.ll) allocates one counter lazily on the first launch. The owner keeps one reference and each worker adds one before launch. A worker drops its reference after defers and other releases. The waiting owner uses an acquire load until only its own reference remains. An empty group uses no storage. The owner may leave without waiting. No worker retains a pointer to the owner's stack slot. The last reference frees the counter.
+The [wait group runtime](../compiler/gownc/src/llvm/group.ll) lazily allocates one shared state on the first registration or worker capture. Its five words hold the reference count, lock, manual count, managed count and waiter count. A zero group, Add(0) and an empty Wait need no allocation. Workers capture a retained state pointer before publication. No pointer to an enclosing stack slot crosses the task boundary.
 
-A pooled worker parks between checks for up to one scheduler tick. A native caller yields between checks. Group reuse keeps the counter. A bare `go` launch cannot extend the wait. Cancellation has no effect on the counter until a worker actually exits.
+Add and Done affect the manual count. Each Go call registers one managed worker whose private completion guard is released last, after its deferred calls, locals and other captures. The guard retires both its count and its reference under the same lock. Manual Done cannot prematurely release a managed worker. A manual worker can complete its registered work before it exits. The final reference releases the allocation even when the original owner already returned.
+
+Wait observes both counters under the lock and returns when both reach zero. A pooled worker parks between checks for up to one scheduler tick. A native caller yields. A positive addition to a drained group while a previous waiter is still registered traps. Code that reuses the group must first wait for every Wait to return. A known invalid manual count is a compile-time error. Unknown counts retain runtime range checks.
 
 ## Queue storage and slot replacement
 

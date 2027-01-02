@@ -3891,6 +3891,34 @@ The channel has a free slot so the worker can finish before the receive. Using a
 
 A group stays in place. To add work in a helper, take `g &mut sync.WaitGroup`. A read-only group permits `Wait`. Calling `Wait` leaves captured owners with the workers and grants no permission to capture local borrows. Use `go` for independent work that the group should ignore.
 
+### Counting work with Add and Done
+
+Call `group.Add(n)` before starting a batch. A task can call `group.Done()` or use `defer group.Done()` to subtract one on return. `group.Wait()` returns when both the manual counter and all workers started with `group.Go` have finished. Wait for all previous calls to Wait to return before adding another batch to an empty group.
+
+```gown
+package main
+
+import "sync"
+
+func main() {
+    var group sync.WaitGroup
+    results := make(chan int, 2)
+    group.Add(2)
+    for i := 0; i < 2; i++ {
+        go func() {
+            defer group.Done()
+            results <- 21
+        }()
+    }
+    group.Wait()
+    println(<-results + <-results)
+}
+```
+
+The example prints `42`. The worker retains the group's shared state without borrowing the caller's stack. The group itself cannot be copied or moved. A borrowed group cannot escape its function. A helper needs `&mut sync.WaitGroup` for Add, Done or Go.
+
+Negative deltas can finish several manually registered tasks at once. Each automatic worker accounts for its own completion, so calling Done for that worker cannot release its automatic registration. The total must fit in 0 through 2,147,483,647. A provably invalid manual counter change fails with `E104`. A dynamic underflow, overflow or detectable early reuse traps.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

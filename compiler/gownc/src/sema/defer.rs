@@ -200,7 +200,8 @@ impl Builder<'_> {
         // Nested registrations still pass through the queued-call checks.
         if !matches!(
             name.as_str(),
-            "time.Timer.Stop"
+            "sync.WaitGroup.Done"
+                | "time.Timer.Stop"
                 | "time.Ticker.Stop"
                 | "bufio.Writer.Flush"
                 | "csv.Writer.Flush"

@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Wait group count checks
+
+Run the [barrier comparison](standard-library.md#reproduce-the-wait-group-comparison) and [scheduled barrier](../tests/scheduler/waitcount.gown) on native threads and one- and three-worker pools. The [ownership harness](../tests/memory.py) expects five acquisitions and releases for the mixed case. Preserve the existing cleanup-before-Wait and early parent return checks. The [compiler cases](../compiler/gownc/tests/waitcount.rs) cover imports, profiles, helper calls, captured handles and joins. Test known bad counts before LLVM emission. The [desktop checks](../tests/desktop.py) verify that dynamic negative counts, extra Done and overflow trap before output.
+
 ## Embedded time zone checks
 
 Use the [full archive comparison](standard-library.md#reproduce-the-embedded-zone-comparison). The [native example](../tests/pass/go-tzdata.gown) checks the two locations in Go's embedded data test across winter and summer. The [compiler cases](../compiler/gownc/tests/tzdata.rs) cover direct, transitive and unreachable imports, deduplication, private names, alias collisions, allocation profiles, shadowing and coexistence with a blank embed import. The [installed checks](../tests/installed.py) inspect the linked executables for the exact archive with and without an explicit data-only import.

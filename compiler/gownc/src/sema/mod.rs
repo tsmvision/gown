@@ -1137,7 +1137,7 @@ impl Builder<'_> {
             Ty::Server => "http.Server".into(),
             Ty::Context => "context.Context".into(),
             Ty::Cancel => "context.CancelFunc".into(),
-            Ty::WaitGroup => "sync.WaitGroup".into(),
+            Ty::WaitGroup | Ty::GroupTicket => "sync.WaitGroup".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
             Ty::Ticker => "time.Ticker".into(),

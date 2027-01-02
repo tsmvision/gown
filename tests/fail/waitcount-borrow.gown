@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	n := 7
+	p := &n
+	group.Add(1)
+	go func() { defer group.Done(); println(*p) }()
+}
