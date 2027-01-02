@@ -16,6 +16,7 @@ func saveCleanup(t &mut T, handle int) {
 
 // The owning test state is dropped once, after the test's deferred calls.
 func (t &T) runCleanups() {
+    cancelTestContext(t.contextID)
     for i := t.count; i > 0; i-- {
         invokeCleanup(readEntry(t.cleanups, i-1))
     }

@@ -126,7 +126,10 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             (prefix, name.as_str()),
             ("maphash", "seedWord" | "checkSeed")
                 | ("list", "newIdentity")
-                | ("testing", "invokeCleanup")
+                | (
+                    "testing",
+                    "invokeCleanup" | "testContext" | "cancelTestContext"
+                )
         ) {
             *name = format!("internal.{prefix}.{name}");
         }
@@ -514,7 +517,8 @@ pub(crate) fn lower(
         table.variadic.clear();
         table
             .functions
-            .retain(|name, _| name.starts_with("method."));
+            // Imported APIs can return a context without a direct context import.
+            .retain(|name, _| name.starts_with("method.") || name.starts_with("context.Context."));
         for import in &module.imports {
             if let Some(&child) = paths.get(import.path.as_str()) {
                 // These packages combine nominal record exports with compiler
@@ -580,7 +584,9 @@ pub(crate) fn lower(
             table.register("checkSeed", &[(Mode::Value, word)], &[]);
         }
         if id == Some(PackageId::Bundled("testing")) {
-            table.register("invokeCleanup", &[(Mode::Value, Integer::Int.ty())], &[]);
+            table.register("invokeCleanup", &[(Mode::Value, Ty::INT)], &[]);
+            table.register("testContext", &[(Mode::Unique, Ty::INT)], &[Ty::Context]);
+            table.register("cancelTestContext", &[(Mode::Shared, Ty::INT)], &[]);
         }
         if id == Some(PackageId::Bundled("container/list")) {
             table.register("newIdentity", &[], &[Integer::Uint64.ty()]);

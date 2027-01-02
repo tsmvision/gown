@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Test context checks
+
+Run the [context comparisons](standard-library.md#reproduce-the-test-context-comparison), [compiler checks](../compiler/gownc/tests/testcontext.rs) and [driver checks](../tests/tooling.py). Test cancellation before the first Cleanup callback and after deferred calls, shared signals, independent states and retained handles. The [fixture](../tests/pass/go-testcontext.gown) releases six allocations. The 1,024-pair case releases 1,032 at both optimization levels. Reject [a shared receiver](../tests/fail/testcontext-alias.gown), [closing Done](../tests/fail/testcontext-close.gown) and [reading internal state](../tests/fail/testcontext-secret.gown).
+
 ## Test cleanup checks
 
 Run the [cleanup comparisons](standard-library.md#reproduce-the-test-cleanup-comparison), [compiler tests](../compiler/gownc/tests/testcleanup.rs) and [driver checks](../tests/tooling.py). Verify callback order across helpers, test returns, FailNow and SkipNow. The [fixture](../tests/pass/go-testcleanup.gown) releases six allocations. The 2,048-callback case releases 2,056 allocations at both optimization levels. Reject [a retained borrow](../tests/fail/testcleanup-retain.gown), [reuse of a moved buffer](../tests/fail/testcleanup-payload.gown) and [a forged handle](../tests/fail/testcleanup-direct.gown).

@@ -5019,6 +5019,27 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
+## Using a test context
+
+`t.Context()` returns a context that stays active while the test and its deferred calls run. The test cancels it just before the first registered cleanup. Each call on the same state shares the cancellation signal. Each new test gets an independent signal.
+
+```gown
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	ctx := t.Context()
+	t.Cleanup(func() {
+		<-ctx.Done()
+		if ctx.Err() != nil { println("ok") }
+	})
+}
+```
+
+The example prints `ok`. The first call creates the context, so use a mutable test state or an exclusive borrow of T or TB. A retained context remains usable after the test state is gone. Its Done channel is receive-only.
+
 ## Registering test cleanup
 
 Call `t.Cleanup(fn)` on a mutable `testing.T` or `testing.TB` to register a function with no arguments and no results. Registrations belong to the test, so returning from a helper leaves them in place. They run in reverse order after the test's deferred calls, including when the test fails or skips.

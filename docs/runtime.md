@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Test context ownership
+
+The first [Context call](../src/testing/testing.gown) creates a cancellable context on the test's private slot. [The runtime](../compiler/gownc/src/llvm/test_context.ll) transfers the returned context to the caller and stores the cancel reference in the test. Subsequent calls retain the same context. A state that never requests Context allocates no signal. Lazy creation requires exclusive access to the test.
+
+[Dropping the state](../src/testing/cleanup.gown) cancels the context before invoking registered callbacks and releases the cancel reference. Callers, child contexts and cleanup closures can retain their own references. The channel closes once, even when no callback was registered. Test process deadlines are separate from context cancellation.
+
 ## Test cleanup lifetime
 
 [Cleanup](../compiler/gownc/src/sema/tasks.rs) validates a zero-argument function with no results and creates a one-shot owner for its captures. The [private test stack](../src/testing/cleanup.gown) takes that reference. Only the compiler can pass opaque handles between this code and the [invocation routines](../compiler/gownc/src/llvm/test_cleanup.ll). A borrowed TB and its T register on the same stack. An owned payload moves into its callback. A shared handle retains a reference. Capturing a local borrow or the test's mutable borrow is an error.

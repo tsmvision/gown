@@ -1,0 +1,9 @@
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	ctx := t.Context()
+	ctx.Done() <- 1
+}

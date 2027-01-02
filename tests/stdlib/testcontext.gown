@@ -1,0 +1,24 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+import "context"
+
+func observe(t &mut testing.TB, n int) {
+	first := t.Context()
+	next := t.Context()
+	if first.Done() == next.Done() && first.Err() == nil { println(n) }
+	t.Cleanup(func() {
+		if first.Err() == context.Canceled && context.Cause(next) == context.Canceled {
+			println(-n)
+		}
+	})
+}
+
+func main() {
+	var t testing.T
+	for i := 1; i <= 1024; i++ { observe(&mut t, i) }
+}

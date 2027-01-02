@@ -201,7 +201,19 @@ def test_cleanup(cli):
     assert_test_pass(call(cli, "test", "-run", "TestPass", sample).stdout, "command-line-arguments")
 
 
+def test_context(cli):
+    sample = ROOT / "tests/stdlib/testcontext-modes_test.gown"
+    out = call(cli, "test", "-v", sample, reject=True)
+    assert not out.stderr and out.stdout.count("active\ndefer\ncanceled\n") == 4, out
+    assert re.findall(r"^--- (\w+): (\w+) ", out.stdout, re.M) == [
+        ("PASS", "TestPass"), ("FAIL", "TestFail"), ("SKIP", "TestSkip"), ("PASS", "TestLater")
+    ], out
+    assert f"{sample}:27:2: assertion failed" in out.stdout, out
+    assert_test_pass(call(cli, "test", "-run", "TestSkip", sample).stdout, "command-line-arguments")
+
+
 def run(cli, work):
+    test_context(cli)
     test_cleanup(cli)
     test_format(cli)
     test_exit(cli)

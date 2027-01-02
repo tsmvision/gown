@@ -1,0 +1,48 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+import "context"
+
+func observe(t &mut testing.TB, trace chan int) {
+	ctx := t.Context()
+	t.Cleanup(func() {
+		<-ctx.Done()
+		if ctx.Err() == context.Canceled { trace <- 2 }
+	})
+}
+
+func before(ctx context.Context, trace chan int) {
+	if ctx.Err() == nil { trace <- 1 }
+}
+
+func run(trace chan int) {
+	var t testing.T
+	observe(&mut t, trace)
+	ctx := t.Context()
+	again := t.Context()
+	if ctx.Done() != again.Done() || ctx.Done() == nil { println("signal"); return }
+	defer before(ctx, trace)
+	t.SkipNow()
+	println("resumed")
+}
+
+func saved() context.Context {
+	var t testing.T
+	return t.Context()
+}
+
+func main() {
+	trace := make(chan int, 4)
+	run(trace)
+	if len(trace) != 2 || <-trace != 1 || <-trace != 2 { println("order"); return }
+	kept := saved()
+	if context.Cause(kept) != context.Canceled { println("uncanceled"); return }
+	var other testing.T
+	fresh := other.Context()
+	if fresh.Err() != nil { println("wrong state"); return }
+	println("ok")
+}

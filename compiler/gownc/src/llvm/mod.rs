@@ -1177,6 +1177,9 @@ done:
                 afterfunc::CHANGE
             };
             header.push_str(include_str!("context.ll"));
+            if calls("internal.testing.testContext") {
+                header.push_str(include_str!("test_context.ll"));
+            }
             header.push_str(&include_str!("time.ll").replace("  ; CHANGE_CALLBACK", change));
             if cfg!(windows) {
                 header.push_str(include_str!("clock-windows.ll"));

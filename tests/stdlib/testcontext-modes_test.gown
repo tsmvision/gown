@@ -1,0 +1,39 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func observe(t &mut testing.TB) {
+	ctx := t.Context()
+	other := t.Context()
+	if ctx.Err() == nil && ctx.Done() == other.Done() { println("active") }
+	t.Cleanup(func() {
+		<-ctx.Done()
+		if ctx.Err() != nil && other.Err() != nil { println("canceled") }
+	})
+}
+
+func TestPass(t &mut testing.T) {
+	observe(t)
+	defer println("defer")
+}
+
+func TestFail(t &mut testing.T) {
+	observe(t)
+	defer println("defer")
+	t.FailNow()
+}
+
+func TestSkip(t &mut testing.T) {
+	observe(t)
+	defer println("defer")
+	t.SkipNow()
+}
+
+func TestLater(t &mut testing.T) {
+	observe(t)
+	defer println("defer")
+}

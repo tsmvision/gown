@@ -6,6 +6,7 @@
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
 package testing
 
+import "context"
 import "fmt"
 import "strconv"
 import "unicode"
@@ -18,6 +19,7 @@ func runningTestName() string { return "" }
 // Gown supplies failure locations. Formatted methods receive packed integers.
 type TB interface {
     mut Attr(key, value &string, line int, column int)
+    mut Context() context.Context
     mut Error(message &string, line int, column int)
     mut Errorf(line int, column int, format &string, args []int)
     mut Fail(line int, column int)
@@ -50,6 +52,7 @@ type T struct {
     skipped int
     cleanups []int
     count int
+    contextID int
 }
 
 // Attribute validation also applies to quiet runs. Only a verbose
@@ -163,4 +166,10 @@ func (t &mut T) Fatalf(line int, column int, format &string, args []int) {
 func (t &mut T) Skipf(format &string, args []int) {
     message := fmt.Sprintf(format, args...)
     t.Skip(&message)
+}
+
+// Allocate once for this test. Each caller owns a reference to the same
+// cancellation signal and may keep it after the state has been released.
+func (t &mut T) Context() context.Context {
+    return testContext(&mut t.contextID)
 }
