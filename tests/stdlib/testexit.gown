@@ -1,0 +1,20 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func stop(t &mut testing.TB, depth int) {
+	defer println(depth)
+	if depth == 0 { t.SkipNow() }
+	stop(t, depth-1)
+	println("resumed")
+}
+
+func main() {
+	var t testing.T
+	stop(&mut t, 1023)
+	println("resumed main")
+}

@@ -1,0 +1,56 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func stop(t &mut testing.TB, skip bool) {
+	t.Helper()
+	defer println("inner")
+	if skip { t.Skip("optional") }
+	t.Fatal("signal")
+	println("unreachable")
+}
+
+func relay(t &mut testing.T, skip bool) {
+	t.Helper()
+	defer println("outer")
+	stop(t, skip)
+	println("unreachable")
+}
+
+func TestSkip(t &mut testing.T) {
+	defer println("test")
+	relay(t, true)
+	t.Fail()
+}
+
+func TestNow(t &mut testing.T) {
+	t.SkipNow()
+	t.Fail()
+}
+
+func TestFatal(t &mut testing.T) {
+	defer println("test")
+	relay(t, false)
+	println("unreachable")
+}
+
+func TestFailNow(t &mut testing.T) {
+	t.Log("buffered")
+	t.FailNow()
+	println("unreachable")
+}
+
+func TestBoth(t &mut testing.T) {
+	t.Error("first")
+	t.Skip("second")
+	println("unreachable")
+}
+
+func TestLater(t &mut testing.T) {
+	if t.Skipped() || t.Failed() { t.Fail() }
+	t.Log("last")
+}

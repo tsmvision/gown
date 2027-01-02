@@ -1,0 +1,10 @@
+package main
+
+import "testing"
+
+func stop(t &mut testing.T) int {
+	t.FailNow()
+	return 1
+}
+
+func main() {}

@@ -1,0 +1,31 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func stop(t &mut testing.TB, depth int) {
+	t.Helper()
+	if depth > 0 {
+		stop(t, depth-1)
+		println("resumed recursion")
+		return
+	}
+	t.Skip("skipping")
+	println("resumed skip")
+}
+
+func relay(t &mut testing.T) {
+	stop(t, 8)
+	println("resumed helper")
+}
+
+func main() {
+	var t testing.T
+	if t.Skipped() || t.Failed() { println("initial state"); return }
+	defer println("ok")
+	relay(&mut t)
+	println("resumed caller")
+}

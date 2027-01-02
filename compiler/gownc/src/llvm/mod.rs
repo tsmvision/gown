@@ -851,6 +851,10 @@ pub(crate) fn with_sources(
             .flat_map(|f| &f.code)
             .any(|i| matches!(&i.op,Action::Call(_,name,_) if name == target))
     };
+    if calls("internal.testStoppedTB") {
+        // TB is sealed. Its first slot points to the borrowed testing.T.
+        header.push_str("define internal i64 @gown.internal.testStoppedTB(ptr %tb) {\n  %state = load ptr, ptr %tb, align 8\n  %flag = call i64 @gown.testing.testStopped(ptr %state)\n  ret i64 %flag\n}\n");
+    }
     let stdout = calls("internal.writeStdout");
     if stdout
         || fs.iter().flat_map(|f| &f.code).any(|i| {

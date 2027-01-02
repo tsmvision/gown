@@ -1,0 +1,11 @@
+package main
+
+import "testing"
+
+func stop(t &mut testing.TB) { t.SkipNow() }
+func relay(t &mut testing.T) bool {
+	stop(t)
+	return false
+}
+
+func main() {}

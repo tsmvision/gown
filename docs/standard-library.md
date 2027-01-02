@@ -53,7 +53,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [testing](../src/testing/) | [Test discovery, first failure and error location](language.md#formatting-and-testing), [test flags and coverage defaults](language.md#detecting-a-test-run), [borrowed TB helpers](language.md#sharing-test-helpers), [Attr](language.md#adding-test-attributes), [Helper](language.md#marking-a-test-helper) | The [probe](../tests/stdlib/api/testing.gown) covers 13 callables, three types and five fields. The driver sets flags and the selected test name before execution. Log and Error each accept one string. Coverage collection, the complete TB interface, subtests, benchmarks and fuzzing remain open. |
+| [testing](../src/testing/) | [Test discovery, first failure and error location](language.md#formatting-and-testing), [test flags and coverage defaults](language.md#detecting-a-test-run), [borrowed TB helpers](language.md#sharing-test-helpers), [Attr](language.md#adding-test-attributes), [Helper](language.md#marking-a-test-helper), [FailNow, Fatal, Skip, SkipNow and Skipped](language.md#stopping-a-test) | The [probe](../tests/stdlib/api/testing.gown) covers 18 callables, three types and five fields. The driver sets flags and the selected test name before execution. Log, Error, Skip and Fatal each accept one string. Stopping helpers have no results. Coverage collection, the complete TB interface, subtests, benchmarks and fuzzing remain open. |
 | [sync/atomic](../compiler/gownc/src/llvm/atomic.rs) | [Bool, Int32, Int64, Uint32, Uint64, Uintptr and integer functions](language.md#sharing-atomic-counters), [Value](language.md#publishing-an-integer-value), [Pointer and pointer functions](language.md#sharing-an-atomic-pointer) | The [probe](../tests/stdlib/api/sync/atomic.gown) covers all 86 callables and eight types. Worker captures retain one shared cell. Uintptr uses uint64 on desktop hosts. Value stores an integer and reports presence explicitly. Pointer operations retain Int64 handles and reject raw addresses. |
 | [context](../compiler/gownc/src/llvm/context.ll) | [Background, CancelFunc, WithCancel, WithTimeout, Done and Err](language.md#cancellation-and-deadlines), [TODO, WithValue, Value and WithoutCancel](language.md#keeping-values-across-cancellation), [WithDeadline and Deadline](language.md#reading-a-context-deadline), [Cause, WithCancelCause, WithDeadlineCause and WithTimeoutCause](language.md#finding-the-cancellation-cause), [AfterFunc](language.md#running-a-callback-on-cancellation) | Context handles retain their parents. Value takes an integer key and returns an integer and a presence flag. WithoutCancel preserves values while suppressing inherited cancellation. Deadline retains the original time after cancellation. Cause preserves the first error while Err reports standard status. AfterFunc registers a one-shot worker and returns a boolean stop function. The [context probe](../tests/stdlib/api/context.gown) covers all 21 names. |
 | [sync](../compiler/gownc/src/llvm/group.ll) | [WaitGroup.Go and Wait](language.md#waiting-for-workers), [Add and Done](language.md#counting-work-with-add-and-done), [Mutex, RWMutex and Locker](language.md#locking-shared-work), [Once.Do](language.md#initializing-exactly-once), [OnceFunc, OnceValue and OnceValues](language.md#calling-a-function-with-a-cached-result), [NewCond, Cond.L, Wait, Signal and Broadcast](language.md#waiting-on-a-condition), [Map](language.md#sharing-an-integer-map), [Pool](language.md#reusing-byte-buffers) | Capturing a group retains its state without copying the group. Done releases only work registered through Add. Lock helpers use mutable borrows. The reader adapter and worker captures retain shared lock state. Once waits for the initializer and deferred work to finish. Stored functions capture by value and cache only copyable results. Conditions retain a concrete lock and expose L as a read-only handle. Map uses integer keys and values and visits a snapshot outside the lock. Pool caches up to 64 owned byte buffers with an optional static factory. The [sync probe](../tests/stdlib/api/sync.gown) covers all 46 names. The typed APIs have narrower inputs than Go's dynamic Map and Pool. |
@@ -174,6 +174,58 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the test termination comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go reference](../tests/stdlib/testexit-oracle.go) and [Gown program](../tests/stdlib/testexit.gown) defer a number at every recursion depth and call SkipNow at the bottom. Require the same 1,024 lines in each configuration, with no normal continuation.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/testexit
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/testexit-oracle.go)"
+go run tests/stdlib/testexit-oracle.go > "$base/want.txt"
+wc -l "$base/want.txt"
+for mode in native pool
+do
+    "$GOWN" emit-llvm tests/stdlib/testexit.gown --tasks "$mode" > "$base/$mode.ll"
+    set --
+    if test "$mode" = pool
+    then
+        set -- compiler/gownc/src/llvm/scheduler/runtime.c
+    fi
+    for level in 0 2
+    do
+        "${GOWN_CLANG:-clang}" -pthread -Wno-override-module -O"$level" "$base/$mode.ll" "$@" -o "$base/$mode-$level"
+        GOWN_WORKERS=1 "$base/$mode-$level" > "$base/$mode-$level.txt"
+        cmp "$base/want.txt" "$base/$mode-$level.txt"
+        wc -l "$base/$mode-$level.txt"
+    done
+done
+```
+
+The [Go tests](../tests/stdlib/testexit-modes_test.go) and [Gown tests](../tests/stdlib/testexit-modes_test.gown) intentionally include failures. Compare the ordered results and the deferred output without the host-dependent times.
+
+```sh
+base=target/stdlib-research/testexit
+mkdir -p "$base"
+go test -c -o "$base/reference" tests/stdlib/testexit-modes_test.go
+go_status=0
+gown_status=0
+"$base/reference" -test.v > "$base/go.out" || go_status=$?
+"$GOWN" test -v tests/stdlib/testexit-modes_test.gown > "$base/gown.out" || gown_status=$?
+test "$go_status" = 1
+test "$gown_status" = 1
+for tool in go gown
+do
+    sed -nE 's/^--- (PASS|SKIP|FAIL): ([[:alnum:]]+) .*/\1 \2/p; /^(inner|outer|test|unreachable)$/p' "$base/$tool.out" > "$base/$tool.lines"
+done
+test "$(wc -l < "$base/go.lines")" -eq 12
+cmp "$base/go.lines" "$base/gown.lines"
+cat "$base/gown.lines"
+```
+
+Expect two skips, three failures and a final pass. The two calls through marked helpers print inner, outer and test in that order. The driver reports an error followed by a skip as a failure.
 
 ## Reproduce the test helper location comparison
 

@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Returning from stopped tests
+
+[FailNow, Fatal, Skip and SkipNow](../src/testing/testing.gown) record a stop request in the exclusively borrowed state. Failure and skip are independent flags. The [compiler](../compiler/gownc/src/sema/test_exit.rs) checks the state after the request and after direct helpers with a mutable test argument. The exit edge runs deferred calls and ordinary releases. TB borrows refer to the same concrete state. A function that could return a missing result through these calls fails with E205, including indirect calls.
+
+The generated test entry always reads the state and sends the line, column and skip bit to the [driver](../cmd/gown/src/testing.rs). The driver validates all three fields. A failure wins over a skip. A skip alone succeeds and gets a SKIP line in verbose mode. Each subsequent test starts with its own state.
+
 ## Tracking marked test helpers
 
 When the compiler sees a call to the bundled Helper method, [checked MIR](../compiler/gownc/src/mir/mod.rs) records the concrete and interface types. [LLVM lowering](../compiler/gownc/src/llvm/test_helpers.rs) brackets direct user calls taking exclusive borrows of either type. Each call stores a function number, line and column in the [test state](../src/testing/helper.gown). A borrowed TB supplies its already checked concrete receiver. The generated test entry and bundled library calls stay outside the trace.

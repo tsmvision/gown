@@ -479,6 +479,7 @@ pub(crate) fn lower(
     {
         let report = report_for(id, standard);
         let module_at = module.package_at;
+        table.test_driver = flags.is_some() && id.is_none();
         if id == Some(PackageId::Bundled("testing")) {
             if let Some((flags, name)) = flags {
                 flags.configure(&mut module, name);
@@ -657,6 +658,7 @@ pub(crate) fn lower(
                 );
             }
         }
+        test_exit::validate(&functions, table.test_stops.get_mut()).map_err(report)?;
         borrowck::collect_subranges(&functions, &mut view_bounds);
         for f in &mut functions {
             f.standard = f.standard.or(standard);

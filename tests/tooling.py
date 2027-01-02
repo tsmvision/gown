@@ -153,7 +153,27 @@ def helper_positions(cli, work):
     assert not out.stderr and f"{source}:5:5: assertion failed" in out.stdout, out
 
 
+def test_exit(cli):
+    sample = ROOT / "tests/stdlib/testexit-modes_test.gown"
+    out = call(cli, "test", "-v", sample, reject=True)
+    assert not out.stderr and "unreachable" not in out.stdout, out
+    assert re.findall(r"^--- (\w+): (\w+) ", out.stdout, re.M) == [
+        ("SKIP", "TestSkip"), ("SKIP", "TestNow"), ("FAIL", "TestFatal"),
+        ("FAIL", "TestFailNow"), ("FAIL", "TestBoth"), ("PASS", "TestLater")
+    ], out
+    assert out.stdout.count("inner\nouter\ntest\n") == 2, out
+    for line in (37, 43, 48):
+        assert f"{sample}:{line}:2: assertion failed" in out.stdout, out
+    for msg in ("optional", "signal", "buffered", "first", "second", "last"):
+        assert out.stdout.count(f"\n{msg}\n") == 1, out
+    for name in ("TestSkip", "TestNow", "TestLater"):
+        quiet = call(cli, "test", "-run", name, sample)
+        assert not quiet.stderr, quiet
+        assert_test_pass(quiet.stdout, "command-line-arguments")
+
+
 def run(cli, work):
+    test_exit(cli)
     helper_positions(cli, work)
     testing_attributes(cli)
     testing_modes(cli, work)

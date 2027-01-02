@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapt TB, Name, Log, Attr and the failure latch from Go 1.27.5 src/testing/testing.go.
+// Adapt TB, Name, Log, Attr, failure and skip state from Go 1.27.5 src/testing/testing.go.
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
 package testing
 
@@ -14,15 +14,20 @@ import "unicode/utf8"
 func runningTestName() string { return "" }
 
 // Only the harness and bundled test types can implement this interface.
-// Gown supplies the last two arguments to Attr, Error and Fail at the call site.
+// Gown supplies the last two arguments to Attr, Error, Fail, FailNow and Fatal at the call site.
 type TB interface {
     mut Attr(key, value &string, line int, column int)
     mut Error(message &string, line int, column int)
     mut Fail(line int, column int)
+    mut FailNow(line int, column int)
     Failed() bool
+    mut Fatal(message &string, line int, column int)
     mut Helper()
     mut Log(message &string)
     Name() string
+    mut Skip(message &string)
+    mut SkipNow()
+    Skipped() bool
 }
 
 // A test owns its status for one run. An exclusive borrow replaces
@@ -35,6 +40,8 @@ type T struct {
     frames []int
     helpers []int
     depth int
+    stopped int
+    skipped int
 }
 
 // Attribute validation also applies to quiet runs. Only a verbose
@@ -102,3 +109,29 @@ func (t &mut T) Fail(line int, column int) {
 
 func (t &T) Failed() bool { return t.line != 0 }
 func (t &T) Result() (int, int) { return t.line, t.column }
+
+
+// Go's Goexit unwinds the test goroutine. Gown returns through checked
+// cleanup paths instead, up to the harness which reports this state.
+func (t &mut T) FailNow(line int, column int) {
+    t.Fail(line, column)
+    t.stopped = 1
+}
+
+func (t &mut T) Fatal(message &string, line int, column int) {
+    t.Error(message, line, column)
+    t.stopped = 1
+}
+
+func (t &mut T) Skip(message &string) {
+    t.Log(message)
+    t.SkipNow()
+}
+
+func (t &mut T) SkipNow() {
+    t.skipped = 1
+    t.stopped = 1
+}
+
+func (t &T) Skipped() bool { return t.skipped != 0 }
+func testStopped(t &T) bool { return t.stopped != 0 }

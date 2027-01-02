@@ -5358,6 +5358,29 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
+### Stopping a test
+
+Use `t.FailNow()` to fail and return through the current test's helpers. `t.Fatal("message")` also records a message. Use `t.SkipNow()` or `t.Skip("reason")` when the test cannot run. An earlier failure still wins. `t.Skipped()` reports whether the state was marked skipped. The driver prints SKIP in verbose mode and continues to the next test.
+
+```gown
+package main
+
+import "testing"
+
+func requireInput(t &mut testing.TB, ready bool) {
+	if !ready { t.Skip("no input") }
+}
+
+func main() {
+	var state testing.T
+	defer println("ok")
+	requireInput(&mut state, false)
+	println("unexpected")
+}
+```
+
+Only `ok` is printed. Leaving a test runs deferred calls in reverse order and releases its owned values. Pass the same state through direct calls with `&mut testing.T` or `&mut testing.TB`. A helper that may stop a test must have no results. Fatal and Skip each take one string.
+
 ### Marking a test helper
 
 Call `t.Helper()` inside a function that takes `&mut testing.T` or `&mut testing.TB` to report failures at its caller. If several marked functions call one another, the reported location is the nearest unmarked caller. Repeated calls are safe. A function stays marked for that test after it returns.

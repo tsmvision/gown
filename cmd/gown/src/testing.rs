@@ -89,14 +89,16 @@ impl Report {
         self.elapsed += elapsed;
         let text = fs::read_to_string(log).map_err(err)?.replace("\r\n", "\n");
         let (messages, result) = text.rsplit_once("\nGOWN-RESULT\n").unwrap_or((&text, ""));
+        let mut skipped = false;
         let failure = match status {
             None => Some((case.at, format!("timed out after {}ms", limit.as_millis()))),
             Some(status) if !status.success() => Some((case.at, status.to_string())),
             Some(_) => {
                 let mut lines = result.lines().map(str::parse::<usize>);
-                let (Some(Ok(line)),Some(Ok(column)),None)=(lines.next(),lines.next(),lines.next())else{
+                let (Some(Ok(line)),Some(Ok(column)),Some(Ok(skip @ 0..=1)),None)=(lines.next(),lines.next(),lines.next(),lines.next())else{
                     return Err(format!("{}: missing test result",case.name));
                 };
+                skipped = skip != 0;
                 (line != 0).then(|| (gownc::Span { line, column }, "assertion failed".to_owned()))
             }
         };
@@ -116,7 +118,8 @@ impl Report {
             }
             self.failed = true;
         } else if self.verbose {
-            writeln!(console, "--- PASS: {} ({seconds:.2}s)", case.name);
+            let outcome = if skipped { "SKIP" } else { "PASS" };
+            writeln!(console, "--- {outcome}: {} ({seconds:.2}s)", case.name);
         }
         Ok(())
     }

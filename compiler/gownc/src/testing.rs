@@ -160,7 +160,7 @@ fn lower_tests(
         {
             return Err(test.at.error("E101", "unknown test").into());
         }
-        format!("package main\nfunc main() {{ var state {arg}.T; {}(&mut state); line, column := state.Result(); println(\"\\nGOWN-RESULT\"); println(line); println(column) }}",test.name)
+        format!("package main\nfunc main() {{ var state {arg}.T; {}(&mut state); line, column := state.Result(); println(\"\\nGOWN-RESULT\"); println(line); println(column); if state.Skipped() {{ println(1) }} else {{ println(0) }} }}",test.name)
     } else {
         "package main\nfunc main() {}".to_owned()
     };

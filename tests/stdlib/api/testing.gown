@@ -11,6 +11,11 @@ func inspect(tb &mut testing.TB) {
 	tb.Failed()
 	tb.Fail()
 	tb.Error("error")
+	tb.Skipped()
+	tb.SkipNow()
+	tb.Skip("skip")
+	tb.FailNow()
+	tb.Fatal("fatal")
 }
 
 func main() {

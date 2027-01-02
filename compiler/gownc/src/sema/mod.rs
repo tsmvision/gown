@@ -24,6 +24,7 @@ use selection::Control;
 mod services;
 mod sources;
 mod tasks;
+mod test_exit;
 mod text;
 pub(crate) use sources::{lower, valid_path};
 use tasks::Tasks;
@@ -76,6 +77,8 @@ struct Table {
     testing: Option<Ty>,
     testing_tb: Option<Ty>,
     track_helpers: std::cell::Cell<bool>,
+    test_driver: bool,
+    test_stops: std::cell::RefCell<HashSet<String>>,
     bundled_fs: bool,
     // Only checked decoders whose call sites require a whole destination owner.
     owned_output_slot: Option<Slot>,
@@ -3504,6 +3507,8 @@ impl Builder<'_> {
         let mut method = false;
         let mut byte_writer = false;
         let mut imported_receiver = None;
+        let mut test_method = false;
+        let mut stop_method = false;
         let mut finish_owner = None;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
@@ -3641,12 +3646,20 @@ impl Builder<'_> {
                 "testing.T"
             };
             let testing = self.table.testing == receiver_ty || self.table.testing_tb == receiver_ty;
+            test_method = testing;
+            stop_method =
+                testing && matches!(name.as_str(), "FailNow" | "Fatal" | "Skip" | "SkipNow");
             if testing && name == "Helper" {
                 self.table.track_helpers.set(true);
             }
-            if testing && matches!(name.as_str(), "Attr" | "Check" | "Fail" | "Error") {
+            if testing
+                && matches!(
+                    name.as_str(),
+                    "Attr" | "Check" | "Fail" | "Error" | "FailNow" | "Fatal"
+                )
+            {
                 let count = match name.as_str() {
-                    "Fail" => 0,
+                    "Fail" | "FailNow" => 0,
                     "Attr" => 2,
                     _ => 1,
                 };
@@ -4323,6 +4336,9 @@ impl Builder<'_> {
             }
             return Ok(CallResult::Void);
         }
+        if stop_method {
+            self.table.test_stops.borrow_mut().insert(name.clone());
+        }
         if let CallSite::Defer = site {
             if !temporary_strings.is_empty() || chain.is_some() || finish_owner.is_some() {
                 return Err(at.error(
@@ -4427,6 +4443,11 @@ impl Builder<'_> {
             }
             many => CallResult::Many(many.to_vec()),
         };
+        let states = if (!test_method || stop_method) && dest.is_empty() {
+            self.test_states(&operands)
+        } else {
+            Vec::new()
+        };
         self.emit(at, Action::Call(dest, name, operands));
         if let Some((slot, ty)) = finish_owner {
             // The shared method saw all live fields. Consume even on failure,
@@ -4442,6 +4463,9 @@ impl Builder<'_> {
         }
         for p in temporary_strings.into_iter().rev() {
             self.emit(at, Action::Release(p));
+        }
+        for (state, interface) in states {
+            self.return_if_stopped(state, interface, at);
         }
         Ok(result)
     }
