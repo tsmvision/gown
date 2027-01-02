@@ -54,6 +54,9 @@ impl CallResult {
             Self::StreamBorrow(Ty::BufferedWriter | Ty::CsvWriter | Ty::TabWriter, ..) => {
                 Err(at.error("E205", "bind a buffered writer to a local with :="))
             }
+            Self::StreamBorrow(Ty::LzwReader | Ty::LzwWriter, ..) => {
+                Err(at.error("E205", "bind an LZW stream to a local with :="))
+            }
             Self::StreamBorrow(Ty::GobEncoder | Ty::GobDecoder, ..) => {
                 Err(at.error("E205", "bind a gob handle to a local with :="))
             }

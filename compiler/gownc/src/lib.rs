@@ -94,6 +94,8 @@ pub(crate) enum Ty {
     CsvReader,
     CsvWriter,
     TabWriter,
+    LzwWriter,
+    LzwReader,
     GobEncoder,
     GobDecoder,
     HexDumper,
@@ -443,6 +445,8 @@ impl Ty {
                 | Self::CsvReader
                 | Self::CsvWriter
                 | Self::TabWriter
+                | Self::LzwWriter
+                | Self::LzwReader
                 | Self::Mux
                 | Self::Server
                 | Self::Row

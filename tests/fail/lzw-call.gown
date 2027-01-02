@@ -1,0 +1,13 @@
+package main
+
+import (
+	"bytes"
+	"compress/lzw"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{0, 1}
+	w := lzw.NewWriter(&mut b, lzw.LSB, 8)
+	defer w.Write(p)
+}

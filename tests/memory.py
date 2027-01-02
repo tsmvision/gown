@@ -93,6 +93,7 @@ CASES = [
     ("tests/pass/go-template-parse.gown", "acquired=238 released=238 resized=28", False),
     ("tests/pass/go-json-v2.gown", "acquired=359 released=359 resized=161", False),
     ("tests/pass/go-gob.gown", "acquired=159 released=159 resized=0", False),
+    ("tests/pass/go-lzw.gown", "acquired=122 released=122 resized=5", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

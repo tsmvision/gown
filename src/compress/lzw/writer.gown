@@ -1,0 +1,131 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/lzw/writer.go. See src/slices/LICENSE and PATENTS.
+
+func flush(w &mut io.Writer, s &mut []int, buf &[]byte) error {
+	n := s[end]
+	if n == 0 { return nil }
+	sent, err := w.Write(buf[:n])
+	if err != nil { return err }
+	if sent != n { return io.ErrShortWrite }
+	s[end] = 0
+	return nil
+}
+
+func emit(w &mut io.Writer, s &mut []int, buf &mut []byte, value int) error {
+	if s[end] == len(buf) {
+		err := flush(w, s, buf)
+		if err != nil { return err }
+	}
+	buf[s[end]] = value & 255
+	s[end]++
+	return nil
+}
+
+// At most seven bits remain between calls. MSB keeps them in the low
+// positions until the next code is appended or the stream is padded.
+func writeCode(w &mut io.Writer, s &mut []int, buf &mut []byte, code int) error {
+	n := s[count]
+	x := s[bits]
+	if s[order] == LSB { x |= code << n } else { x = x << s[width] | code }
+	n += s[width]
+	for n >= 8 {
+		n -= 8
+		c := x
+		if s[order] == MSB {
+			c = x >> n
+			x = x & ((1 << n)-1)
+		} else {
+			x = x >> 8
+		}
+		err := emit(w, s, buf, c)
+		if err != nil { return err }
+	}
+	s[bits] = x
+	s[count] = n
+	return nil
+}
+
+func incHi(w &mut io.Writer, s &mut []int, buf &mut []byte) error {
+	s[hi]++
+	if s[hi] == 1 << s[width] { s[width]++ }
+	if s[hi] != maxCode { return nil }
+	clearCode := 1 << s[literal]
+	err := writeCode(w, s, buf, clearCode)
+	if err != nil { return err }
+	restart(s)
+	for i := table; i < len(s); i++ { s[i] = 0 }
+	return nil
+}
+
+func write(w &mut io.Writer, s &mut []int, buf &mut []byte, status &mut error, p &[]byte) (int, error) {
+	if s[closed] != 0 { return 0, closedError() }
+	if *status != nil { return 0, *status }
+	if len(p) == 0 { return 0, nil }
+	clearCode := 1 << s[literal]
+	if clearCode != 256 {
+		for _, v := range p {
+			if v >= clearCode {
+				*status = errors.New("lzw: input byte too large for the litWidth")
+				return 0, *status
+			}
+		}
+	}
+	pos := 0
+	code := s[last]
+	if code < 0 {
+		*status = writeCode(w, s, buf, clearCode)
+		if *status != nil { return 0, *status }
+		code = p[0]
+		pos = 1
+	}
+	for pos < len(p) {
+		v := p[pos]
+		pos++
+		key := (code << 8) | v
+		hash := (key >> 12 ^ key) & (tableSize-1)
+		for s[table+hash] != 0 && key != s[table+hash] >> 12 {
+			hash = (hash+1) & (tableSize-1)
+		}
+		entry := s[table+hash]
+		if entry != 0 {
+			code = entry & maxCode
+			continue
+		}
+		*status = writeCode(w, s, buf, code)
+		if *status != nil { return 0, *status }
+		code = v
+		*status = incHi(w, s, buf)
+		if *status != nil { return 0, *status }
+		// No entry belongs to the discarded dictionary after a clear.
+		if s[hi] != clearCode+1 { s[table+hash] = (key << 12) | s[hi] }
+	}
+	s[last] = code
+	return len(p), nil
+}
+
+func finish(w &mut io.Writer, s &mut []int, buf &mut []byte, status &mut error) error {
+	if s[closed] != 0 { return nil }
+	if *status != nil { return *status }
+	s[closed] = 1
+	clearCode := 1 << s[literal]
+	code := s[last]
+	if code < 0 {
+		err := writeCode(w, s, buf, clearCode)
+		if err != nil { return err }
+	} else {
+		err := writeCode(w, s, buf, code)
+		if err != nil { return err }
+		failure := incHi(w, s, buf)
+		if failure != nil { return failure }
+	}
+	lastErr := writeCode(w, s, buf, clearCode+1)
+	if lastErr != nil { return lastErr }
+	if s[count] != 0 {
+		v := s[bits]
+		if s[order] == MSB { v = v << (8-s[count]) }
+		err := emit(w, s, buf, v)
+		if err != nil { return err }
+	}
+	return flush(w, s, buf)
+}

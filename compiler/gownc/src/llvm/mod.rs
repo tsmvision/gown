@@ -94,6 +94,7 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
+        Ty::LzwWriter | Ty::LzwReader => "%lzw.stream".into(),
         Ty::GobEncoder | Ty::GobDecoder => "ptr".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
@@ -318,6 +319,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::CsvReader {
         return format!("%storage{id} = extractvalue %csv.reader {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})\n  %positions{id} = extractvalue %csv.reader {value}, 8\n  call void @buf.drop(%buf %positions{id})");
+    }
+    if matches!(kind, Ty::LzwReader | Ty::LzwWriter) {
+        return format!("%dict{id} = extractvalue %lzw.stream {value}, 1\n  call void @buf.drop(%buf %dict{id})\n  %storage{id} = extractvalue %lzw.stream {value}, 2\n  call void @buf.drop(%buf %storage{id})");
     }
     if kind == Ty::TabWriter {
         return format!("%storage{id} = extractvalue %tabwriter.writer {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})");
@@ -1192,6 +1196,13 @@ done:
     }
     if csv_writer {
         header.push_str(include_str!("csv-writer.ll"));
+    }
+    if uses(Ty::LzwReader)
+        || uses(Ty::LzwWriter)
+        || calls("lzw.NewWriter")
+        || calls("lzw.NewReader")
+    {
+        header.push_str(include_str!("lzw.ll"));
     }
     if uses(Ty::TabWriter) || calls("tabwriter.NewWriter") {
         header.push_str(include_str!("tabwriter.ll"));

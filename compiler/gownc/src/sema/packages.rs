@@ -371,6 +371,14 @@ impl Table {
                 "encoding/binary" => {
                     standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
                 }
+                "compress/lzw" => {
+                    self.lzw_signatures();
+                    standard_source!(
+                        "compress/lzw/lzw.gown",
+                        "compress/lzw/writer.gown",
+                        "compress/lzw/reader.gown"
+                    )
+                }
                 "text/tabwriter" => {
                     self.tabwriter_signatures();
                     standard_source!("text/tabwriter/tabwriter.gown")
@@ -650,6 +658,7 @@ impl Table {
                     | "math"
                     | "math/bits"
                     | "encoding/binary"
+                    | "compress/lzw"
                     | "text/tabwriter"
             ) {
                 for (name, constant) in &package_scope.constants {

@@ -79,6 +79,7 @@ const PACKAGES: &[Entry] = &[
     ("bufio", None),
     ("bytes", None),
     ("cmp", None),
+    ("compress/lzw", None),
     ("container/heap", source!("container/heap/heap.gown")),
     ("container/list", source!("container/list/list.gown")),
     ("container/ring", source!("container/ring/ring.gown")),

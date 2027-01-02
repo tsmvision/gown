@@ -1,0 +1,59 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/lzw/reader.go and writer.go.
+// See src/slices/LICENSE and PATENTS.
+package lzw
+
+import (
+	"errors"
+	"io"
+)
+
+const (
+	LSB = 0
+	MSB = 1
+	maxCode = 4095
+	tableSize = 16384
+	flushBuffer = 4096
+)
+
+// A handle owns one dictionary with a small state header and one byte
+// buffer. The writer uses a hash table. The reader stores prefix/suffix pairs.
+const (
+	order = 0
+	literal = 1
+	width = 2
+	hi = 3
+	last = 4
+	bits = 5
+	count = 6
+	start = 7
+	end = 8
+	closed = 9
+	table = 10
+)
+
+func closedError() error { return errors.New("lzw: reader/writer is closed") }
+
+func restart(s &mut []int) {
+	s[width] = s[literal]+1
+	s[hi] = (1 << s[literal])+1
+	s[last] = -1
+}
+
+func initStream(bitOrder, litWidth, writing int) ([]int, []byte, error) {
+	size := flushBuffer
+	capacity := 2*flushBuffer+1
+	if writing != 0 {
+		size = tableSize
+		capacity = flushBuffer
+	}
+	s := make([]int, table+size)
+	buf := make([]byte, capacity)
+	if bitOrder != LSB && bitOrder != MSB { return s, buf, errors.New("lzw: unknown order") }
+	if litWidth < 2 || litWidth > 8 { return s, buf, errors.New("lzw: litWidth out of range") }
+	s[order] = bitOrder
+	s[literal] = litWidth
+	restart(&mut s)
+	return s, buf, nil
+}

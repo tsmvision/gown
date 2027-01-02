@@ -34,7 +34,7 @@ impl Builder<'_> {
             if let Some(&s) = self.vars.get(owner) {
                 let ty = self.out.locals[s].ty;
                 if ty == Ty::File
-                    || method == "Close"
+                    || (method == "Close" && !matches!(ty, Ty::LzwReader | Ty::LzwWriter))
                     || ty.record_id().is_some()
                         && self
                             .table
@@ -132,6 +132,9 @@ impl Builder<'_> {
         if matches!(ty, Ty::CodecWriter(_)) {
             return Err(at.error("E206", "finish encoding before deferred writer cleanup"));
         }
+        if matches!(ty, Ty::LzwReader | Ty::LzwWriter) {
+            return Err(at.error("E206", "only Close can be deferred on an LZW stream"));
+        }
         if ty == Ty::HexDumper {
             return Err(at.error(
                 "E206",
@@ -162,12 +165,16 @@ impl Builder<'_> {
         results: &[Ty],
         at: Span,
     ) -> Result<()> {
-        // The writer is pinned in its original slot. A deferred Flush uses
-        // that slot at exit, keeping the sink loan live while allowing writes.
+        // A deferred flush or LZW close uses the original slot at exit,
+        // keeping the endpoint loan live while allowing stream operations.
         // Nested registrations still pass through the queued-call checks.
         if !matches!(
             name.as_str(),
-            "bufio.Writer.Flush" | "csv.Writer.Flush" | "tabwriter.Writer.Flush"
+            "bufio.Writer.Flush"
+                | "csv.Writer.Flush"
+                | "tabwriter.Writer.Flush"
+                | "lzw.Reader.Close"
+                | "lzw.Writer.Close"
         ) {
             for arg in &mut args {
                 if let Argument::Borrow(place, write, pos) = arg {

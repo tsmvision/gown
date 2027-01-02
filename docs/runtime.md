@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## LZW stream storage
+
+[A reader or writer](language.md#compressing-data-with-lzw) owns an integer slice for its state and dictionary, a byte slice for scratch space and an exclusive loan of the endpoint. The writer keeps 16,384 hash slots with a 4 KiB output buffer. It validates all literals in a call before accepting them. A clear code resets the dictionary without reallocating it. The reader uses 4,096 entries, an 8 KiB expansion buffer and a single input byte. It expands each code iteratively, delivers buffered output before an error and keeps a read error delivered with a byte until that byte has been processed.
+
+Close never closes the underlying stream. A deferred Close runs before automatic buffer release and extends the endpoint loan through cleanup. Automatic release alone does not emit the writer's final code. The reader stores its own error separately from the source error so a valid end code in a final byte can complete the stream. Limit output when decompressing data of unknown size.
+
 ## Gob storage and stream lifetimes
 
 [Each gob handle](language.md#encoding-basic-values-with-gob) keeps a pointer to a borrowed stream interface. The handle cannot escape its scope, transfer to a worker or alias the endpoint while live. A method reborrows that interface for one call. The Gown encoder writes one owned length-prefixed message. The decoder consumes one declared frame at a time. It rejects lengths of 8 GiB and above, reads in chunks of at most 32 KiB and grows storage only as input arrives. The final payload can still require substantial memory. Bound untrusted streams separately with io.LimitReader.

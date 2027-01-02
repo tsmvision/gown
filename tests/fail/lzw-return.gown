@@ -1,0 +1,16 @@
+package main
+
+import (
+	"bytes"
+	"compress/lzw"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{0, 1}
+	println(len(p))
+}
+
+func makeStream(src &mut bytes.Buffer) lzw.Writer {
+	return lzw.NewWriter(&mut src, lzw.LSB, 8)
+}

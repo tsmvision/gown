@@ -379,6 +379,8 @@ impl Table {
                 | Ty::CsvReader
                 | Ty::CsvWriter
                 | Ty::TabWriter
+                | Ty::LzwReader
+                | Ty::LzwWriter
                 | Ty::GobEncoder
                 | Ty::GobDecoder),
             ) = self.types.get(qualified.as_ref())

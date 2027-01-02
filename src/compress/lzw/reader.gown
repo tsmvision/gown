@@ -1,0 +1,122 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/lzw/reader.go. See src/slices/LICENSE and PATENTS.
+
+// Scratch space reserves its last byte for input. Never consume another
+// frame while looking for the end code. Keep an error returned with data
+// until all codes available from that data have been used.
+func readCode(r &mut io.Reader, s &mut []int, out &mut []byte, pending &mut error) (int, error) {
+	n := s[count]
+	x := s[bits]
+	w := s[width]
+	idle := 0
+	for n < w {
+		if *pending != nil {
+			if errors.Is(*pending, io.EOF) { return 0, io.ErrUnexpectedEOF }
+			return 0, *pending
+		}
+		k, err := r.Read(&mut out[8192:])
+		if k < 0 || k > 1 { return 0, errors.New("invalid read result") }
+		*pending = err
+		if k == 0 {
+			idle++
+			if idle >= 100 && err == nil { return 0, io.ErrNoProgress }
+			continue
+		}
+		idle = 0
+		if s[order] == LSB { x |= out[8192] << n } else { x = x << 8 | out[8192] }
+		n += 8
+	}
+	n -= w
+	s[count] = n
+	if s[order] == LSB {
+		s[bits] = x >> w
+		return x & ((1 << w)-1), nil
+	}
+	s[bits] = x & ((1 << n)-1)
+	return x >> n, nil
+}
+
+// Expand one dictionary entry backwards into the upper half. The largest
+// possible chain is smaller than 4096 bytes. Prefixes always point back
+// to an earlier code, including after the dictionary fills.
+func expand(s &mut []int, out &mut []byte, code, clearCode int) int {
+	c := code
+	i := 2*flushBuffer
+	if code == s[hi] && s[last] >= 0 {
+		c = s[last]
+		for c >= clearCode { c = s[table+c] >> 8 }
+		i--
+		out[i] = c
+		c = s[last]
+	}
+	for c >= clearCode {
+		entry := s[table+c]
+		i--
+		out[i] = entry & 255
+		c = entry >> 8
+	}
+	i--
+	out[i] = c
+	n := s[end]
+	for i < 2*flushBuffer {
+		out[n] = out[i]
+		n++
+		i++
+	}
+	s[end] = n
+	return c
+}
+
+func decode(r &mut io.Reader, s &mut []int, out &mut []byte, pending &mut error) error {
+	clearCode := 1 << s[literal]
+	s[start] = 0
+	s[end] = 0
+	for s[end] < flushBuffer {
+		code, err := readCode(r, s, out, pending)
+		if err != nil { return err }
+		first := code
+		if code < clearCode {
+			out[s[end]] = code
+			s[end]++
+		} else if code == clearCode {
+			restart(s)
+			continue
+		} else if code == clearCode+1 {
+			return io.EOF
+		} else if code <= s[hi] {
+			first = expand(s, out, code, clearCode)
+		} else {
+			return errors.New("lzw: invalid code")
+		}
+		if s[last] >= 0 { s[table+s[hi]] = s[last] << 8 | first }
+		s[last] = code
+		s[hi]++
+		if s[hi] == 1 << s[width] {
+			if s[width] == 12 {
+				s[last] = -1
+				s[hi]--
+			} else {
+				s[width]++
+			}
+		}
+	}
+	return nil
+}
+
+func read(r &mut io.Reader, s &mut []int, out &mut []byte, status, pending &mut error, p &mut []byte) (int, error) {
+	if s[start] == s[end] && *status == nil {
+		*status = decode(r, s, out, pending)
+	}
+	first := s[start]
+	limit := s[end]
+	if first == limit { return 0, *status }
+	n := copy(p, out[first:limit])
+	s[start] += n
+	return n, nil
+}
+
+func stop(status &mut error) error {
+	*status = closedError()
+	return nil
+}

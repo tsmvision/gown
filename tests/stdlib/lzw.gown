@@ -1,0 +1,49 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/lzw/reader_test.go and writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/lzw"
+	"encoding/hex"
+	"fmt"
+	"io"
+)
+
+func check(order, width, size, split int) {
+	data := make([]byte, size)
+	seed := 7
+	for i := 0; i < size; i++ {
+		seed = (seed*48271)%2147483647
+		data[i] = byte((seed >> 7) % (1 << width))
+	}
+	var b bytes.Buffer
+	w := lzw.NewWriter(&mut b, order, width)
+	a, err := w.Write(data[:split])
+	c, err2 := w.Write(data[split:])
+	closeErr := w.Close()
+	wire := hex.EncodeToString(b.Bytes())
+	r := lzw.NewReader(&mut b, order, width)
+	out, readErr := io.ReadAll(&mut r)
+	done := r.Close()
+	fmt.Println(order, width, size, a, c, err == nil && err2 == nil && closeErr == nil, readErr == nil && done == nil, bytes.Equal(out, data), wire)
+}
+
+func main() {
+	for order := 0; order <= 1; order++ {
+		for width := 2; width <= 8; width++ {
+			for n := 0; n <= 128; n++ {
+				check(order, width, n, n/3)
+			}
+			for pos := 0; pos <= 512; pos++ {
+				check(order, width, 512, pos)
+			}
+			check(order, width, 4095, 4095)
+			check(order, width, 4096, 137)
+			check(order, width, 4097, 0)
+			check(order, width, 120005, 77777)
+		}
+	}
+}

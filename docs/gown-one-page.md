@@ -1857,6 +1857,40 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Compressing data with LZW
+
+Import `"compress/lzw"` in the alloc or std profile. Use `lzw.LSB` for least significant bits first and `lzw.MSB` for most significant bits first. Both endpoints must use the same order and literal width. The width ranges from 2 through 8. Each byte must fit that many bits.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "compress/lzw"
+    "io"
+)
+
+func main() {
+    src := []byte{1, 2, 1, 2, 1}
+    var dst bytes.Buffer
+    w := lzw.NewWriter(&mut dst, lzw.LSB, 2)
+    _, err := w.Write(src)
+    if err != nil || w.Close() != nil { return }
+    r := lzw.NewReader(&mut dst, lzw.LSB, 2)
+    defer r.Close()
+    out, failure := io.ReadAll(&mut r)
+    if failure == nil && bytes.Equal(src, out) { println(len(out)) }
+}
+```
+
+| Operation | Contract |
+|---|---|
+| `lzw.NewWriter(&mut sink, order, width)` | Borrows an `io.Writer` exclusively. Each `Write(data)` reads the input, retains the unfinished code and returns the accepted count and an error. |
+| `lzw.NewReader(&mut source, order, width)` | Borrows an `io.Reader` exclusively. `Read(&mut dst)` drains decoded bytes before reporting a pending error. Missing end codes give `io.ErrUnexpectedEOF`. |
+| `Close()` | Finalizes a writer or stops a reader. The underlying stream remains open. Use an explicit call to check the result. A deferred call keeps the endpoint loan live through scope exit. |
+
+Keep handles local. Pass `&mut lzw.Writer` or `&mut lzw.Reader` to a helper. Both implement the corresponding I/O closer interface. The compiler releases the owned dictionary and scratch buffer when the handle leaves scope. Call `Close` to write the end code and any remaining bytes. Invalid configuration surfaces on the first operation. Create a fresh handle to change streams. Reset and the separate TIFF code-width convention are outside this subset.
+
 ### Encoding basic values with gob
 
 Import `"encoding/gob"` in the alloc or std profile. Construct an encoder from an `io.Writer` and a decoder from an `io.Reader`. Each borrows its stream exclusively through the last use. Bind each handle locally and pass it to helpers as `&mut gob.Encoder` or `&mut gob.Decoder`.

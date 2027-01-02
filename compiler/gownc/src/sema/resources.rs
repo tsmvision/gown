@@ -298,6 +298,25 @@ impl Table {
         }
     }
 
+    pub(super) fn lzw_signatures(&mut self) {
+        let int = (Mode::Value, Ty::INT);
+        for (name, ty, endpoint, method) in [
+            ("Reader", Ty::LzwReader, Ty::READER, "Read"),
+            ("Writer", Ty::LzwWriter, Ty::IO_WRITER, "Write"),
+        ] {
+            self.types.insert(format!("lzw.{name}"), ty);
+            self.register(
+                &format!("lzw.New{name}"),
+                &[(Mode::Unique, endpoint), int, int],
+                &[ty],
+            );
+            for operation in [method, "Close"] {
+                self.functions
+                    .insert(format!("lzw.{name}.{operation}"), io_method(ty, operation));
+            }
+        }
+    }
+
     pub(super) fn tabwriter_signatures(&mut self) {
         let ty = Ty::TabWriter;
         let int = (Mode::Value, Ty::INT);

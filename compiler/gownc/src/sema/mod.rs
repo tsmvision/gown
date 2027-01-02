@@ -133,6 +133,12 @@ impl Table {
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
             }
             Type::Named(n)
+                if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::LzwWriter | Ty::LzwReader)) =>
+            {
+                Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
+                    .help("bind the result of lzw.NewWriter or lzw.NewReader locally and pass &mut"))
+            }
+            Type::Named(n)
                 if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::GobEncoder | Ty::GobDecoder)) =>
             {
                 Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
@@ -286,6 +292,8 @@ impl Table {
             Ty::CsvReader => Some("csv.Reader"),
             Ty::CsvWriter => Some("csv.Writer"),
             Ty::TabWriter => Some("tabwriter.Writer"),
+            Ty::LzwWriter => Some("lzw.Writer"),
+            Ty::LzwReader => Some("lzw.Reader"),
             Ty::GobEncoder => Some("gob.Encoder"),
             Ty::GobDecoder => Some("gob.Decoder"),
             Ty::Logger => Some("log.Logger"),
@@ -1068,6 +1076,8 @@ impl Builder<'_> {
             Ty::CsvReader => "csv.Reader".into(),
             Ty::CsvWriter => "csv.Writer".into(),
             Ty::TabWriter => "tabwriter.Writer".into(),
+            Ty::LzwWriter => "lzw.Writer".into(),
+            Ty::LzwReader => "lzw.Reader".into(),
             Ty::GobEncoder => "gob.Encoder".into(),
             Ty::GobDecoder => "gob.Decoder".into(),
             Ty::Logger => "log.Logger".into(),
@@ -2581,6 +2591,14 @@ impl Builder<'_> {
                         )
                         .help("flush it in its declaring scope or pass &mut csv.Writer"));
                 }
+                if matches!(ty, Ty::LzwWriter | Ty::LzwReader) {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "an LZW stream cannot move away from its borrowed endpoint",
+                        )
+                        .help("pass &mut lzw.Reader or &mut lzw.Writer"));
+                }
                 if matches!(ty, Ty::GobEncoder | Ty::GobDecoder) {
                     return Err(at
                         .error(
@@ -3960,6 +3978,8 @@ impl Builder<'_> {
                 | Ty::CsvReader
                 | Ty::CsvWriter
                 | Ty::TabWriter
+                | Ty::LzwReader
+                | Ty::LzwWriter
                 | Ty::GobEncoder
                 | Ty::GobDecoder
                 | Ty::HexDumper
