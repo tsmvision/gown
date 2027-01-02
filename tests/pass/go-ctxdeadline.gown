@@ -1,0 +1,59 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import (
+	"context"
+	"time"
+)
+
+
+func checkLimit(p &context.Context, d time.Time) bool {
+	deadline, ok := p.Deadline()
+	return ok && deadline == d
+}
+
+func main() {
+	root := context.Background()
+	none, set := root.Deadline()
+	if set || !none.IsZero() { println("root"); return }
+	now := time.Now()
+	soon := now.Add(time.Hour)
+	late := soon.Add(time.Hour)
+	parent, cancel := context.WithDeadline(root, soon)
+	wrapped := context.WithValue(parent, 8, 1)
+	child, stop := context.WithDeadline(wrapped, late)
+	expiring, finish := context.WithTimeout(child, 4*time.Hour)
+	if !checkLimit(&child, soon) || !checkLimit(&expiring, soon) { println("inherited"); return }
+	separate := context.WithoutCancel(child)
+	absent, has := separate.Deadline()
+	if has || !absent.IsZero() { println("detached"); return }
+	earlier := now.Add(time.Minute)
+	local, end := context.WithDeadline(child, earlier)
+	if !checkLimit(&local, earlier) { println("earlier"); return }
+	end()
+	if local.Err() != context.Canceled || !checkLimit(&local, earlier) { println("early cancel"); return }
+	cancel()
+	if expiring.Err() != context.Canceled || !checkLimit(&wrapped, soon) || !checkLimit(&child, soon) { println("cancel"); return }
+	stop()
+	finish()
+	var zero time.Time
+	past, release := context.WithDeadline(separate, zero)
+	<-past.Done()
+	if past.Err() != context.DeadlineExceeded || !checkLimit(&past, zero) { println("past"); return }
+	release()
+	already, cleanup := context.WithDeadline(parent, zero)
+	if already.Err() != context.Canceled { println("precedence"); return }
+	cleanup()
+	when := time.Unix(4102444800, 123)
+	future, closeFuture := context.WithDeadline(separate, when)
+	if !checkLimit(&future, when) || future.Err() != nil { println("wall"); return }
+	closeFuture()
+	short, done := context.WithTimeout(separate, -1)
+	before, ok := short.Deadline()
+	if !ok || before.IsZero() || short.Err() != context.DeadlineExceeded { println("duration"); return }
+	done()
+	println("ok")
+}

@@ -1,0 +1,49 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import (
+	"context"
+	"time"
+)
+
+
+extern "C" {
+	func advance(n int)
+}
+
+func status(ctx context.Context) {
+	if ctx.Err() == nil { println(0) } else if ctx.Err() == context.Canceled { println(1) } else { println(2) }
+}
+
+func main() {
+	root := context.TODO()
+	for i := 0; i < 512; i++ {
+		first := i*17%43+1
+		second := i*7%61+1
+		start := time.Now()
+		at := start.Add(first)
+		parent, cancel := context.WithDeadline(root, at)
+		wrapper := context.WithValue(parent, 1, i)
+		child, stop := context.WithTimeout(wrapper, second)
+		d, ok := child.Deadline()
+		if !ok { println("missing") }
+		println(d.Sub(start))
+		wait := first
+		if second < first { wait = second }
+		advance(wait-1)
+		status(child)
+		if i%5 == 0 { stop() }
+		advance(1)
+		status(parent)
+		status(child)
+		cancel()
+		stop()
+		status(child)
+		retained, found := child.Deadline()
+		if !found { println("lost") }
+		println(retained.Sub(start))
+	}
+}

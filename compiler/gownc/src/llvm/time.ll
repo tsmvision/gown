@@ -53,7 +53,9 @@ entry:
   %cap = zext i1 %timer to i64
   ; Contexts also carry an immutable wrapper kind and an integer pair.
   %words = select i1 %timer, i64 6, i64 1
-  %private = select i1 %timer, i64 3, i64 6
+  %timed = icmp eq i64 %cause, 2
+  %contextWords = select i1 %timed, i64 11, i64 6
+  %private = select i1 %timer, i64 3, i64 %contextWords
   %allocation = add i64 %words, %private
   %p = call ptr @chan.make(i64 %cap, i64 %allocation, ptr null)
   %stride = getelementptr i64, ptr %p, i64 6
@@ -177,12 +179,38 @@ entry:
   ret { ptr, ptr } %pair
 }
 
-define internal { ptr, ptr } @gown.context.WithTimeout(ptr %parent, i64 %duration) {
+; Project calendar deadlines onto the monotonic clock once at registration.
+define internal i64 @time.project(%instant %stamp) {
 entry:
-  %when = call i64 @time.deadline(i64 %duration)
-  %ctx = call ptr @time.create(ptr %parent, i64 %when, i64 2)
-  %pair = call { ptr, ptr } @context.pair(ptr %ctx)
-  ret { ptr, ptr } %pair
+  %sec = extractvalue %instant %stamp, 0
+  %ns = extractvalue %instant %stamp, 1
+  %live = extractvalue %instant %stamp, 5
+  %valid = icmp ne i64 %live, 0
+  %mono = extractvalue %instant %stamp, 4
+  br i1 %valid, label %finish, label %project
+project:
+  %now = call i64 @clock.now()
+  %wall = call %instant @clock.wall(i64 %now)
+  %s = extractvalue %instant %wall, 0
+  %n = extractvalue %instant %wall, 1
+  ; Widen before subtracting so a far future deadline cannot wrap into the past.
+  %end = sext i64 %sec to i128
+  %begin = sext i64 %s to i128
+  %seconds = sub i128 %end, %begin
+  %base = mul i128 %seconds, 1000000000
+  %fraction = sub i64 %ns, %n
+  %delta = sext i64 %fraction to i128
+  %duration = add i128 %base, %delta
+  %past = icmp sle i128 %duration, 0
+  %huge = icmp sgt i128 %duration, 9223372036854775807
+  %small = trunc i128 %duration to i64
+  %delay = select i1 %huge, i64 9223372036854775807, i64 %small
+  %future = call i64 @llvm.sadd.sat.i64(i64 %now, i64 %delay)
+  %projected = select i1 %past, i64 -1, i64 %future
+  br label %finish
+finish:
+  %result = phi i64 [ %mono, %entry ], [ %projected, %project ]
+  ret i64 %result
 }
 
 define internal void @gown.context.cancel(ptr %holder) {

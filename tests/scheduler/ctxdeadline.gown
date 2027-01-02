@@ -1,0 +1,34 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import (
+	"sync"
+	"context"
+	"time"
+)
+
+
+func main() {
+	now := time.Now()
+	limit := now.Add(time.Hour)
+	parent, cancel := context.WithDeadline(context.Background(), limit)
+	results := make(chan int, 8)
+	var group sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			child, stop := context.WithTimeout(parent, 2*time.Hour)
+			<-child.Done()
+			d, ok := child.Deadline()
+			if !ok || d != limit || child.Err() != context.Canceled { println("limit") }
+			results <- 1
+			stop()
+		})
+	}
+	cancel()
+	group.Wait()
+	if len(results) != 8 { println("count"); return }
+	println("ok")
+}

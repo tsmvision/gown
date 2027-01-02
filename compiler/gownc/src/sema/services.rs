@@ -197,6 +197,16 @@ impl Table {
         self.register("context.TODO", &[], &[Context]);
         let parent = (Mode::Value, Context);
         let key = (Mode::Value, Ty::INT);
+        self.register(
+            "context.WithDeadline",
+            &[parent, (Mode::Value, Instant)],
+            &[Context, Cancel],
+        );
+        self.register(
+            "context.Context.Deadline",
+            &[(Mode::Shared, Context)],
+            &[Instant, Ty::Bool],
+        );
         self.register("context.WithoutCancel", &[parent], &[Context]);
         self.register("context.WithValue", &[parent, key, key], &[Context]);
         self.register(

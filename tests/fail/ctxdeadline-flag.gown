@@ -1,0 +1,13 @@
+package main
+
+import (
+	"context"
+	"time"
+)
+
+func main() {
+	p := context.TODO()
+	now := time.Now()
+	d, ok := p.Deadline()
+	println(ok+1)
+}

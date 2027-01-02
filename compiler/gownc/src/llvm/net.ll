@@ -104,7 +104,6 @@ define internal %error @gown.net.Listener.Close(%socket %s) {
   ret %error %r
 }
 
-; Project calendar deadlines onto the monotonic clock once at registration.
 ; A zero Time clears a deadline. A deadline at tick zero expires immediately.
 define internal i64 @net.ticks(%instant %stamp) {
 entry:
@@ -116,32 +115,7 @@ entry:
 none:
   ret i64 0
 test:
-  %live = extractvalue %instant %stamp, 5
-  %valid = icmp ne i64 %live, 0
-  %mono = extractvalue %instant %stamp, 4
-  br i1 %valid, label %finish, label %project
-project:
-  %now = call i64 @clock.now()
-  %wall = call %instant @clock.wall(i64 %now)
-  %s = extractvalue %instant %wall, 0
-  %n = extractvalue %instant %wall, 1
-  ; Widen before subtracting so a far future deadline cannot wrap into the past.
-  %end = sext i64 %sec to i128
-  %begin = sext i64 %s to i128
-  %seconds = sub i128 %end, %begin
-  %base = mul i128 %seconds, 1000000000
-  %fraction = sub i64 %ns, %n
-  %delta = sext i64 %fraction to i128
-  %duration = add i128 %base, %delta
-  %past = icmp sle i128 %duration, 0
-  %huge = icmp sgt i128 %duration, 9223372036854775807
-  %small = trunc i128 %duration to i64
-  %delay = select i1 %huge, i64 9223372036854775807, i64 %small
-  %future = call i64 @llvm.sadd.sat.i64(i64 %now, i64 %delay)
-  %projected = select i1 %past, i64 -1, i64 %future
-  br label %finish
-finish:
-  %result = phi i64 [ %mono, %test ], [ %projected, %project ]
+  %result = call i64 @time.project(%instant %stamp)
   %empty = icmp eq i64 %result, 0
   %deadline = select i1 %empty, i64 -1, i64 %result
   ret i64 %deadline

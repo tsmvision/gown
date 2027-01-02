@@ -250,6 +250,7 @@ CASES = {
     "tests/pass/go-syncmap.gown": "ok\n",
     "tests/pass/go-pool.gown": "ok\n",
     "tests/pass/go-ctxvalue.gown": "ok\n",
+    "tests/pass/go-ctxdeadline.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

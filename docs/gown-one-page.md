@@ -4266,6 +4266,32 @@ func main() {
 
 The example prints `42`. A value wrapper shares its parent's Done channel. A context made by `WithoutCancel` keeps the values and has a nil Done channel, no deadline and no cancellation error. A new child can still have its own cancel function or timeout. Use a shared borrow to inspect values in a helper. A task can retain the context itself. Keys and values are currently limited to `int`.
 
+### Reading a context deadline
+
+Use `context.WithDeadline(parent, at)` with an absolute `time.Time`. Use `context.WithTimeout(parent, duration)` for a relative limit. Both return a child and a cancel function. The earlier deadline applies when the parent already has one.
+
+```gown
+package main
+
+import (
+    "context"
+    "time"
+)
+
+func main() {
+    now := time.Now()
+    limit := now.Add(time.Hour)
+    parent, cancel := context.WithDeadline(context.Background(), limit)
+    child, stop := context.WithTimeout(parent, 2*time.Hour)
+    cancel()
+    deadline, ok := child.Deadline()
+    if ok && deadline == limit && child.Err() == context.Canceled { println(42) }
+    stop()
+}
+```
+
+This prints `42`. Canceling a context preserves the timestamp returned by `Deadline()`. No deadline returns the zero time and `false`. Passing an explicit zero time to `WithDeadline` gives an expired deadline with `true`. A parent canceled before construction takes precedence. A value wrapper keeps its parent's deadline. `WithoutCancel` hides it.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

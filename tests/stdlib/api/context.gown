@@ -9,6 +9,12 @@ func inspect(ctx &context.Context) {
 	ctx.Done()
 	ctx.Err()
 	ctx.Value(1)
+	limit, has := ctx.Deadline()
+	if has {
+		child, cancel := context.WithDeadline(context.Background(), limit)
+		cancel()
+		child.Err()
+	}
 }
 
 func main() {

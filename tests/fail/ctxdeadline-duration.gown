@@ -1,0 +1,12 @@
+package main
+
+import (
+	"context"
+	"time"
+)
+
+func main() {
+	p := context.TODO()
+	now := time.Now()
+	context.WithTimeout(p, now)
+}

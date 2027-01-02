@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Context deadlines
+
+A [context deadline](../compiler/gownc/src/llvm/context.ll) has an immutable timestamp and a separate mutable event time. The former retains the caller's zone and any valid monotonic reading for Deadline. The latter records when cancellation or expiry wins. Timeout first constructs an absolute timestamp using Time.Add. If the parent already has a strictly earlier deadline, a regular cancelable child inherits it. Lookup stops at the closest deadline or a cancellation barrier.
+
+Registration projects the timestamp onto the same monotonic clock as [socket deadlines](../compiler/gownc/src/llvm/net.ll). Widening wall-clock subtraction prevents an extreme date from wrapping. A zero time clears a socket deadline. An explicitly supplied zero context deadline is already expired. Clamping a past deadline to registration time preserves any earlier parent cancellation.
+
 ## Context values and cancellation barriers
 
 A [context wrapper](../compiler/gownc/src/llvm/context.ll) retains one parent and stores an immutable kind, key and value alongside the [timing metadata](../compiler/gownc/src/llvm/time.ll). The two root handles are inert. Done and Err follow value wrappers to their original source. WithoutCancel stops that walk. A child with its own cancellation source observes only ancestors up to that barrier.
