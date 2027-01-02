@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## CSV writer checks
+
+[The native fixture](../tests/pass/go-csv-writer.gown) expects `ok` with 35 acquisitions, 35 releases and no resizes at O0 and O2. Check delimiters and CRLF, empty records, Unicode whitespace, quoted newlines, a short write, a failing sink and the 4,097-byte direct path. Include a sink with one field. A CSV setting must never be indexed in that sink's layout. [Compare 12,800 lines](standard-library.md#reproduce-the-csv-writer-comparison) with Go. Require all 24 csvw failures to stop all four compiler actions and [check the flush before both file closes](../compiler/gownc/tests/csv_writer.rs).
+
 ## JSON formatting checks
 
 Require `ok` from the [formatting fixture](../tests/pass/go-json-indent.gown) at O0 and O2, with 64 acquisitions and releases and 15 resizes. Verify unchanged output on errors, arbitrary binary input to HTMLEscape and round trips of a record with escaped text. [Compare 61,178 lines](standard-library.md#reproduce-the-json-formatting-comparison) against Go. Twelve jfmt programs must fail before producing output, including a destination borrowed as its own source. [Link checks](../compiler/gownc/tests/json_indent.rs) cover a lone JSON import, both orders of aliased direct dependencies and the visibility of private imports.

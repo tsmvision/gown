@@ -729,6 +729,31 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+### Writing CSV records
+
+`csv.NewWriter(&mut dst)` borrows a writer exclusively and buffers output. `Write` borrows one `[]string` and returns an error. Call `Flush` before reading the destination and inspect `Error` for a failed write or flush. An invalid delimiter fails the current Write before any field is emitted. It does not set the stored output error.
+
+```gown
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+)
+
+func main() {
+	var dst bytes.Buffer
+	w := csv.NewWriter(&mut dst)
+	w.Comma = 124
+	row := []string{"id", "name|label"}
+	if w.Write(row) != nil { return }
+	w.Flush()
+	if w.Error() == nil { println(dst.Len()) }
+}
+```
+
+This record contains 16 bytes including the line feed. `Comma` is an integer Unicode code point with default 44. Set `UseCRLF` to true for CRLF records. This also converts embedded LF to CRLF and drops embedded CR. Empty fields stay unquoted. The writer quotes a leading Unicode space, a delimiter, a quote, a line break or the exact text `\.`. Pass `&mut csv.Writer` for updates or `&csv.Writer` to inspect settings and errors. Register a deferred file close before a deferred flush.
+
 ### Formatting JSON
 
 `json.Compact(&mut dst, data)` removes insignificant whitespace. `json.Indent(&mut dst, data, prefix, indent)` starts each nonempty element on a new line and preserves trailing whitespace. Both append to a `bytes.Buffer`. On invalid syntax they return an error and leave its previous contents intact. `json.HTMLEscape(&mut dst, data)` appends the input with `<`, `>`, `&`, U+2028 and U+2029 escaped. It accepts arbitrary bytes without validating JSON.

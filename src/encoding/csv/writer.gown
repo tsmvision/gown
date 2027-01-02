@@ -1,0 +1,82 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/writer.go and reader.go.
+// See src/slices/LICENSE and PATENTS.
+package csv
+
+import (
+	"bufio"
+	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+func validDelim(r int) bool {
+	return r != 0 && r != 34 && r != 13 && r != 10 && utf8.ValidRune(r) && r != utf8.RuneError
+}
+
+func fieldNeedsQuotes(field &string, comma int) bool {
+	if len(field) == 0 { return false }
+	if field == "\\." { return true }
+	if comma < utf8.RuneSelf {
+		for i := 0; i < len(field); i++ {
+			c := field[i]
+			if c == 10 || c == 13 || c == 34 || c == comma { return true }
+		}
+	} else if strings.ContainsRune(field, comma) || strings.IndexAny(field, "\"\r\n") >= 0 {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(field)
+	return unicode.IsSpace(r)
+}
+
+// Copy whole UTF-8 runs. Only ASCII quotes and line endings split them.
+func writeField(w &mut bufio.Writer, field &string, comma int, crlf bool) error {
+	if !fieldNeedsQuotes(field, comma) {
+		_, err := w.WriteString(field)
+		return err
+	}
+	first := w.WriteByte(34)
+	if first != nil { return first }
+	start := 0
+	for i := 0; i < len(field); i++ {
+		b := field[i]
+		if b != 34 && b != 10 && b != 13 { continue }
+		_, err := w.WriteString(field[start:i])
+		if err != nil { return err }
+		if b == 34 {
+			_, issue := w.WriteString("\"\"")
+			if issue != nil { return issue }
+		} else if !crlf {
+			status := w.WriteByte(b)
+			if status != nil { return status }
+		} else if b == 10 {
+			_, problem := w.WriteString("\r\n")
+			if problem != nil { return problem }
+		}
+		start = i+1
+	}
+	if start < len(field) {
+		_, err := w.WriteString(field[start:])
+		if err != nil { return err }
+	}
+	return w.WriteByte(34)
+}
+
+func writeRecord(w &mut bufio.Writer, record &[]string, comma int, crlf bool) error {
+	if !validDelim(comma) { return errors.New("csv: invalid field or comment delimiter") }
+	for i, field := range record {
+		if i > 0 {
+			_, err := w.WriteRune(comma)
+			if err != nil { return err }
+		}
+		status := writeField(w, field, comma, crlf)
+		if status != nil { return status }
+	}
+	if crlf {
+		_, err := w.WriteString("\r\n")
+		return err
+	}
+	return w.WriteByte(10)
+}

@@ -17,8 +17,9 @@ struct Loan<'a> {
     // A tee or multi-stream adapter keeps all later endpoints live too.
     additional: &'a [Place],
     unique: bool,
-    // A reader mutates a separate cursor over shared input.
-    cursor: bool,
+    // A cursor or CSV configuration lives in its own slot. Projections
+    // address that storage while its loan still protects the endpoint.
+    separate_storage: bool,
     bounds: Option<ViewBounds>,
     start: Span,
 }
@@ -88,13 +89,13 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
     if loans.iter().all(Option::is_none) {
         return live;
     }
-    // A reborrow may retain cursors or several independent loans. Compute
+    // A reborrow can retain an adapter or several independent loans. Compute
     // their origins once per local, before the control-flow fixed point.
     let mut retained = vec![Vec::new(); loans.len()];
     if loans
         .iter()
         .flatten()
-        .any(|loan| loan.cursor || !loan.additional.is_empty())
+        .any(|loan| loan.separate_storage || !loan.additional.is_empty())
     {
         let mut stack = Vec::new();
         let mut visited = vec![usize::MAX; loans.len()];
@@ -106,7 +107,7 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
                 }
                 visited[parent] = slot;
                 if let Some(loan) = loans[parent] {
-                    if loan.cursor || !loan.additional.is_empty() {
+                    if loan.separate_storage || !loan.additional.is_empty() {
                         origins.push(parent);
                     }
                     stack.extend(loan.endpoints().map(|p| p.slot));
@@ -157,7 +158,7 @@ fn liveness(f: &Function, access: &[Vec<(Place, bool)>], loans: &[Option<Loan>])
 // back to owned storage while preserving the element of a projected access.
 fn root(mut p: Place, loans: &[Option<Loan>]) -> Place {
     while let Some(loan) = loans[p.slot] {
-        if loan.cursor {
+        if loan.separate_storage {
             break;
         }
         p = Place {
@@ -320,7 +321,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                 loans[*dst] = Some(Loan {
                     owner,
                     additional,
-                    cursor,
+                    separate_storage: cursor || f.locals[*dst].ty == crate::Ty::CsvWriter,
                     bounds: None,
                     unique: !cursor,
                     start: inst.at,
@@ -333,7 +334,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
             loans[dst] = Some(Loan {
                 owner,
                 additional: &[],
-                cursor: false,
+                separate_storage: false,
                 bounds: match inst.op {
                     Action::Bind(_, _, Some(t)) => subranges.get(&t).copied(),
                     // A slot loan overlaps the map, but its length and
@@ -392,7 +393,10 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
             if reserved.contains_key(&p.slot)
                 || matches!(
                     f.locals[p.slot].ty,
-                    crate::Ty::Scanner | crate::Ty::BufferedReader | crate::Ty::BufferedWriter
+                    crate::Ty::Scanner
+                        | crate::Ty::BufferedReader
+                        | crate::Ty::BufferedWriter
+                        | crate::Ty::CsvWriter
                 )
             {
                 for (&r, &last) in &live[i] {

@@ -314,6 +314,10 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 [log.New](language.md#logging-to-a-writer) binds one exclusive writer and moves a string into the logger. The logger cannot move or escape to a deferred call or another task. Writer access resumes after the last use. The logger releases its current prefix during scope cleanup, before a borrowed file closes. Replacing a prefix first evaluates the replacement and then drops the old one. Discarding a newly created handle releases its owned storage immediately. Neither form closes the writer. See the [regression tests](../compiler/gownc/tests/logger.rs).
 
+## CSV writer lifetimes
+
+[The writer](language.md#writing-csv-records) holds an exclusive loan on the destination until its final use, including a deferred Flush. Borrowing Comma or UseCRLF keeps the endpoint loan live. The configuration fields occupy separate local storage. Looking up a field or updating its known value uses the writer's layout, even when the destination is a record with fewer fields. A mutable borrow of one setting leaves the other available. A call that mutates the writer requires both fields to be free. Register the file close before the deferred Flush.
+
 ## Reader lifetimes
 
 `bytes.NewReader` and `strings.NewReader` share the input. Each cursor has its own offset. `io.LimitReader` exclusively borrows a reader. `io.TeeReader` takes an additional exclusive loan of its writer. The [stream operation in MIR](../compiler/gownc/src/mir/mod.rs) records every endpoint. `io.MultiReader` and `io.MultiWriter` keep an ordered list of borrowed interfaces. A reference to a nested adapter retains all of those loans, including the backing input of any cursor. [Loan analysis](../compiler/gownc/src/borrowck/mod.rs) keeps the writer and any shared cursor input live through indirect uses, including nested adapters and scanners. A read through the adapter has permission to use its endpoints. A separate write to the same output must wait until the last use. [The negative case](../tests/fail/tee-writer.gown) resets the buffer before a limited read finishes. The compiler rejects it with `E201`.

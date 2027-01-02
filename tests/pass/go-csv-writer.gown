@@ -1,0 +1,102 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/writer_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"errors"
+	"io"
+	"strings"
+)
+
+type Sink struct { Calls int; Short int }
+func (s &mut Sink) Write(p &[]byte) (int, error) {
+	s.Calls++
+	if s.Short == 1 { return 0, nil }
+	return 0, io.ErrUnexpectedEOF
+}
+
+func queued(out &mut bytes.Buffer) {
+	w := csv.NewWriter(out)
+	defer w.Flush()
+	if w.Comma != 44 || w.UseCRLF || w.Error() != nil { println("initial") }
+	one := []string{"a", "", "b,c", "a\"b", " 한글", "\\."}
+	if w.Write(one) != nil { println("first") }
+	var empty []string
+	w.Write(empty)
+}
+
+func inspect(w &csv.Writer) bool { return w.Comma == 960 && w.UseCRLF }
+
+func customize(w &mut csv.Writer) {
+	w.Comma = 960
+	w.UseCRLF = true
+}
+
+func more() {
+	var dst bytes.Buffer
+	w := csv.NewWriter(&mut dst)
+	values := []string{"π", "a\rb\nc", "a,b", "　space", "a\r\nb", ""}
+	bad := []int{0, 34, 13, 10, 65533, 55296, 1114112}
+	for _, comma := range bad {
+		w.Comma = comma
+		if w.Write(values) == nil || w.Error() != nil { println("delimiter") }
+	}
+	customize(&mut w)
+	if !inspect(w) { println("settings") }
+	if w.Write(values) != nil { println("second") }
+	w.Flush()
+	if w.Error() != nil { println("flush") }
+	if dst.String() != "\"π\"π\"ab\r\nc\"πa,bπ\"　space\"π\"a\r\nb\"π\r\n" { println("unicode") }
+}
+
+func failure(short int) {
+	var dst Sink
+	dst.Short = short
+	w := csv.NewWriter(&mut dst)
+	r := []string{"test"}
+	if w.Write(r) != nil { println("early") }
+	w.Flush()
+	e := w.Error()
+	if short == 1 && !errors.Is(e, io.ErrShortWrite) { println("short") }
+	if short == 0 && !errors.Is(e, io.ErrUnexpectedEOF) { println("cause") }
+	if w.Write(r) == nil { println("missing") }
+	w.Flush()
+	if dst.Calls != 1 { println("sticky") }
+}
+
+// The CSV settings live apart from a sink with a single integer field.
+type Counter struct { N int }
+func (s &mut Counter) Write(data &[]byte) (int, error) {
+	s.N += len(data)
+	return len(data), nil
+}
+
+func count() {
+	var sink Counter
+	w := csv.NewWriter(&mut sink)
+	comma := &mut w.Comma
+	w.UseCRLF = true
+	*comma = 9
+	row := []string{"a", "b"}
+	w.Write(row)
+	w.Flush()
+	if w.Error() != nil || sink.N != 5 { println("count") }
+}
+
+func main() {
+	var out bytes.Buffer
+	count()
+	queued(&mut out)
+	if out.String() != "a,,\"b,c\",\"a\"\"b\",\" 한글\",\"\\.\"\n\n" { println("default") }
+	more()
+	failure(0)
+	failure(1)
+	var discard Sink
+	writer := csv.NewWriter(&mut discard)
+	long := []string{strings.Repeat("x", 4097)}
+	if !errors.Is(writer.Write(long), io.ErrUnexpectedEOF) { println("direct") }
+	println("ok")
+}

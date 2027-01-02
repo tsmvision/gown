@@ -367,6 +367,10 @@ impl Table {
                 "encoding/binary" => {
                     standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
                 }
+                "encoding/csv" => {
+                    self.csv_writer_signatures();
+                    standard_source!("encoding/csv/writer.gown")
+                }
                 "encoding/json" => standard_source!(
                     "encoding/json/json.gown",
                     "encoding/json/object.gown",

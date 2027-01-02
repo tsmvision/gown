@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## CSV output
+
+[NewWriter](../compiler/gownc/src/llvm/csv-writer.ll) wraps the existing 4,096-byte buffered writer and initializes Comma to 44 and UseCRLF to false. [Write](../src/encoding/csv/writer.gown) validates the delimiter first and borrows each UTF-8 field through the call. The first buffer failure remains observable through Error. Flush forwards pending bytes and keeps the failure for inspection. Dropping the wrapper releases its own buffer without an implicit flush or a close of the caller's destination.
+
 ## JSON formatting
 
 [Compact and Indent](../src/encoding/json/indent.gown) share the input and borrow the output exclusively. Both run Valid first. An error leaves the caller's accumulated bytes untouched. An input from the same buffer conflicts with the write even if there is spare capacity. The formatter copies quoted strings verbatim. HTMLEscape accepts arbitrary input including NUL and malformed UTF-8, so use Buffer.Bytes for binary output. MarshalIndent shares the typed input, prefix and indentation for the call. It moves temporary encoded bytes into the formatter and returns independent storage.

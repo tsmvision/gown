@@ -91,6 +91,7 @@ fn ty(t: Ty) -> String {
         Ty::Scanner => "%scanner".into(),
         Ty::BufferedReader => "%bufio.reader".into(),
         Ty::BufferedWriter => "%bufio.writer".into(),
+        Ty::CsvWriter => "%csv.writer".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::CodecWriter(crate::Codec::Hex) | Ty::CodecReader(crate::Codec::Hex) => {
@@ -186,6 +187,16 @@ fn address(f: &Function, addr: &[String], p: Place, seq: &mut usize, out: &mut S
     if let Some(pos) = p.index {
         let name = format!("%p{seq}");
         *seq += 1;
+        if let (Ty::CsvWriter, Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
+            // The private buffered writer occupies the first slot.
+            writeln!(
+                out,
+                "  {name} = getelementptr %csv.writer, ptr {root}, i32 0, i32 {}",
+                i + 1
+            )
+            .unwrap();
+            return name;
+        }
         if let (Ty::Record(id, _), Operand::Literal(i)) = (f.locals[p.slot].ty, pos) {
             writeln!(
                 out,
@@ -298,6 +309,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::BufferedReader {
         return format!("%storage{id} = extractvalue %bufio.reader {value}, 0\n  call void @buf.drop(%buf %storage{id})");
+    }
+    if kind == Ty::CsvWriter {
+        return format!("%storage{id} = extractvalue %csv.writer {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})");
     }
     if kind == Ty::BufferedWriter {
         return format!("%storage{id} = extractvalue %bufio.writer {value}, 0\n  call void @buf.drop(%buf %storage{id})");
@@ -1138,8 +1152,16 @@ done:
     {
         header.push_str(include_str!("bufio-reader.ll"));
     }
-    if uses(Ty::BufferedWriter) || calls("bufio.NewWriter") || calls("bufio.NewWriterSize") {
+    let csv_writer = uses(Ty::CsvWriter) || calls("csv.NewWriter");
+    if csv_writer
+        || uses(Ty::BufferedWriter)
+        || calls("bufio.NewWriter")
+        || calls("bufio.NewWriterSize")
+    {
         header.push_str(include_str!("bufio-writer.ll"));
+    }
+    if csv_writer {
+        header.push_str(include_str!("csv-writer.ll"));
     }
     if uses(Ty::Logger) || calls("log.New") {
         header.push_str(include_str!("logger.ll"));

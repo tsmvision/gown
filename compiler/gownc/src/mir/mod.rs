@@ -202,6 +202,7 @@ impl Function {
             (ty @ (Ty::Record(id, _) | Ty::OwnedRecord(id, _)), Some(Operand::Literal(i))) => {
                 self.record_fields[id].member(ty, i as usize)
             }
+            (Ty::CsvWriter, Some(Operand::Literal(1))) => Ty::Bool,
             (Ty::Array(_, kind), _) => kind.ty(),
             (Ty::Owners(k, _), _) => k.ty(),
             _ => Ty::INT,

@@ -91,6 +91,7 @@ pub(crate) enum Ty {
     Logger,
     BufferedReader,
     BufferedWriter,
+    CsvWriter,
     HexDumper,
     CodecWriter(Codec),
     CodecReader(Codec),
@@ -412,6 +413,7 @@ impl Ty {
                 | Self::Logger
                 | Self::BufferedReader
                 | Self::BufferedWriter
+                | Self::CsvWriter
                 | Self::Mux
                 | Self::Server
                 | Self::Row

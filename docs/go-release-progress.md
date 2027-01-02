@@ -226,6 +226,10 @@ Step 08 adds [owned XML elements](language.md#copying-xml-elements) and fields c
 
 [Run 274](https://github.com/tsmvision/gown/actions/runs/53215691344) at `f90ce01` passed all seven jobs. [Run 275](https://github.com/tsmvision/gown/actions/runs/53216781193) passed the three desktop jobs and the Windows and Ubuntu standalone checks. Run 276 passed Windows and Ubuntu. Run 277 passed Windows. The JSON scanner reached [run 278](https://github.com/tsmvision/gown/actions/runs/53220382904) at `703fd58`. The Mac installation remains at `44d0b33`.
 
+[Run 275](https://github.com/tsmvision/gown/actions/runs/53216781193) at `feaba7b` passed all seven jobs, completing step 07's desktop and installation checks with 56 import paths. The two XML commits passed Windows and Ubuntu. The macOS job on [run 278](https://github.com/tsmvision/gown/actions/runs/53220382904) was cancelled before any steps ran. Retry it when the runner is available. [Run 279](https://github.com/tsmvision/gown/actions/runs/53221703275) at `e4010f2` was running on all three hosts.
+
+Step 08 adds [buffered CSV writing](language.md#writing-csv-records), bringing the development catalog to 58 of 180 paths. A sink with a single field exposed an erroneous lookup of UseCRLF in the sink layout. Writer settings now have [separate storage](memory-model.md#csv-writer-lifetimes) while retaining the exclusive loan. Both builds matched [12,800 results](standard-library.md#reproduce-the-csv-writer-comparison) and released 35 acquisitions without resizing. Local checks passed 724 workspace tests, 80 native cases, 479 diagnostics, 56 sanitizer cases, 362 fuzz seeds, 512 mutations and 24 new rejections across four actions. Continue with CSV reading, multiline records and input positions.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

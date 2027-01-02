@@ -366,7 +366,7 @@ impl Table {
                 }
                 return Ok((Mode::Value, ty));
             }
-            if let Some(&ty @ (Ty::BufferedReader | Ty::BufferedWriter)) =
+            if let Some(&ty @ (Ty::BufferedReader | Ty::BufferedWriter | Ty::CsvWriter)) =
                 self.types.get(qualified.as_ref())
             {
                 if p.mode == Mode::Value {

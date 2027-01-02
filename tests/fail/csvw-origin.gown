@@ -1,0 +1,13 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+	"os"
+)
+func main() {
+	var dst bytes.Buffer
+	w := csv.NewWriter(&mut dst)
+	col := &w.Comma
+	dst.Reset()
+	println(*col)
+}

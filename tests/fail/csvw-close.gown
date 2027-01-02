@@ -1,0 +1,13 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+	"os"
+)
+func main() {
+	file, err := os.Create("output")
+	if err != nil { return }
+	w := csv.NewWriter(&mut file)
+	defer w.Flush()
+	defer file.Close()
+}

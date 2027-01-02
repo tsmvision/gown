@@ -298,6 +298,24 @@ impl Table {
         }
     }
 
+    pub(super) fn csv_writer_signatures(&mut self) {
+        let writer = (Mode::Unique, Ty::CsvWriter);
+        let fields = (Mode::Shared, Ty::Owners(crate::OwnedItem::Text, None));
+        self.types.insert("csv.Writer".into(), Ty::CsvWriter);
+        self.register(
+            "csv.NewWriter",
+            &[(Mode::Unique, Ty::IO_WRITER)],
+            &[Ty::CsvWriter],
+        );
+        self.register("csv.Writer.Write", &[writer, fields], &[Ty::Error]);
+        self.register("csv.Writer.Flush", &[writer], &[]);
+        self.register(
+            "csv.Writer.Error",
+            &[(Mode::Shared, Ty::CsvWriter)],
+            &[Ty::Error],
+        );
+    }
+
     pub(super) fn buffered_writer_signatures(&mut self) {
         let ty = Ty::BufferedWriter;
         let target = (Mode::Unique, Ty::IO_WRITER);

@@ -1,0 +1,36 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/csv/writer_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/hex"
+	"fmt"
+	"strings"
+)
+
+func record(a, b &string, comma int, crlf bool) {
+	var out bytes.Buffer
+	w := csv.NewWriter(&mut out)
+	w.Comma = comma
+	w.UseCRLF = crlf
+	row := []string{strings.Clone(a), strings.Clone(b), ""}
+	e := w.Write(row)
+	w.Flush()
+	fmt.Println(e == nil, w.Error() == nil, hex.EncodeToString(out.Bytes()))
+}
+
+func main() {
+	values := []string{"", "abc", "a,b", " π", "a\"b", "\\.", ",", "a\rb", "a\nb", "a\r\nb", "\t", "　한글", "a|b", "oneπtwo", "☃", "a\"\"b", "\"\n\r\n", "a ", " data", "끝"}
+	delims := []int{44, 124, 960, 9731, 9, 32, 1, 1114111, 0, 10, 13, 34, 55296, 65533, 1114112, -1}
+	for _, comma := range delims {
+		for _, a := range values {
+			for _, b := range values {
+				record(a, b, comma, false)
+				record(a, b, comma, true)
+			}
+		}
+	}
+}

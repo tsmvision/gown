@@ -881,7 +881,7 @@ fn element_place(f: &Function, mut p: Place, loans: &[Option<Loan>]) -> Place {
 fn extent_owner(f: &Function, slot: Slot, loans: &[Option<Loan>]) -> Slot {
     let mut owner = Place::local(slot);
     while let Some(loan) = loans[owner.slot] {
-        if loan.cursor || loan.bounds.is_some() {
+        if loan.separate_storage || loan.bounds.is_some() {
             return owner.slot;
         }
         owner = Place {

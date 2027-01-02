@@ -1,0 +1,11 @@
+package main
+import (
+	"bytes"
+	"encoding/csv"
+	"os"
+)
+func makeWriter(dst &mut bytes.Buffer) csv.Writer {
+	return csv.NewWriter(dst)
+}
+func main() {
+}
