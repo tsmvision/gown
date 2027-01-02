@@ -314,6 +314,17 @@ impl Table {
                 self.register("flate.NewReader", &[source], &[reader]);
                 self.register("flate.NewReaderDict", &[source, dict], &[reader]);
             }
+            Framing::Gzip => {
+                self.types.insert(framing.reader().into(), reader);
+                self.register("gzip.NewReader", &[source], &[reader, Ty::Error]);
+                self.register("gzip.NewWriter", &[sink], &[writer]);
+                self.register("gzip.NewWriterLevel", &[sink, level], pair);
+                self.register(
+                    "gzip.Reader.Multistream",
+                    &[(Mode::Unique, reader), (Mode::Value, Ty::Bool)],
+                    &[],
+                );
+            }
             Framing::Zlib => {
                 self.register("zlib.NewWriter", &[sink], &[writer]);
                 self.register("zlib.NewWriterLevel", &[sink, level], pair);

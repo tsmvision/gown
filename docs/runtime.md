@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Gzip member boundaries
+
+[Gzip](language.md#reading-and-writing-gzip-streams) uses the same workspace and endpoint loans as zlib. Each member starts with an empty DEFLATE history, a zero CRC and a zero byte count. Only the low 32 count bits are stored in the trailer. The reader reuses the window for header bytes before starting a member and for the trailer after finishing one. Name and comment fields include their terminating byte in the header CRC and have a 512-byte limit each. A long extra field consumes several bounded reads.
+
+A failed checksum or size ends reading even if some bytes were delivered. Read through EOF to validate all members. In single-member mode EOF leaves the source positioned immediately after the trailer. Close reports an underlying DEFLATE failure. The writer emits a portable OS byte of 255 and a zero modification time. Its first output error prevents any further use of the sink. A successful Close emits the trailer once and permits a later Close or Flush to return nil.
+
 ## Zlib framing and storage
 
 [Zlib](language.md#reading-and-writing-zlib-streams) adds a running Adler-32 value to each DEFLATE state. The writer also records a pending header and optional dictionary ID. The digest starts at one and covers the uncompressed data. The reader checks the compression method, window size, header check and any dictionary ID before allocating the DEFLATE history. Input errors survive a simultaneous final DEFLATE byte. Once inflation ends, the reader reuses the window for the big-endian trailer. Further reads return the terminal status without touching subsequent bytes.

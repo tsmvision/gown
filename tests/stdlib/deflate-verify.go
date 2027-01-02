@@ -1,11 +1,12 @@
 //go:build ignore
 
-// Check Gown DEFLATE and zlib streams with the pinned Go decoder.
+// Check Gown DEFLATE, zlib and gzip streams with the pinned Go decoder.
 package main
 
 import (
 	"bytes"
 	"compress/flate"
+	"compress/gzip"
 	"compress/zlib"
 	"encoding/binary"
 	"fmt"
@@ -39,10 +40,10 @@ func next(r *bytes.Reader) []byte {
 func main() {
 	base := "target/stdlib-research/"
 	in, out := "flate", "compressor"
-	if len(os.Args) == 2 && os.Args[1] == "zlib" {
-		in, out = "zlib", "zlib"
+	if len(os.Args) == 2 && (os.Args[1] == "zlib" || os.Args[1] == "gzip") {
+		in, out = os.Args[1], os.Args[1]
 	} else if len(os.Args) != 1 {
-		panic("expected no argument or zlib")
+		panic("expected no argument, zlib or gzip")
 	}
 	cases := loadFile(base + in + "/vectors.bin")
 	output := loadFile(base + out + "/result.bin")
@@ -67,6 +68,17 @@ func main() {
 			if err != nil {
 				panic(err)
 			}
+		} else if in == "gzip" {
+			if len(encoded) < 18 || len(dict) == 0 && !bytes.Equal(reference[:10], encoded[:10]) ||
+				!bytes.Equal(reference[len(reference)-8:], encoded[len(encoded)-8:]) {
+				panic(fmt.Sprintf("case %d: gzip header or trailer mismatch", i))
+			}
+			z, err := gzip.NewReader(wire)
+			if err != nil {
+				panic(err)
+			}
+			z.Multistream(false)
+			r = z
 		} else {
 			r = flate.NewReaderDict(wire, dict)
 		}

@@ -1,0 +1,129 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/gzip/gunzip.go.
+// See src/slices/LICENSE and PATENTS.
+package gzip
+
+import (
+	"compress/flate"
+	"encoding/binary"
+	"errors"
+	"io"
+)
+
+// Four framing slots are reserved in the raw DEFLATE workspace.
+const (
+	digest = 12
+	length = 13
+	single = 14
+	rawFailure = 15
+	ieee = uint32(3988292384)
+)
+
+func exact(src &mut io.Reader, dst &mut []byte) error {
+	_, status := io.ReadFull(src, dst)
+	if errors.Is(status, io.EOF) { return io.ErrUnexpectedEOF }
+	return status
+}
+
+// Name and comment include a NUL in the header checksum. Each must
+// terminate within the 512-byte limit used by the upstream reader.
+func readString(src &mut io.Reader, buf &mut []byte, seed uint32) (uint32, error) {
+	for n := 0; n < 512; n++ {
+		err := exact(src, &mut buf[n:n+1])
+		if err != nil { return seed, err }
+		if buf[n] == 0 { return updateCRC(seed, ieee, buf[:n+1]), nil }
+	}
+	return seed, gzip.ErrHeader
+}
+
+func readHeader(src &mut io.Reader, buf &mut []byte) error {
+	_, err := io.ReadFull(src, &mut buf[:10])
+	if err != nil { return err }
+	if buf[0] != 31 || buf[1] != 139 || buf[2] != 8 { return gzip.ErrHeader }
+	flags := buf[3]
+	sum := updateCRC(0, ieee, buf[:10])
+	if (flags&4) != 0 {
+		err = exact(src, &mut buf[:2])
+		if err != nil { return err }
+		sum = updateCRC(sum, ieee, buf[:2])
+		rest := buf[0]+buf[1]*256
+		// Process a long extra field in bounded chunks.
+		for rest > 0 {
+			n := rest
+			if n > len(buf) { n = len(buf) }
+			err = exact(src, &mut buf[:n])
+			if err != nil { return err }
+			sum = updateCRC(sum, ieee, buf[:n])
+			rest -= n
+		}
+	}
+	for flag := 8; flag <= 16; flag *= 2 {
+		if (flags&flag) != 0 {
+			next, problem := readString(src, buf, sum)
+			if problem != nil { return problem }
+			sum = next
+		}
+	}
+	if (flags&2) != 0 {
+		err = exact(src, &mut buf[:2])
+		if err != nil { return err }
+		if (int(sum)&65535) != buf[0]+buf[1]*256 { return gzip.ErrHeader }
+	}
+	return nil
+}
+
+func initReader(src &mut io.Reader) ([]int, []byte, error) {
+	var empty []byte
+	s, window := flate.initReader(empty)
+	status := readHeader(src, &mut window)
+	return s, window, status
+}
+
+func multistream(s &mut []int, enabled bool) {
+	s[single] = 1
+	if enabled { s[single] = 0 }
+}
+
+func trailer(src &mut io.Reader, window &mut []byte, pending error, crc, size int) error {
+	if errors.Is(pending, io.EOF) { return io.ErrUnexpectedEOF }
+	if pending != nil { return pending }
+	err := exact(src, &mut window[:8])
+	if err != nil { return err }
+	if binary.LittleEndian.Uint32(window) != uint32(crc) || binary.LittleEndian.Uint32(window[4:]) != uint32(size) {
+		return gzip.ErrChecksum
+	}
+	return nil
+}
+
+// Iterate across empty members without recursive calls. Reuse both
+// workspaces and discard the previous member's history at the boundary.
+func read(src &mut io.Reader, s &mut []int, window &mut []byte, status, pending &mut error, dst &mut []byte) (int, error) {
+	if *status != nil { return 0, *status }
+	if len(dst) == 0 { return 0, nil }
+	for {
+		n, err := flate.inflate(src, s, window, pending, dst)
+		s[digest] = int(updateCRC(uint32(s[digest]), ieee, dst[:n]))
+		s[length] = (s[length]+n)&4294967295
+		if !errors.Is(err, io.EOF) {
+			if err != nil { s[rawFailure] = 1 }
+			*status = err
+			return n, err
+		}
+		*status = trailer(src, window, *pending, s[digest], s[length])
+		if *status != nil { return n, *status }
+		if s[single] != 0 { *status = io.EOF; return n, io.EOF }
+		*status = readHeader(src, window)
+		if *status != nil { return n, *status }
+		flate.resetReader(s)
+		s[digest] = 0
+		s[length] = 0
+		if n != 0 { return n, nil }
+	}
+	return 0, nil
+}
+
+func closeReader(s &[]int, status &mut error) error {
+	if s[rawFailure] != 0 { return *status }
+	return nil
+}

@@ -78,6 +78,7 @@ type Result<T> = std::result::Result<T, Diagnostic>;
 pub(crate) enum Framing {
     Raw,
     Zlib,
+    Gzip,
 }
 
 impl Framing {
@@ -85,6 +86,7 @@ impl Framing {
         match self {
             Self::Raw => "flate",
             Self::Zlib => "zlib",
+            Self::Gzip => "gzip",
         }
     }
 
@@ -92,6 +94,7 @@ impl Framing {
         match self {
             Self::Raw => "flate.decompressor",
             Self::Zlib => "zlib.reader",
+            Self::Gzip => "gzip.Reader",
         }
     }
 
@@ -99,6 +102,7 @@ impl Framing {
         match self {
             Self::Raw => "flate.Writer",
             Self::Zlib => "zlib.Writer",
+            Self::Gzip => "gzip.Writer",
         }
     }
 }

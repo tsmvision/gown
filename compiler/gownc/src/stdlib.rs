@@ -80,6 +80,7 @@ const PACKAGES: &[Entry] = &[
     ("bytes", None),
     ("cmp", None),
     ("compress/flate", None),
+    ("compress/gzip", None),
     ("compress/lzw", None),
     ("compress/zlib", None),
     ("container/heap", source!("container/heap/heap.gown")),
@@ -121,7 +122,10 @@ const PACKAGES: &[Entry] = &[
         "hash/adler32",
         source!("hash/adler32/adler32.gown", "hash/adler32/update.gown"),
     ),
-    ("hash/crc32", source!("hash/crc32/crc32.gown")),
+    (
+        "hash/crc32",
+        source!("hash/crc32/crc32.gown", "hash/crc32/update.gown"),
+    ),
     ("hash/crc64", source!("hash/crc64/crc64.gown")),
     ("hash/fnv", source!("hash/fnv/fnv.gown")),
     (

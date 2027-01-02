@@ -1,0 +1,12 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	w := gzip.NewWriter(&mut p)
+}

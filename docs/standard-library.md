@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 70 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 71 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -67,6 +67,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [compress/zlib](../src/compress/zlib/reader.gown) | [NewReader, NewReaderDict, NewWriter, NewWriterLevel, NewWriterLevelDict, Writer, Read, Write, Flush and Close](language.md#reading-and-writing-zlib-streams). Five level constants, ErrHeader, ErrDictionary and ErrChecksum | Borrow one endpoint exclusively. Copy preset history, validate dictionary identity and verify the Adler-32 trailer at EOF. Reset remains open. |
 | [compress/flate](../src/compress/flate/inflate.gown) | [NewReader, NewReaderDict, Read, Close and CorruptInputError](language.md#reading-raw-deflate-streams), [NewWriter, NewWriterDict, Writer, Write, Flush, Close and the five level constants](language.md#writing-raw-deflate-streams) | Stored, fixed and dynamic DEFLATE blocks. Copy dictionary history and borrow the endpoint exclusively. Both alloc and std support reading and writing. Reset remains open. |
+| [compress/gzip](../src/compress/gzip/gunzip.gown) | [NewReader, Reader, Multistream, Read, NewWriter, NewWriterLevel, Writer, Write, Flush and Close](language.md#reading-and-writing-gzip-streams). Five level constants, ErrHeader and ErrChecksum | Exclusive endpoint loans, optional header checks, CRC-32 and length checks, default output headers. Header fields and Reset remain open. |
 | [compress/lzw](../src/compress/lzw/lzw.gown) | [LSB, MSB, NewWriter, NewReader, Write, Read and Close](language.md#compressing-data-with-lzw) | Exclusive endpoint loans, fixed dictionary sizes and streaming for GIF and PDF conventions in alloc and std. The order is an integer. Start another handle to change streams. Reset remains open. |
 | [encoding/gob](../src/encoding/gob/encode.gown) | [NewEncoder, NewDecoder, Encode and Decode](language.md#encoding-basic-values-with-gob) on bool, signed and unsigned integers, floats, strings and byte slices | Checked endpoint loans and atomic destination replacement in alloc and std. The [decoder](../src/encoding/gob/decode.gown) rejects invalid Gown text. Composite wire types, interfaces, registration and custom codecs remain open. |
 | [encoding/json/v2](../src/encoding/json/v2/arshal.gown) | [Marshal, MarshalWrite, Unmarshal and UnmarshalRead](language.md#encoding-json-with-encodingjsonv2) | Strict names and UTF-8, Base64 bytes and minimal text escaping. Checked shape adapters in alloc and std. Default binding is json. Options, token streams, float targets, merge semantics and custom codecs remain open. |
@@ -127,6 +128,28 @@ do
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
 done
+```
+
+## Reproduce the gzip comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). Run [the generator](../tests/stdlib/flate-oracle.go) and [the verifier](../tests/stdlib/deflate-verify.go) with `gzip` from the project root. The 792 inputs span twelve levels, two header modes, eleven sizes and three patterns. Half the Go streams start with an empty member carrying a Latin-1 name, comment and a long extra field. [The Gown program](../tests/stdlib/gzip.gown) consumes all members and writes one stream for each payload. The verifier checks the default header against Go for the single-member inputs, the full eight-byte trailer against the last Go member for every input, decoded bytes and exact input consumption.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/gzip
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/flate-oracle.go tests/stdlib/deflate-verify.go)"
+go run tests/stdlib/flate-oracle.go gzip > "$base/vectors.bin"
+"$GOWN" emit-llvm tests/stdlib/gzip.gown > "$base/gzip.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/gzip.ll" -o "$base/gzip-$level"
+    "$base/gzip-$level" > "$base/gzip-$level.txt"
+    test "$(cat "$base/gzip-$level.txt")" = 792
+    go run tests/stdlib/deflate-verify.go gzip
+    cp "$base/result.bin" "$base/result-$level.bin"
+done
+cmp "$base/result-0.bin" "$base/result-2.bin"
 ```
 
 ## Reproduce the zlib comparison

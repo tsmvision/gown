@@ -133,9 +133,9 @@ impl Table {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
             }
-            Type::Named(n) if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::FlateWriter(_))) => {
+            Type::Named(n) if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::FlateReader(_) | Ty::FlateWriter(_))) => {
                 Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
-                    .help("bind the writer locally and pass it by exclusive reference"))
+                    .help("bind the stream locally and pass it by exclusive reference"))
             }
             Type::Named(n)
                 if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::LzwWriter | Ty::LzwReader)) =>
@@ -384,15 +384,19 @@ fn lower_standard(
             !module.records.is_empty(),
         )
         .map_err(report)?;
-    // Only the bundled zlib source can call these raw state operations.
+    // Only the bundled framing packages can call these raw state operations.
     // Derive their signatures from the checked flate implementation so
     // the wrappers cannot diverge from the types of their dependencies.
-    if source.parts[0].0 == "src/compress/zlib/reader.gown" {
+    if matches!(
+        source.parts[0].0,
+        "src/compress/zlib/reader.gown" | "src/compress/gzip/gunzip.gown"
+    ) {
         for f in &result {
             if matches!(
                 f.name.as_str(),
                 "flate.initReader"
                     | "flate.inflate"
+                    | "flate.resetReader"
                     | "flate.initWriter"
                     | "flate.write"
                     | "flate.finish"

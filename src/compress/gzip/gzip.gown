@@ -1,0 +1,72 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/gzip/gzip.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	NoCompression = 0
+	BestSpeed = 1
+	BestCompression = 9
+	DefaultCompression = -1
+	HuffmanOnly = -2
+	header = 14
+)
+
+func initWriter(level int) ([]int, []byte, error) {
+	var empty []byte
+	s, data, err := flate.initWriter(level, empty)
+	if err != nil { return s, data, errors.New("gzip: invalid compression level") }
+	// Store XFL plus one so that zero can indicate an emitted header.
+	s[header] = 1
+	if level == BestCompression { s[header] = 3 }
+	if level == BestSpeed { s[header] = 5 }
+	return s, data, nil
+}
+
+func send(dst &mut io.Writer, buf &[]byte) error {
+	n, err := dst.Write(buf)
+	if err != nil { return err }
+	if n != len(buf) { return io.ErrShortWrite }
+	return nil
+}
+
+// Emit the default ten-byte header lazily. Gzip's portable OS value
+// is 255. Zero modification time means no timestamp was supplied.
+func writeHeader(dst &mut io.Writer, s &mut []int, scratch &mut []byte) error {
+	if s[header] == 0 { return nil }
+	scratch[0] = 31
+	scratch[1] = 139
+	scratch[2] = 8
+	for j := 3; j < 8; j++ { scratch[j] = 0 }
+	scratch[8] = s[header]-1
+	scratch[9] = 255
+	s[header] = 0
+	return send(dst, scratch[:10])
+}
+
+func write(dst &mut io.Writer, s &mut []int, data &mut []byte, status &mut error, src &[]byte) (int, error) {
+	if *status != nil { return 0, *status }
+	if s[header] < 0 { return 0, errors.New("flate: closed writer") }
+	i := len(data)-10
+	*status = writeHeader(dst, s, &mut data[i:])
+	if *status != nil { return 0, *status }
+	s[digest] = int(updateCRC(uint32(s[digest]), ieee, src))
+	s[length] = (s[length]+len(src))&4294967295
+	n, err := flate.write(dst, s, data, status, src)
+	return n, err
+}
+
+func finish(dst &mut io.Writer, s &mut []int, data &mut []byte, status &mut error, last int) error {
+	if *status != nil { return *status }
+	if s[header] < 0 { return nil }
+	i := len(data)-10
+	*status = writeHeader(dst, s, &mut data[i:])
+	if *status != nil { return *status }
+	err := flate.finish(dst, s, data, status, last)
+	if err != nil || last == 0 { return err }
+	binary.LittleEndian.PutUint32(&mut data[i:], uint32(s[digest]))
+	binary.LittleEndian.PutUint32(&mut data[i+4:], uint32(s[length]))
+	s[header] = -1
+	*status = send(dst, data[i:i+8])
+	return *status
+}

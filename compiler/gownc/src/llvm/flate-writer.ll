@@ -2,15 +2,7 @@
 ; The shared dictionary is copied by initWriter and never retained.
 define internal { %compressed.stream, %error } @gown.flate.NewWriterDict(ptr %sink, i64 %level, ptr %dict) {
   %init = call { %buf, %buf, %error } @gown.flate.initWriter(i64 %level, ptr %dict)
-  %state = extractvalue { %buf, %buf, %error } %init, 0
-  %data = extractvalue { %buf, %buf, %error } %init, 1
-  %status = extractvalue { %buf, %buf, %error } %init, 2
-  %a = insertvalue %compressed.stream zeroinitializer, ptr %sink, 0
-  %b = insertvalue %compressed.stream %a, %buf %state, 1
-  %c = insertvalue %compressed.stream %b, %buf %data, 2
-  %writer = insertvalue %compressed.stream %c, %error %status, 3
-  %pair = insertvalue { %compressed.stream, %error } zeroinitializer, %compressed.stream %writer, 0
-  %result = insertvalue { %compressed.stream, %error } %pair, %error %status, 1
+  %result = call { %compressed.stream, %error } @compressed.wrap(ptr %sink, { %buf, %buf, %error } %init)
   ret { %compressed.stream, %error } %result
 }
 

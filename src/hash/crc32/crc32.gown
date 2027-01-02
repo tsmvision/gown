@@ -24,12 +24,7 @@ type Table struct {
 func MakeTable(poly uint32) Table { return Table{poly: poly} }
 
 func Update(crc uint32, table &Table, data &[]byte) uint32 {
-	v := ^crc
-	for _, b := range data {
-		entry := tableEntry((v & 255) ^ uint32(b), table.poly)
-		v = entry ^ (v >> 8)
-	}
-	return ^v
+	return updateCRC(crc, table.poly, data)
 }
 
 func Checksum(data &[]byte, table &Table) uint32 { return Update(0, table, data) }
@@ -61,13 +56,6 @@ func (d &mut Digest) Write(data &[]byte) (int, error) {
 	table := MakeTable(d.poly)
 	d.value = Update(d.value, table, data)
 	return len(data), nil
-}
-
-func tableEntry(entry, poly uint32) uint32 {
-	for j := 0; j < 8; j++ {
-		if entry & 1 == 1 { entry = (entry >> 1) ^ poly } else { entry = entry >> 1 }
-	}
-	return entry
 }
 
 // The serialized state identifies a table by its checksum in big-endian order.

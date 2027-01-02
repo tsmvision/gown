@@ -383,6 +383,14 @@ impl Table {
                         "compress/flate/huffman_bit_writer.gown"
                     )
                 }
+                "compress/gzip" => {
+                    self.flate_signatures(Framing::Gzip);
+                    standard_source!(
+                        "compress/gzip/gunzip.gown",
+                        "compress/gzip/gzip.gown",
+                        "hash/crc32/update.gown"
+                    )
+                }
                 "compress/zlib" => {
                     self.flate_signatures(Framing::Zlib);
                     standard_source!(
@@ -577,7 +585,7 @@ impl Table {
             }
             if matches!(
                 package,
-                "path" | "filepath" | "strconv" | "bufio" | "csv" | "zlib"
+                "path" | "filepath" | "strconv" | "bufio" | "csv" | "gzip" | "zlib"
             ) {
                 package_scope
                     .packages
@@ -683,6 +691,7 @@ impl Table {
                     | "encoding/binary"
                     | "compress/flate"
                     | "compress/lzw"
+                    | "compress/gzip"
                     | "compress/zlib"
                     | "text/tabwriter"
             ) {

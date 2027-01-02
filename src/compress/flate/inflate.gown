@@ -38,6 +38,12 @@ func initReader(dict &[]byte) ([]int, []byte) {
 	return s, window
 }
 
+// A new framed member starts without pending bits, block state or
+// initialized history. The next block rebuilds the active code tables.
+func resetReader(s &mut []int) {
+	for i := mode; i <= bits; i++ { s[i] = 0 }
+}
+
 func take(r &mut io.Reader, s &mut []int, window &mut []byte, pending &mut error, width int) (int, error) {
 	idle := 0
 	for s[nBits] < width {

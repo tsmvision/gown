@@ -1,0 +1,19 @@
+// Copyright 2009, 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/hash/crc32/crc32_generic.go and crc32.go. See src/slices/LICENSE and PATENTS.
+
+func tableEntry(entry, poly uint32) uint32 {
+	for j := 0; j < 8; j++ {
+		if entry & 1 == 1 { entry = (entry >> 1) ^ poly } else { entry = entry >> 1 }
+	}
+	return entry
+}
+
+func updateCRC(crc, poly uint32, data &[]byte) uint32 {
+	v := ^crc
+	for _, b := range data {
+		entry := tableEntry((v & 255) ^ uint32(b), poly)
+		v = entry ^ (v >> 8)
+	}
+	return ^v
+}

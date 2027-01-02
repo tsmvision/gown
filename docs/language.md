@@ -1869,6 +1869,40 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Reading and writing gzip streams
+
+Use `"compress/gzip"` in the alloc or std profile. `gzip.NewWriter(&mut dst)` returns a writer at the default level. `gzip.NewWriterLevel(&mut dst, level)` also returns an error. Levels use `gzip.NoCompression`, `gzip.HuffmanOnly`, `gzip.DefaultCompression` or the range from `gzip.BestSpeed` through `gzip.BestCompression`.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "compress/gzip"
+    "io"
+)
+
+func main() {
+    var b bytes.Buffer
+    w := gzip.NewWriter(&mut b)
+    p := []byte{97, 98, 99}
+    n, err := w.Write(p)
+    if err != nil || n != len(p) { return }
+    if w.Close() != nil { return }
+    r, problem := gzip.NewReader(&mut b)
+    if problem != nil { return }
+    r.Multistream(false)
+    data, failure := io.ReadAll(&mut r)
+    if failure == nil && r.Close() == nil { println(len(data)) }
+}
+```
+
+The writer emits a default header on its first Write, Flush or Close. Use Flush to make buffered data readable. Close writes the final CRC-32 and byte count. The caller still owns the destination. Dropping the writer skips finalization.
+
+A new reader validates the first header. By default it reads consecutive gzip members. Set `r.Multistream(false)` before reading to stop at the end of one member and leave the next byte in the source. Read through EOF before trusting the output. Read may return bytes together with an error. Use `errors.Is` to check for `gzip.ErrHeader`, `gzip.ErrChecksum` and `io.ErrUnexpectedEOF`. An empty source returns `io.EOF` during construction. Close alone does not validate the trailer.
+
+Both handles borrow their endpoint exclusively through the last use. Pass `&mut gzip.Reader` or `&mut gzip.Writer` to helpers. This subset consumes optional header fields without exposing metadata. Use a fresh stream for another endpoint.
+
 ## Reading and writing zlib streams
 
 Import `"compress/zlib"` in the alloc or std profile. Use `zlib.NewWriter(&mut dst)` for the default level. `zlib.NewWriterLevel(&mut dst, level)` and `zlib.NewWriterLevelDict(&mut dst, level, dict)` also return an error. Check it before using the writer. Levels match DEFLATE. The package exports `NoCompression`, `HuffmanOnly`, `DefaultCompression`, `BestSpeed` and `BestCompression`.

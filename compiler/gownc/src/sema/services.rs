@@ -381,6 +381,7 @@ impl Table {
                 | Ty::TabWriter
                 | Ty::LzwReader
                 | Ty::LzwWriter
+                | Ty::FlateReader(_)
                 | Ty::FlateWriter(_)
                 | Ty::GobEncoder
                 | Ty::GobDecoder),

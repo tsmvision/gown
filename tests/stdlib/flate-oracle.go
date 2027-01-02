@@ -1,7 +1,7 @@
 // Copyright 2009 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license.
 // Adapted from go1.27.5 src/compress/flate/deflate_test.go and reader_test.go
-// and src/compress/zlib/writer_test.go.
+// and the zlib and gzip writer tests in the same release.
 // See src/slices/LICENSE and PATENTS.
 
 //go:build ignore
@@ -12,6 +12,7 @@ package main
 import (
 	"bytes"
 	"compress/flate"
+	"compress/gzip"
 	"compress/zlib"
 	"encoding/binary"
 	"io"
@@ -45,7 +46,20 @@ func newWriter(dst io.Writer, level int, dict []byte) (compressor, error) {
 	if len(os.Args) == 2 && os.Args[1] == "zlib" {
 		return zlib.NewWriterLevelDict(dst, level, dict)
 	}
-	panic("expected no argument or zlib")
+	if len(os.Args) == 2 && os.Args[1] == "gzip" {
+		// In the second half of each level, prepend an empty member
+		// with optional Latin-1 strings and a long extra field.
+		if len(dict) != 0 {
+			prefix, err := gzip.NewWriterLevel(dst, level)
+			must(err)
+			prefix.Name = "café.dat"
+			prefix.Comment = "déjà vu"
+			prefix.Extra = dict
+			must(prefix.Close())
+		}
+		return gzip.NewWriterLevel(dst, level)
+	}
+	panic("expected no argument, zlib or gzip")
 }
 
 func main() {

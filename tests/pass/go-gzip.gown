@@ -1,0 +1,247 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/gzip/gunzip_test.go and gzip_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+	"compress/gzip"
+	"encoding/hex"
+	"errors"
+	"io"
+)
+
+func vector(src, want &string, target error) {
+	wire, bad := hex.DecodeString(src)
+	if bad != nil { println("fixture"); return }
+	r := bytes.NewReader(wire)
+	z, err := gzip.NewReader(&mut r)
+	if err != nil { println("early"); println(len(wire)); return }
+	out, problem := io.ReadAll(&mut z)
+	expected := make([]byte, len(want))
+	copy(&mut expected, want)
+	if !bytes.Equal(out, expected) { println("content"); println(len(wire)) }
+	tiny := make([]byte, 1)
+	n, final := z.Read(&mut tiny)
+	if n != 0 { println("count") }
+	if target == nil {
+		if problem != nil || !errors.Is(final, io.EOF) || z.Close() != nil { println("eof"); println(len(wire)) }
+	} else if !errors.Is(problem, target) || !errors.Is(final, target) {
+		println("status")
+		println(len(wire))
+	}
+}
+
+func vectors() {
+	// empty.txt
+	vector("1f8b0808f75e144a0003656d7074792e7478740003000000000000000000", "", nil)
+	// empty - with no file name
+	vector("1f8b080000096e8800ff010000ffff0000000000000000", "", nil)
+	// hello.txt
+	vector("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c000000", "hello world\n", nil)
+	// hello.txt x2
+	vector("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c0000001f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c000000", "hello world\nhello world\n", nil)
+	// shesells.txt
+	vector("1f8b080872668b4a000373686573656c6c732e747874002bce4855284ecdc929069289c519605652a54209581828905f94ca050076b03beb24000000", "she sells seashells by the seashore\n", nil)
+	// gettysburg
+	vector("1f8b0808d1122b4a000367657474797362757267006554cd6ed43010befb29e60142a50a09c111904048a8e280d4f3249e2456bd9ec57676951b0fc113f2247c63779b4a5caa6e6ccf7c7f33445f74cb5426cd429c3c15b948a25d3817e245c94e67aeabe0f798755bd64ab3e6ba922657d75068d25443925407624a72a5c435681aec609270114f21d1f7304aaefbd09a78f161e22ade5525d4a673d6b39660eff09b2b718c74021006ac298bdd25f9b571bc73440f7aa5abb433490b2fbd03d36217e973b884488f9c07aa52006da1eb2ac6a0957637789a81657f464b455fe16d42e801135c3851d4b438497ecb62281e3b82935448f1d27de45aa3bc9983444f3a773657cecf2f56be80909e84ea511f8fcf90d460dc5eb4f7100b26e0ffc4d1e5672ee7c8939805b8a845c04d09dc84162b0d9a2153048bd20bbda24ca760eed9e11dd1b74a308f63d5a58b3387da1a1879f3e3a617942eab6ea0e3cdac508ccaa70d7637d123e705578ba42283d9625225ad07bbbfbfffbcfaee20739129ff7f02716284b5f6b5256b41de92b7763f9191311b418462300a37a45e183a9908a5e66d5922ec33398626f5ab66c80820cf0cd74745210bf659d5fe5c8daa127b6fa1f052334ff5ce59d3ab6610bf06c4310673d680a278c245cb036539c909d10604331a5af1de01b87183c4b5b3c35465330d5af79b907c271f3a58a3d8fd305fb7d266a2931c28b7e91b0ce1284726bbe97d7edc96109250567c06e227b408d3da7b9834739fdbf662ed314113d3a2a84b3ac61de42f8cf8fb9764f4b62f805af356e04050d519d01efccae5c9d46000812ea3ccb652f0b4db6999ce7a324c08edaa1010e36fee9968959f0471b2492f62a65eb4ef02ed4f27de4a0ffdc1ccdd028f081654dfdacae082f1b4317aa981fe90b73edbd335c0208033464a63abd10d29d2e284b8dbfae98944867ce80be6026a079b96d0db2e414ca1d5574514fbe3a6725b876e0c6d5bcee02fe2218195b0e8b6320bb29813525dfbec63178a9e232236eecddadbcf3ef1c7f10112930aeb6ff2021596775def9cfb889159f984dd9b268d80f980662dacf71f06ba7fffeeed405fa5d6bd8c5b46d27e484a658f084260f70fb9160b0c1a060000", "  Four score and seven years ago our fathers brought forth on\nthis continent, a new nation, conceived in Liberty, and dedicated\nto the proposition that all men are created equal.\n  Now we are engaged in a great Civil War, testing whether that\nnation, or any nation so conceived and so dedicated, can long\nendure.\n  We are met on a great battle-field of that war.\n  We have come to dedicate a portion of that field, as a final\nresting place for those who here gave their lives that that\nnation might live.  It is altogether fitting and proper that\nwe should do this.\n  But, in a larger sense, we can not dedicate — we can not\nconsecrate — we can not hallow — this ground.\n  The brave men, living and dead, who struggled here, have\nconsecrated it, far above our poor power to add or detract.\nThe world will little note, nor long remember what we say here,\nbut it can never forget what they did here.\n  It is for us the living, rather, to be dedicated here to the\nunfinished work which they who fought here have thus far so\nnobly advanced.  It is rather for us to be here dedicated to\nthe great task remaining before us — that from these honored\ndead we take increased devotion to that cause for which they\ngave the last full measure of devotion —\n  that we here highly resolve that these dead shall not have\ndied in vain — that this nation, under God, shall have a new\nbirth of freedom — and that government of the people, by the\npeople, for the people, shall not perish from this earth.\n\nAbraham Lincoln, November 19, 1863, Gettysburg, Pennsylvania\n", nil)
+	// hello.txt + garbage
+	vector("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c00000067617262616765212121", "hello world\n", gzip.ErrHeader)
+	// hello.txt + garbage
+	vector("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c0000001f", "hello world\n", io.ErrUnexpectedEOF)
+	// hello.txt + corrupt checksum
+	vector("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e10200ffffffff0c000000", "hello world\n", gzip.ErrChecksum)
+	// hello.txt + corrupt size
+	vector("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08afff000000", "hello world\n", gzip.ErrChecksum)
+	// header with all fields used
+	vector("1f8b081e70f0f94a00aa09007a7a0500616263646566316c336e346d332e745874000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff0092fd010000ffff0000000000000000", "", nil)
+	// truncated gzip file amid raw-block
+	vector("1f8b08000000000000ff000c00f3ff68656c6c6f", "hello", io.ErrUnexpectedEOF)
+	// truncated gzip file amid fixed-block
+	vector("1f8b08000000000000fff248cd", "He", io.ErrUnexpectedEOF)
+	// gzip header with truncated name
+	vector("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c0000001f8b08080000000000ff01", "hello world\n", io.ErrUnexpectedEOF)
+	// gzip header with truncated comment
+	vector("1f8b0810c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c0000001f8b08100000000000ff01", "hello world\n", io.ErrUnexpectedEOF)
+}
+
+func badHeader(src &string, target error) {
+	wire, bad := hex.DecodeString(src)
+	if bad != nil { println("source"); return }
+	r := bytes.NewReader(wire)
+	_, err := gzip.NewReader(&mut r)
+	if !errors.Is(err, target) { println("header"); println(len(wire)) }
+}
+
+func headers() {
+	badHeader("", io.EOF)
+	badHeader("1f8b08", io.ErrUnexpectedEOF)
+	badHeader("008b08000000000000ff", gzip.ErrHeader)
+	badHeader("1f8b00000000000000ff", gzip.ErrHeader)
+	badHeader("1f8b08040000000000ff08", io.ErrUnexpectedEOF)
+	badHeader("1f8b08040000000000ff0200ff", io.ErrUnexpectedEOF)
+	badHeader("1f8b08020000000000ff00", io.ErrUnexpectedEOF)
+	badHeader("1f8b08080000000000ff41", io.ErrUnexpectedEOF)
+	badHeader("1f8b08100000000000ff41", io.ErrUnexpectedEOF)
+	// The first byte of the optional CRC is corrupt.
+	badHeader("1f8b081e70f0f94a00aa09007a7a0500616263646566316c336e346d332e745874000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff008dfd010000ffff0000000000000000", gzip.ErrHeader)
+	name := make([]byte, 522)
+	name[0] = 31
+	name[1] = 139
+	name[2] = 8
+	name[3] = 8
+	for i := 10; i < len(name); i++ { name[i] = 65 }
+	long := bytes.NewReader(name)
+	_, status := gzip.NewReader(&mut long)
+	if !errors.Is(status, gzip.ErrHeader) { println("name too long") }
+	name[521] = 0
+	valid := bytes.NewReader(name)
+	_, good := gzip.NewReader(&mut valid)
+	if good != nil { println("name boundary") }
+}
+
+func one(r &mut gzip.Reader) {
+	r.Multistream(false)
+	tiny := make([]byte, 1)
+	var out bytes.Buffer
+	for {
+		n, problem := r.Read(&mut tiny)
+		if n == 1 { out.Write(tiny) }
+		if problem != nil {
+			if !errors.Is(problem, io.EOF) { println("stream status") }
+			break
+		}
+	}
+	k, eof := r.Read(&mut tiny)
+	if !errors.Is(eof, io.EOF) || k != 0 || r.Close() != nil { println("terminal") }
+	if out.String() != "hello world\n" { println("member") }
+}
+
+func members() {
+	stream, problem := hex.DecodeString("1f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c0000001f8b0808c858134a000368656c6c6f2e74787400cb48cdc9c95728cf2fca49e102002d3b08af0c000000")
+	if problem != nil { println("pair"); return }
+	src := bytes.NewReader(stream)
+	first, err := gzip.NewReader(&mut src)
+	if err != nil { println("first"); return }
+	one(&mut first)
+	if src.Len() != 42 { println("overread") }
+	second, next := gzip.NewReader(&mut src)
+	if next != nil { println("second"); return }
+	one(&mut second)
+	if src.Len() != 0 { println("unread") }
+	empty, bad := hex.DecodeString("1f8b080000096e8800ff010000ffff0000000000000000")
+	if bad != nil { println("empty input"); return }
+	var b bytes.Buffer
+	for i := 0; i < 1024; i++ { b.Write(empty) }
+	b.Write(stream[:42])
+	z, start := gzip.NewReader(&mut b)
+	if start != nil { println("start"); return }
+	z.Multistream(true)
+	content, e := io.ReadAll(&mut z)
+	if e != nil || len(content) != 12 || z.Close() != nil || b.Len() != 0 { println("chain") }
+}
+
+func writeParts(w &mut gzip.Writer, p &[]byte) {
+	n, err := w.Write(p[:1])
+	if n != 1 || err != nil || w.Flush() != nil { println("flush") }
+	k, problem := w.Write(p[1:])
+	if k != len(p)-1 || problem != nil || w.Close() != nil { println("close") }
+	if w.Close() != nil || w.Flush() != nil { println("closed") }
+	count, late := w.Write(p)
+	if late == nil || count != 0 { println("late") }
+}
+
+func roundTrip(level int) {
+	var dst bytes.Buffer
+	input := make([]byte, 8200)
+	for i := 0; i < len(input); i++ { input[i] = i%127 }
+	w, err := gzip.NewWriterLevel(&mut dst, level)
+	if err != nil { println("level"); return }
+	writeParts(&mut w, input)
+	r, problem := gzip.NewReader(&mut dst)
+	if problem != nil { println("reader"); return }
+	all, status := io.ReadAll(&mut r)
+	if status != nil || r.Close() != nil || !bytes.Equal(input, all) || dst.Len() != 0 { println("round trip") }
+}
+
+func deferred(dst &mut bytes.Buffer, p &[]byte) {
+	w := gzip.NewWriter(dst)
+	defer w.Close()
+	n, err := w.Write(p)
+	if n != len(p) || err != nil { println("write") }
+}
+
+func defaults() {
+	var b bytes.Buffer
+	w := gzip.NewWriter(&mut b)
+	if w.Close() != nil || w.Close() != nil || w.Flush() != nil { println("empty close") }
+	want := []byte{31,139,8,0,0,0,0,0,0,255,1,0,0,255,255,0,0,0,0,0,0,0,0}
+	if !bytes.Equal(b.Bytes(), want) { println("empty frame") }
+	b.Reset()
+	p := []byte{1,2,3}
+	deferred(&mut b, p)
+	z, problem := gzip.NewReader(&mut b)
+	if problem != nil { println("defer init"); return }
+	defer z.Close()
+	out, status := io.ReadAll(&mut z)
+	if status != nil || !bytes.Equal(out, p) { println("defer") }
+}
+
+type Fault struct {
+	stop int
+	calls int
+}
+
+func (f &mut Fault) Write(p &[]byte) (int, error) {
+	f.calls++
+	if f.calls == f.stop {
+		if f.stop == 1 { return 0, nil }
+		return 0, io.ErrShortBuffer
+	}
+	return len(p), nil
+}
+
+func fault(stop int, target error) {
+	var dst Fault
+	dst.stop = stop
+	w := gzip.NewWriter(&mut dst)
+	if !errors.Is(w.Close(), target) || !errors.Is(w.Flush(), target) || !errors.Is(w.Close(), target) { println("fault") }
+	if dst.calls != stop { println("retry") }
+}
+
+func errorsAndDrops() {
+	var b bytes.Buffer
+	_, bad := gzip.NewWriterLevel(&mut b, -3)
+	if bad == nil { println("low") }
+	w, err := gzip.NewWriterLevel(&mut b, 10)
+	if err == nil || w.Close() == nil || b.Len() != 0 { println("high") }
+	_, problem := gzip.NewWriterLevel(&mut b, gzip.DefaultCompression)
+	if problem != nil { println("discard") }
+	gzip.NewWriter(&mut b)
+	gzip.NewReader(&mut b)
+	_, failed := gzip.NewReader(&mut b)
+	if !errors.Is(failed, io.EOF) { println("short header") }
+	b.Reset()
+	data := []byte{31,139,8,0,0,0,0,0,0,255,7}
+	b.Write(data)
+	r, status := gzip.NewReader(&mut b)
+	if status != nil { println("unexpected header"); return }
+	_, corrupt := io.ReadAll(&mut r)
+	var input flate.CorruptInputError
+	if !errors.As(corrupt, &mut input) || int(input) != 1 { println("nested") }
+}
+
+func main() {
+	vectors()
+	headers()
+	members()
+	for level := gzip.HuffmanOnly; level <= gzip.BestCompression; level++ { roundTrip(level) }
+	defaults()
+	fault(1, io.ErrShortWrite)
+	fault(2, io.ErrShortBuffer)
+	fault(3, io.ErrShortBuffer)
+	errorsAndDrops()
+	println("ok")
+}

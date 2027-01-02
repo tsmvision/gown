@@ -64,6 +64,9 @@ pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
     ),
     ("csv", "ErrFieldCount", "wrong number of fields"),
     ("csv", "ErrTrailingComma", "extra delimiter at end of line"),
+    // go1.27.5 src/compress/gzip/gunzip.go.
+    ("gzip", "ErrChecksum", "gzip: invalid checksum"),
+    ("gzip", "ErrHeader", "gzip: invalid header"),
     // go1.27.5 src/compress/zlib/reader.go.
     ("zlib", "ErrChecksum", "zlib: invalid checksum"),
     ("zlib", "ErrDictionary", "zlib: invalid dictionary"),

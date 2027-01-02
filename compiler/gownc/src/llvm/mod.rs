@@ -1219,7 +1219,12 @@ done:
         || calls("zlib.NewWriter")
         || calls("zlib.NewWriterLevel")
         || calls("zlib.NewWriterLevelDict");
-    if lzw || flate || deflate || zlib {
+    let gzip = uses(Ty::FlateReader(Framing::Gzip))
+        || uses(Ty::FlateWriter(Framing::Gzip))
+        || calls("gzip.NewReader")
+        || calls("gzip.NewWriter")
+        || calls("gzip.NewWriterLevel");
+    if lzw || flate || deflate || zlib || gzip {
         header.push_str("%compressed.stream = type { ptr, %buf, %buf, %error, %error }\n");
     }
     if lzw {
@@ -1228,11 +1233,24 @@ done:
     if flate {
         header.push_str(include_str!("flate-reader.ll"));
     }
+    if deflate || zlib || gzip {
+        header.push_str(include_str!("compressed.ll"));
+    }
     if deflate {
         header.push_str(include_str!("flate-writer.ll"));
     }
-    if zlib {
-        header.push_str(include_str!("zlib.ll"));
+    for (needed, format, constructors) in [
+        (zlib, Framing::Zlib, include_str!("zlib.ll")),
+        (gzip, Framing::Gzip, include_str!("gzip.ll")),
+    ] {
+        if needed {
+            header.push_str(constructors);
+            header.push_str(
+                &include_str!("framed.ll")
+                    .replace("READER", format.reader())
+                    .replace("PKG", format.package()),
+            );
+        }
     }
     if uses(Ty::TabWriter) || calls("tabwriter.NewWriter") {
         header.push_str(include_str!("tabwriter.ll"));
