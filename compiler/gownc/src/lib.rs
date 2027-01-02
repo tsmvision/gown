@@ -163,6 +163,7 @@ pub(crate) enum Ty {
     Context,
     Cancel,
     CancelCause,
+    ContextStop,
     Timer,
     Ticker,
     WaitGroup,
@@ -492,7 +493,12 @@ impl Ty {
     pub(crate) fn shared_handle(self) -> bool {
         matches!(
             self,
-            Self::Channel(_) | Self::Context | Self::Cancel | Self::CancelCause | Self::Server
+            Self::Channel(_)
+                | Self::Context
+                | Self::Cancel
+                | Self::CancelCause
+                | Self::ContextStop
+                | Self::Server
         )
     }
 
@@ -535,6 +541,7 @@ impl Ty {
                 | Self::Context
                 | Self::Cancel
                 | Self::CancelCause
+                | Self::ContextStop
                 | Self::Timer
                 | Self::Ticker
                 | Self::WaitGroup

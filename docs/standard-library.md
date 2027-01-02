@@ -53,7 +53,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [context](../compiler/gownc/src/llvm/context.ll) | [Background, CancelFunc, WithCancel, WithTimeout, Done and Err](language.md#cancellation-and-deadlines), [TODO, WithValue, Value and WithoutCancel](language.md#keeping-values-across-cancellation), [WithDeadline and Deadline](language.md#reading-a-context-deadline), [Cause, WithCancelCause, WithDeadlineCause and WithTimeoutCause](language.md#finding-the-cancellation-cause) | Context handles retain their parents. Value takes an integer key and returns an integer and a presence flag. WithoutCancel preserves values while suppressing inherited cancellation. Deadline retains the original time after cancellation. Cause preserves the first error while Err reports standard status. The [context probe](../tests/stdlib/api/context.gown) tracks missing public names. |
+| [context](../compiler/gownc/src/llvm/context.ll) | [Background, CancelFunc, WithCancel, WithTimeout, Done and Err](language.md#cancellation-and-deadlines), [TODO, WithValue, Value and WithoutCancel](language.md#keeping-values-across-cancellation), [WithDeadline and Deadline](language.md#reading-a-context-deadline), [Cause, WithCancelCause, WithDeadlineCause and WithTimeoutCause](language.md#finding-the-cancellation-cause), [AfterFunc](language.md#running-a-callback-on-cancellation) | Context handles retain their parents. Value takes an integer key and returns an integer and a presence flag. WithoutCancel preserves values while suppressing inherited cancellation. Deadline retains the original time after cancellation. Cause preserves the first error while Err reports standard status. AfterFunc registers a one-shot worker and returns a boolean stop function. The [context probe](../tests/stdlib/api/context.gown) covers all 21 names. |
 | [sync](../compiler/gownc/src/llvm/group.ll) | [WaitGroup.Go and Wait](language.md#waiting-for-workers), [Add and Done](language.md#counting-work-with-add-and-done), [Mutex, RWMutex and Locker](language.md#locking-shared-work), [Once.Do](language.md#initializing-exactly-once), [OnceFunc, OnceValue and OnceValues](language.md#calling-a-function-with-a-cached-result), [NewCond, Cond.L, Wait, Signal and Broadcast](language.md#waiting-on-a-condition), [Map](language.md#sharing-an-integer-map), [Pool](language.md#reusing-byte-buffers) | Capturing a group retains its state without copying the group. Done releases only work registered through Add. Lock helpers use mutable borrows. The reader adapter and worker captures retain shared lock state. Once waits for the initializer and deferred work to finish. Stored functions capture by value and cache only copyable results. Conditions retain a concrete lock and expose L as a read-only handle. Map uses integer keys and values and visits a snapshot outside the lock. Pool caches up to 64 owned byte buffers with an optional static factory. The [sync probe](../tests/stdlib/api/sync.gown) covers all 46 names. The typed APIs have narrower inputs than Go's dynamic Map and Pool. |
 | [time/tzdata](../src/time/tzdata/) | [Embedded IANA database](language.md#embedding-time-zone-data) | A blank import keeps one copy of the tagged archive at link time. The package exports no names. No platform database search or Go build tag is needed. |
 | [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers), [duration arithmetic, month and weekday names and GoString](language.md#duration-arithmetic-and-calendar-names), [ParseError and detailed parsing](language.md#inspecting-timestamp-parse-errors), [IsDST](language.md#checking-daylight-saving-time), [LoadLocation](language.md#loading-a-named-time-zone), [ZoneBounds](language.md#reading-time-zone-boundaries), [LoadLocationFromTZData](language.md#loading-caller-supplied-time-zone-data), [AfterFunc](language.md#running-a-function-after-a-delay) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration, Month and Weekday use package functions in place of methods on integer aliases. FixedZone returns a location and an error for names longer than seven bytes. LoadLocation reads the pinned IANA archive. Caller-supplied TZif files use immutable storage shared until task shutdown. Abbreviations fit seven printable ASCII bytes. AfterFunc captures reusable values and shared handles by value. A time.Time field in a user record currently produces E102. |
@@ -172,6 +172,37 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the context callback comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go reference](../tests/stdlib/ctxafter-oracle.go) and [Gown driver](../tests/stdlib/ctxafter.gown) run 128 sets of independent registrations. Stop one callback before cancellation, keep another blocked while testing its stop function, and register on an already canceled context. Use channels for completion. Check a detached context and immediate expiry separately.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/ctxafter
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/ctxafter-oracle.go)"
+go run tests/stdlib/ctxafter-oracle.go > "$base/want.txt"
+wc -l "$base/want.txt"
+for mode in native pool
+do
+    "$GOWN" emit-llvm tests/stdlib/ctxafter.gown --tasks "$mode" > "$base/$mode.ll"
+    set --
+    if test "$mode" = pool
+    then
+        set -- compiler/gownc/src/llvm/scheduler/runtime.c
+    fi
+    for level in 0 2
+    do
+        "${GOWN_CLANG:-clang}" -pthread -Wno-override-module -O"$level" "$base/$mode.ll" "$@" -o "$base/$mode-$level"
+        GOWN_WORKERS=1 "$base/$mode-$level" > "$base/$mode-$level.txt"
+        cmp "$base/want.txt" "$base/$mode-$level.txt"
+        wc -l "$base/$mode-$level.txt"
+    done
+done
+```
+
+Expect 1,536 lines per run. The [worker program](../tests/scheduler/ctxafter.gown) checks independent stopped and dispatched buffers. The [basic program](../tests/pass/go-ctxafter.gown) covers inert sources, deferred stops and copied handles. All 21 public context names now have compiler probes. Context values remain restricted to integers and callback stop functions have an inferred type.
 
 ## Reproduce the cancellation cause comparison
 

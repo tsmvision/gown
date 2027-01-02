@@ -1,0 +1,10 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	buf := []byte{1}
+	r := &buf
+	context.AfterFunc(p, func(){ println(r[0]) })
+}

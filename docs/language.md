@@ -4152,6 +4152,32 @@ The program prints `42`. The cause follows the first cancellation of the child o
 
 Use `context.WithDeadlineCause(parent, at, reason)` or `context.WithTimeoutCause(parent, duration, reason)` for a custom expiry error. Their returned `context.CancelFunc` takes no arguments. Calling it early sets the cause to `context.Canceled`. On expiry, `Err()` returns `context.DeadlineExceeded` and `Cause` returns the supplied error or the standard status if the error was nil.
 
+### Running a callback on cancellation
+
+`stop := context.AfterFunc(ctx, f)` schedules an independent task when the context is canceled or expires. Use a named `func()` or a function literal. Registering on an already canceled context schedules the task immediately. Calling `stop()` returns true only if that call prevented the callback. A false result can mean the callback is running, has finished or was already stopped.
+
+```gown
+package main
+
+import "context"
+
+func main() {
+    ctx, cancel := context.WithCancel(context.Background())
+    done := make(chan int, 1)
+    payload := []byte{42}
+    stop := context.AfterFunc(ctx, func() {
+        done <- payload[0]
+    })
+    cancel()
+    println(<-done)
+    stop()
+}
+```
+
+This prints `42`. Use a channel or a wait group when you need to wait for the callback. The stop function returns without waiting. Each registration is independent. Copied stop handles refer to the same registration. You may use `defer stop()`.
+
+The one-shot callback can take ownership of a buffer at registration. Using `payload` in the caller afterward fails with `E204`, even when the callback is stopped. A borrowed local cannot escape into the callback. Cancel the context or use the stop function to retire a pending registration. Discarding the returned function alone leaves the callback active.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

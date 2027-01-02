@@ -539,6 +539,14 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Context callbacks
+
+[AfterFunc](../compiler/gownc/src/llvm/afterfunc.ll) retains the supplied context and a typed packet. A registration on an inert root or across a cancellation barrier needs no waiter. A cancelable registration schedules one waiter through the selected scheduler. A pool waiter yields while a native waiter sleeps between checks. Pending registrations live until a stop, cancellation or expiry. Keep a stop function or cancel the context when finished.
+
+The waiter and stop function observe cancellation under the same selection lock. Only one can take the pending registration. A completed cancellation wins even if the waiter has yet to dispatch its worker. The waiter drops the lock before launching a callback. A stop never joins the callback. Repeated stop calls see the same state through retained handles.
+
+A timer can reuse its captures when reset. A context registration runs at most once, so the [worker adapter](../compiler/gownc/src/llvm/afterfunc.rs) can also transfer unique owners. After a launch the worker owns those values. On a stopped registration the last reference releases them. The adapter retains a separate share of each shared handle during dispatch.
+
 ## Cancellation causes
 
 The first observed [cancellation](../compiler/gownc/src/llvm/context.ll) fixes both a standard status and a copyable error. A timeout or deadline may supply an expiry error. Explicit cancellation wins if the timer has yet to expire and overwrites the pending cause. A zero error selects the standard status. Cause observes Err under the selection lock before reading the frozen error. Value wrappers share that source. WithoutCancel hides it.

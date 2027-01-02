@@ -1,0 +1,36 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "context"
+
+
+func main() {
+	root := context.Background()
+	child, cancel := context.WithCancel(root)
+	ready := make(chan int, 4)
+	finish := make(chan int)
+	buf := []byte{42}
+	begin := context.AfterFunc(child, func() {
+		ready <- buf[0]
+		<-finish
+		ready <- 7
+	})
+	unused := []byte{3}
+	prevent := context.AfterFunc(child, func() { ready <- unused[0] })
+	if !prevent() || prevent() { println("stop"); return }
+	cancel()
+	if begin() || <-ready != 42 || begin() { println("running"); return }
+	finish <- 1
+	if <-ready != 7 { println("completion"); return }
+	late := context.AfterFunc(child, func() { ready <- 8 })
+	if late() || <-ready != 8 { println("late"); return }
+	expired, done := context.WithTimeout(root, 0)
+	end := context.AfterFunc(expired, func() { ready <- 9 })
+	if end() || <-ready != 9 { println("deadline"); return }
+	done()
+	if len(ready) != 0 { println("extra"); return }
+	println("ok")
+}

@@ -75,6 +75,7 @@ fn ty(t: Ty) -> String {
         | Ty::Server
         | Ty::Cancel
         | Ty::CancelCause
+        | Ty::ContextStop
         | Ty::Timer
         | Ty::Ticker
         | Ty::WaitGroup

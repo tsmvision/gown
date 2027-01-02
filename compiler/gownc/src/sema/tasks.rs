@@ -18,7 +18,7 @@ pub(super) struct Environment {
 
 enum Destination {
     Worker,
-    Timer(Temp, Operand),
+    Callback(Temp, AfterTrigger),
     Once(Temp, Ty),
 }
 
@@ -117,18 +117,26 @@ impl Builder<'_> {
 
     pub(super) fn after_func(
         &mut self,
+        context: bool,
         mut args: Vec<Expr>,
         at: Span,
         site: CallSite,
     ) -> Result<CallResult> {
+        let (name, arg, ty) = if context {
+            ("context.AfterFunc", "a context.Context", Ty::ContextStop)
+        } else {
+            ("time.AfterFunc", "a duration", Ty::Timer)
+        };
         match site {
             CallSite::Go(start) => {
-                return Err(start.error("E207", "time.AfterFunc already starts an independent task"))
+                return Err(
+                    start.error("E207", format!("{name} already starts an independent task"))
+                )
             }
             CallSite::Defer => {
                 return Err(at.error(
                     "E206",
-                    "schedule the timer before deferring its Stop method",
+                    "schedule the callback before deferring its stop operation",
                 ))
             }
             CallSite::Direct => (),
@@ -136,22 +144,75 @@ impl Builder<'_> {
         let invalid = |pos: Span| {
             pos.error(
                 "E102",
-                "time.AfterFunc requires a duration and a Gown function with signature func()",
+                format!("{name} requires {arg} and a Gown function with signature func()"),
             )
         };
         if args.len() != 2 {
             return Err(invalid(at));
         }
         let callback = args.pop().unwrap();
-        let delay = self.expected(args.pop().unwrap(), Ty::INT)?;
-        let target = self.zero_arg_function(callback, 0, invalid)?;
-        let timer = self.temp();
-        if target.starts_with("literal.") {
-            self.worker_literal(target, vec![], at, None, Destination::Timer(timer, delay))?;
+        let input = args.pop().unwrap();
+        let trigger = if context {
+            AfterTrigger::Cancellation(self.expected(input, Ty::Context)?)
         } else {
-            self.emit(at, Action::AfterFunc(timer, delay, target, vec![]));
+            AfterTrigger::Timer(self.expected(input, Ty::INT)?)
+        };
+        let target = self.zero_arg_function(callback, 0, invalid)?;
+        let result = self.temp();
+        if target.starts_with("literal.") {
+            self.worker_literal(
+                target,
+                vec![],
+                at,
+                None,
+                Destination::Callback(result, trigger),
+            )?;
+        } else {
+            self.emit(at, Action::AfterFunc(result, trigger, target, vec![]));
         }
-        Ok(CallResult::Value(Operand::Temp(timer), Ty::Timer))
+        Ok(CallResult::Value(Operand::Temp(result), ty))
+    }
+
+    pub(super) fn stop_context_callback(
+        &mut self,
+        slot: Slot,
+        args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        if !args.is_empty() {
+            return Err(at.error(
+                "E102",
+                "a context.AfterFunc stop function takes no arguments",
+            ));
+        }
+        let name = "context.stopAfter";
+        if let CallSite::Go(start) = site {
+            return Err(start.error("E303", "call the stop function directly or inside a worker"));
+        }
+        if let CallSite::Defer = site {
+            let value = self.load(Place::local(slot), at);
+            let holder = self.defer_local(value, Ty::ContextStop, at)?;
+            self.deferred.push((
+                Deferred::Call(
+                    name.into(),
+                    vec![Argument::Borrow(holder, false, at)],
+                    vec![Ty::Bool],
+                ),
+                at,
+            ));
+            return Ok(CallResult::Void);
+        }
+        let t = self.temp();
+        self.emit(
+            at,
+            Action::Call(
+                vec![(t, Ty::Bool)],
+                name.into(),
+                vec![Argument::Borrow(Place::local(slot), false, at)],
+            ),
+        );
+        Ok(CallResult::Value(Operand::Temp(t), Ty::Bool))
     }
 
     // Adapt Go's sync.Once.Do (src/sync/once.go). A synchronous call
@@ -671,8 +732,10 @@ impl Builder<'_> {
             }
             // Reset may start a second invocation while the previous one is
             // still using its arguments. Only repeatable captures are safe.
-            if matches!(destination, Destination::Timer(..))
-                && ty.needs_release()
+            if matches!(
+                destination,
+                Destination::Callback(_, AfterTrigger::Timer(_))
+            ) && ty.needs_release()
                 && !ty.shared_handle()
             {
                 return Err(at
@@ -743,7 +806,7 @@ impl Builder<'_> {
         // specialization. Renaming afterward leaves duplicate defer entries.
         let worker = format!("{name}.{}", self.out.name);
         match destination {
-            Destination::Timer(result, delay) => {
+            Destination::Callback(result, delay) => {
                 self.emit(at, Action::AfterFunc(result, delay, worker.clone(), args))
             }
             Destination::Worker => self.emit(at, Action::Launch(worker.clone(), args)),

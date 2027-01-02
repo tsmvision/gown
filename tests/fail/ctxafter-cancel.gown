@@ -1,0 +1,9 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	var stop context.CancelFunc = context.AfterFunc(p, func(){})
+	stop()
+}

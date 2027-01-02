@@ -405,8 +405,8 @@ pub(crate) enum Action {
     Detached(String, Vec<Argument>),
     // Only independent, checked values can enter a worker's argument packet.
     Launch(String, Vec<(Operand, Ty)>),
-    // Delay and captures are evaluated once. Reset may replay a callback.
-    AfterFunc(Temp, Operand, String, Vec<(Operand, Ty)>),
+    // The trigger and captures are evaluated once. Only timers can replay.
+    AfterFunc(Temp, AfterTrigger, String, Vec<(Operand, Ty)>),
     // Nested registrations need a runtime stack. The level is the number
     // of earlier unconditional calls, so the two kinds interleave in LIFO order.
     PushDefer(usize, String, Vec<(Operand, Ty)>),
@@ -433,6 +433,12 @@ pub(crate) enum Argument {
     Function(String),
     Forward(Slot, Span),
 }
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AfterTrigger {
+    Timer(Operand),
+    Cancellation(Operand),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operand {
     Nil,

@@ -1,0 +1,9 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	a, b := context.AfterFunc(p, func(){})
+	a()
+}

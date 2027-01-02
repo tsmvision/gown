@@ -1157,6 +1157,7 @@ impl Builder<'_> {
             Ty::Context => "context.Context".into(),
             Ty::Cancel => "context.CancelFunc".into(),
             Ty::CancelCause => "context.CancelCauseFunc".into(),
+            Ty::ContextStop => "func() bool".into(),
             Ty::WaitGroup | Ty::GroupTicket => "sync.WaitGroup".into(),
             Ty::Mutex => "sync.Mutex".into(),
             Ty::RwMutex => "sync.RWMutex".into(),
@@ -3401,6 +3402,9 @@ impl Builder<'_> {
                 if let Ty::OnceFn(id) = self.out.locals[slot].ty {
                     return self.invoke_once(slot, id, args, at, site);
                 }
+                if self.out.locals[slot].ty == Ty::ContextStop {
+                    return self.stop_context_callback(slot, args, at, site);
+                }
                 if matches!(self.out.locals[slot].ty, Ty::Cancel | Ty::CancelCause) {
                     let action = if self.out.locals[slot].ty == Ty::CancelCause {
                         if args.len() != 1 {
@@ -3507,8 +3511,8 @@ impl Builder<'_> {
             if package == "sync" && name == "NewCond" {
                 return self.new_cond(args, at, site);
             }
-            if package == "time" && name == "AfterFunc" {
-                return self.after_func(args, at, site);
+            if matches!(package.as_str(), "time" | "context") && name == "AfterFunc" {
+                return self.after_func(package == "context", args, at, site);
             }
             if package == "reflect" && matches!(name.as_str(), "TypeOf" | "DeepEqual") {
                 return self.reflect_call(&name, args, at, site);

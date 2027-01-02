@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Context callback checks
+
+Run the [callback comparison](standard-library.md#reproduce-the-context-callback-comparison) and [compiler tests](../compiler/gownc/tests/ctxafter.rs). The compiler must reject [an escaping borrow](../tests/fail/ctxafter-borrow.gown), [a moved owner after stop](../tests/fail/ctxafter-lost.gown) and [arguments to stop](../tests/fail/ctxafter-stop.gown) before output. Check seven balanced allocations in the [inert program](../tests/pass/go-ctxafter.gown) and 13 in the [worker program](../tests/scheduler/ctxafter.gown). Keep time.AfterFunc rearming and the prohibition on replaying unique owners in the regression set.
+
 ## Cancellation cause checks
 
 Run the [comparison](standard-library.md#reproduce-the-cancellation-cause-comparison) and [compiler tests](../compiler/gownc/tests/ctxcause.rs). Include the fixed-clock ordering case. Check the [wrong signature](../tests/fail/ctxcause-assign.gown), [escaping error borrow](../tests/fail/ctxcause-ref.gown) and [uninitialized deferred call](../tests/fail/ctxcause-deferzero.gown) before emission. The [basic case](../tests/pass/go-ctxcause.gown) releases 13 allocations and the [worker race](../tests/scheduler/ctxcause.gown) releases 12. Run both optimization levels, native threads and pools of one and three workers.

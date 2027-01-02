@@ -2,8 +2,17 @@
 //! of the captures, then issue independent shared handles for each launch.
 use super::*;
 
-pub(super) fn call(t: Temp, delay: &Operand, name: &str, args: &[(Operand, Ty)]) -> String {
-    let mut call = format!("%t{t} = call ptr @after.new.{name}(i64 {}", value(delay));
+pub(super) fn call(t: Temp, trigger: &AfterTrigger, name: &str, args: &[(Operand, Ty)]) -> String {
+    let mut call = match trigger {
+        AfterTrigger::Timer(delay) => format!(
+            "%t{t} = call ptr @after.new.{name}(i64 {}, ptr null, i1 false",
+            value(delay)
+        ),
+        AfterTrigger::Cancellation(ctx) => format!(
+            "%t{t} = call ptr @after.new.{name}(i64 0, ptr {}, i1 true",
+            value(ctx)
+        ),
+    };
     for (arg, kind) in args {
         write!(call, ", {} {}", ty(*kind), value(arg)).unwrap();
     }
@@ -64,7 +73,7 @@ pub(super) fn adapter(out: &mut String, f: &Function, fields: &[String], params:
     let sep = if fields.is_empty() { "" } else { ", " };
     writeln!(
         out,
-        "define internal ptr @after.new.{name}(i64 %delay{sep}{params}) {{
+        "define internal ptr @after.new.{name}(i64 %delay, ptr %context, i1 %onCancel{sep}{params}) {{
   %size = ptrtoint ptr getelementptr ({packet}, ptr null, i32 1) to i64
   %p = call ptr @after.make(i64 %delay, i64 %size, ptr @after.fire.{name}, ptr @after.drop.{name})
   %meta = call ptr @time.meta(ptr %p)
@@ -76,7 +85,9 @@ pub(super) fn adapter(out: &mut String, f: &Function, fields: &[String], params:
     for (i, t) in fields.iter().enumerate() {
         writeln!(out, "{}\n  store {t} %a{i}, ptr %field{i}", field(i)).unwrap();
     }
-    out.push_str("  call void @after.submit(ptr %p)\n  ret ptr %p\n}\n");
+    out.push_str(
+        "  call void @after.schedule(ptr %p, ptr %context, i1 %onCancel)\n  ret ptr %p\n}\n",
+    );
     writeln!(
         out,
         "define internal void @after.fire.{name}(ptr %meta) {{
@@ -90,7 +101,8 @@ pub(super) fn adapter(out: &mut String, f: &Function, fields: &[String], params:
             writeln!(out, "  %h{i} = call ptr @chan.retain(ptr %v{i})").unwrap();
             args.push(format!("ptr %h{i}"));
         } else {
-            debug_assert!(!f.locals[i].ty.needs_release());
+            // Only a one-shot cancellation trigger may transfer owners.
+            // Its waiter marks the packet consumed before starting the task.
             args.push(format!("{t} %v{i}"));
         }
     }
@@ -115,6 +127,28 @@ pub(super) fn adapter(out: &mut String, f: &Function, fields: &[String], params:
             )
             .unwrap();
         }
+    }
+    let owned = f.locals[..f.params]
+        .iter()
+        .enumerate()
+        .filter(|(_, arg)| arg.ty.needs_release() && !arg.ty.shared_handle())
+        .collect::<Vec<_>>();
+    if !owned.is_empty() {
+        // A fired one-shot has handed every owner to its worker. If stop
+        // won the race the registration must release them instead.
+        out.push_str("  %state = getelementptr i64, ptr %meta, i64 2\n  %status = load i64, ptr %state, align 8\n  %fired = icmp eq i64 %status, 9\n  br i1 %fired, label %done, label %release\nrelease:\n");
+        for (i, local) in owned {
+            let name = format!("%v{i}");
+            writeln!(
+                out,
+                "{}\n  {name} = load {}, ptr %field{i}\n  {}",
+                field(i),
+                ty(local.ty),
+                drop_value(local.ty, &name, i)
+            )
+            .unwrap();
+        }
+        out.push_str("  br label %done\ndone:\n");
     }
     out.push_str("  ret void\n}\n");
 }

@@ -39,4 +39,6 @@ func main() {
 	quick, end := context.WithTimeoutCause(root, 0, context.Canceled)
 	end()
 	context.Cause(quick)
+	unregister := context.AfterFunc(root, func() {})
+	if unregister() { println(3) }
 }

@@ -1,0 +1,27 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "context"
+
+
+func never() { println("unexpected") }
+
+func main() {
+	root := context.TODO()
+	stop := context.AfterFunc(root, never)
+	alias := stop
+	if !alias() || stop() { println("twice"); return }
+	parent, cancel := context.WithCancel(root)
+	detached := context.WithoutCancel(parent)
+	cancel()
+	buf := []byte{42}
+	release := context.AfterFunc(detached, func() { println(buf[0]) })
+	if !release() || release() { println("detached"); return }
+	delayed := context.AfterFunc(root, never)
+	defer delayed()
+	context.AfterFunc(root, func() { println("root") })
+	println("ok")
+}
