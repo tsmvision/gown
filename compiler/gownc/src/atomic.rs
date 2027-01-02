@@ -12,6 +12,7 @@ pub(crate) enum Atomic {
     Uint64,
     Uintptr,
     Value,
+    Pointer,
 }
 
 impl Atomic {
@@ -33,6 +34,7 @@ impl Atomic {
             Self::Uint64 => "atomic.Uint64",
             Self::Uintptr => "atomic.Uintptr",
             Self::Value => "atomic.Value",
+            Self::Pointer => "atomic.Pointer",
         }
     }
 
@@ -40,7 +42,8 @@ impl Atomic {
         match self {
             Self::Bool => Ty::Bool,
             Self::Int32 => Integer::Int32.ty(),
-            Self::Int64 | Self::Value => Ty::INT,
+            Self::Int64 => Ty::INT,
+            Self::Value | Self::Pointer => unreachable!("only scalar operations use this table"),
             Self::Uint32 => Ty::UINT32,
             // The supported desktop hosts all have 64-bit addresses.
             Self::Uint64 | Self::Uintptr => Integer::Uint64.ty(),

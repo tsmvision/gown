@@ -1,0 +1,43 @@
+// Copyright 2022 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/atomic/type.go and atomic_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync/atomic"
+
+func publish(p &mut atomic.Pointer) {
+	var local atomic.Int64
+	local.Store(42)
+	p.Store(&mut local)
+}
+
+func main() {
+	var ptr atomic.Pointer
+	var a atomic.Int64
+	var b atomic.Int64
+	_, exists := ptr.Load()
+	if exists || ptr.CompareAndSwap(&a, nil) { println("empty"); return }
+	if !ptr.CompareAndSwap(nil, &mut a) || ptr.CompareAndSwap(nil, nil) { println("first"); return }
+	a.Store(7)
+	b.Store(7)
+	if ptr.CompareAndSwap(&b, nil) { println("identity"); return }
+	held, found := ptr.Load()
+	if !found || held.Load() != 7 { println("load"); return }
+	if !atomic.CompareAndSwapPointer(&mut ptr, &held, &mut b) { println("compare"); return }
+	held.Add(2)
+	if a.Load() != 9 || b.Load() != 7 { println("stale"); return }
+	old, ok := atomic.SwapPointer(&mut ptr, &mut a)
+	if !ok || old.Add(1) != 8 || b.Load() != 8 { println("swap"); return }
+	atomic.StorePointer(&mut ptr, nil)
+	_, again := atomic.LoadPointer(&ptr)
+	if again || !ptr.CompareAndSwap(nil, nil) { println("nil"); return }
+	publish(&mut ptr)
+	saved, has := ptr.Swap(nil)
+	if !has || saved.Load() != 42 { println("local"); return }
+	ptr.Store(&mut saved)
+	ptr.Store(&mut saved)
+	ptr.Swap(nil)
+	publish(&mut ptr)
+	println("ok")
+}

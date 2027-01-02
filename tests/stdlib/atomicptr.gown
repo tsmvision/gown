@@ -1,0 +1,54 @@
+// Copyright 2022 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/atomic/type.go and atomic_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync/atomic"
+
+func report(ok bool) {
+	if ok { println(1) } else { println(0) }
+}
+
+func trial(i int) {
+	var a atomic.Int64
+	var b atomic.Int64
+	var p atomic.Pointer
+	var raw atomic.Pointer
+	a.Store(i-128)
+	b.Store(i-128)
+	_, empty := p.Load()
+	report(empty)
+	report(p.CompareAndSwap(nil, &mut a))
+	report(p.CompareAndSwap(&b, nil))
+	held, full := p.Load()
+	report(full)
+	println(held.Load())
+	p.Store(&mut b)
+	println(held.Add(2))
+	old, existed := p.Swap(&mut a)
+	report(existed)
+	println(old.Load())
+	report(p.CompareAndSwap(&held, &mut b))
+	report(p.CompareAndSwap(&old, nil))
+	report(p.CompareAndSwap(nil, nil))
+	atomic.StorePointer(&mut raw, &mut a)
+	x, found := atomic.LoadPointer(&raw)
+	report(found)
+	println(x.Add(-4))
+	report(atomic.CompareAndSwapPointer(&mut raw, &b, nil))
+	report(atomic.CompareAndSwapPointer(&mut raw, &x, &mut b))
+	y, had := atomic.SwapPointer(&mut raw, nil)
+	report(had)
+	println(y.Add(7))
+	_, no := atomic.LoadPointer(&raw)
+	report(no)
+	report(atomic.CompareAndSwapPointer(&mut raw, nil, &mut a))
+	atomic.StorePointer(&mut raw, nil)
+	println(a.Load())
+	println(b.Load())
+}
+
+func main() {
+	for i := 0; i < 1024; i++ { trial(i) }
+}

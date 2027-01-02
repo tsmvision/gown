@@ -79,6 +79,26 @@ impl Table {
     }
     pub(super) fn atomic_signatures(&mut self) {
         use crate::atomic::Atomic;
+        let ptr = Ty::Atomic(Atomic::Pointer);
+        self.types.insert(Atomic::Pointer.name().into(), ptr);
+        let counter = Ty::Atomic(Atomic::Int64);
+        let write = (Mode::Unique, ptr);
+        let new = (Mode::Unique, counter);
+        let old = (Mode::Shared, counter);
+        let result = &[counter, Ty::Bool];
+        for method in [true, false] {
+            let symbol = |op: &str| {
+                if method {
+                    format!("atomic.Pointer.{op}")
+                } else {
+                    format!("atomic.{op}Pointer")
+                }
+            };
+            self.register(&symbol("Load"), &[(Mode::Shared, ptr)], result);
+            self.register(&symbol("Store"), &[write, new], &[]);
+            self.register(&symbol("Swap"), &[write, new], result);
+            self.register(&symbol("CompareAndSwap"), &[write, old, new], &[Ty::Bool]);
+        }
         let cell = Ty::Atomic(Atomic::Value);
         self.types.insert(Atomic::Value.name().into(), cell);
         let write = (Mode::Unique, cell);

@@ -100,4 +100,16 @@ func main() {
 	cell.CompareAndSwap(nil, 0)
 	cell.Store(42)
 	_, existed := cell.Swap(1)
+
+	var ptr atomic.Pointer
+	var first atomic.Int64
+	var next atomic.Int64
+	_, p0 := ptr.Load()
+	ptr.Store(&mut first)
+	ptr.CompareAndSwap(&first, &mut next)
+	_, p1 := ptr.Swap(nil)
+	_, p2 := atomic.LoadPointer(&ptr)
+	atomic.StorePointer(&mut ptr, &mut first)
+	atomic.CompareAndSwapPointer(&mut ptr, &first, &mut next)
+	_, p3 := atomic.SwapPointer(&mut ptr, nil)
 }

@@ -330,6 +330,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if let Ty::Owners(k, _) = kind {
         return format!("call void @owners.drop.{}(%buf {value})", owners::symbol(k));
     }
+    if kind == Ty::Atomic(crate::atomic::Atomic::Pointer) {
+        return format!("call void @atomic.pointer.release(ptr {value})");
+    }
     if matches!(
         kind,
         Ty::Mutex | Ty::RwMutex | Ty::ReadLocker | Ty::Once | Ty::Atomic(_)
@@ -1089,7 +1092,12 @@ done:
     if values {
         header.push_str(include_str!("atomic_value.ll"));
     }
+    let pointers = uses(Ty::Atomic(crate::atomic::Atomic::Pointer));
+    if pointers {
+        header.push_str(include_str!("atomic_pointer.ll"));
+    }
     let atomics = values
+        || pointers
         || crate::atomic::Atomic::SCALARS
             .into_iter()
             .any(|v| uses(Ty::Atomic(v)));

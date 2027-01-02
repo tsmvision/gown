@@ -4145,6 +4145,23 @@ impl Builder<'_> {
                 operands.push(Argument::Borrow(p, *write, arg.at));
                 continue;
             }
+            // Only the optional target arguments accept nil. All non-nil
+            // operands still pass through the ordinary borrow checker.
+            if matches!(arg.kind, Value::Nil)
+                && ty == Ty::Atomic(crate::atomic::Atomic::Int64)
+                && matches!(
+                    name.as_str(),
+                    "atomic.Pointer.Store"
+                        | "atomic.Pointer.Swap"
+                        | "atomic.Pointer.CompareAndSwap"
+                        | "atomic.StorePointer"
+                        | "atomic.SwapPointer"
+                        | "atomic.CompareAndSwapPointer"
+                )
+            {
+                operands.push(Argument::Value(Operand::Nil, ty, arg.at));
+                continue;
+            }
             if name == "sql.DB.Exec" && mode == Mode::Value && ty == Ty::Buffer(Element::Int) {
                 let pos = arg.at;
                 let mut failure = Operand::Nil;

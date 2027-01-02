@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Atomic pointer lifetimes
+
+[Atomic pointer operations](../compiler/gownc/src/llvm/atomic_pointer.ll) retain an Int64 state in word two of a shared synchronization record. The caller's slot address is valid for the duration of the call. A literal nil has no slot. A non-nil target receives stable heap identity at first publication or worker capture. A read borrows the slot and holds its gate across both the atomic load and the reference increment. Replacement can then release the prior target safely. The gate is released before cleanup.
+
+Swap transfers the old reference to its result. Store releases that reference. CompareAndSwap compares the shared states, releases the displaced reference on success and rolls back the offered reference on failure. An uninitialized counter with no shared state cannot match a literal nil. The final pointer release drops the remaining counter. A pointer cannot target another pointer, so this graph has no cycles.
+
 ## Atomic value publication
 
 An [atomic.Value](../compiler/gownc/src/llvm/atomic_value.ll) uses a marker in word two and an integer in word three of a retained synchronization state. The first writer claims the empty marker, writes the data and sets the marker to present. The claimant executes no callbacks or scheduler calls between those steps. Competing first writers retry until publication. A reader can observe an empty cell before the first writer completes.

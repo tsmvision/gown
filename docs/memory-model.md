@@ -259,6 +259,10 @@ A call to [`strings.Clone`](../examples/string-clone.gown) borrows its source un
 
 A buffer passed to `append` transfers its descriptor. If growth fails, the allocator still owes a live, unchanged old allocation to the caller. Gown then releases this one buffer and traps. A successful resize transfers the old allocation to the provider and returns a new live allocation to Gown. Only the final address can be released. Never mix providers or release a reference to an element. This rule covers growth of a consumed buffer and does not introduce general stack unwinding. See the [allocation counters](testing.md#native-memory-demonstration).
 
+## Retained atomic targets
+
+A [synchronized pointer](language.md#sharing-an-atomic-pointer) owns a reference to the target counter's shared state. Publishing a counter borrows its binding exclusively for the call. The pointer never stores the binding address. A successful load retains the target independently. CompareAndSwap checks the state identity under synchronization and the caller must still obey the normal rules for overlapping arguments. A raw stack address cannot be used as a target.
+
 ## Scoped pointer obligations
 
 An [immediate dereference](language.md#scoped-raw-access) or [direct native argument](platform-abi.md#checked-element-addresses) borrows one integer from its original variable or fixed array. The variable supplies provenance, alignment, size and lifetime. Keep its address inside the expression and exclude overlapping access during a write. The checker rejects conflicting loans in both directions. The access cannot convert an owner to a pointer-sized integer, reinterpret its layout, free the storage or extend a lifetime. The operation provides neither synchronization nor volatile I/O.

@@ -1,0 +1,8 @@
+package main
+
+import "sync/atomic"
+
+func main() {
+	var p atomic.Pointer
+	atomic.StorePointer(nil, nil)
+}

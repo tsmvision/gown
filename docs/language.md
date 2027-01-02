@@ -4178,6 +4178,30 @@ This prints `42`. Use a channel or a wait group when you need to wait for the ca
 
 The one-shot callback can take ownership of a buffer at registration. Using `payload` in the caller afterward fails with `E204`, even when the callback is stopped. A borrowed local cannot escape into the callback. Cancel the context or use the stop function to retire a pending registration. Discarding the returned function alone leaves the callback active.
 
+### Sharing an atomic pointer
+
+An `atomic.Pointer` in Gown currently holds a reference to an `atomic.Int64`. Pass `&mut counter` when publishing a target. The compiler retains the counter's shared state during the call, so the pointer can outlive the original binding. Use `nil` to clear it. You can also use `atomic.LoadPointer(&p)`, `atomic.StorePointer(&mut p, &mut counter)`, `atomic.SwapPointer(&mut p, nil)` and `atomic.CompareAndSwapPointer(&mut p, &counter, nil)`.
+
+```gown
+package main
+
+import "sync/atomic"
+
+func main() {
+	var p atomic.Pointer
+	var count atomic.Int64
+	count.Store(40)
+	p.Store(&mut count)
+	held, present := p.Load()
+	if present && p.CompareAndSwap(&held, nil) {
+		held.Add(2)
+		println(count.Load())
+	}
+}
+```
+
+The program prints `42`. Load and Swap return a retained counter and a presence flag. Check the flag before using the counter as the previous target. A successful load keeps that target alive even after replacement. CompareAndSwap checks the identity of the shared state. Only a literal `nil` matches an empty pointer. An integer address, a raw stack pointer or a different target type fails compilation. Use a separately loaded handle when comparing and republishing the same counter, since overlapping read and write borrows are forbidden.
+
 ### Publishing an integer value
 
 Use `atomic.Value` when readers must distinguish a missing value from zero. This port accepts an `int`. The second result of `Load` indicates whether a value exists. The second result of `Swap` indicates whether it replaced an existing value. The first result is zero when no prior value exists.

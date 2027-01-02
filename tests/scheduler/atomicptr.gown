@@ -1,0 +1,35 @@
+// Copyright 2022 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/atomic/type.go and atomic_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync/atomic"
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	var slot atomic.Pointer
+	var left atomic.Int64
+	var right atomic.Int64
+	var winners atomic.Int32
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			if slot.CompareAndSwap(nil, &mut left) { winners.Add(1) }
+			for n := 0; n < 128; n++ {
+				current, ok := slot.Load()
+				if !ok { println("absent"); return }
+				if (n+i)%2 == 0 {
+					slot.CompareAndSwap(&current, &mut left)
+				} else {
+					slot.Swap(&mut right)
+				}
+				current.Add(1)
+			}
+		})
+	}
+	group.Wait()
+	slot.Store(nil)
+	if left.Load()+right.Load() != 1024 || winners.Load() != 1 { println("race"); return }
+	println("ok")
+}

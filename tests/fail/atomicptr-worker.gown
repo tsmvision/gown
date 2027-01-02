@@ -1,0 +1,9 @@
+package main
+
+import "sync/atomic"
+
+func main() {
+	var p atomic.Pointer
+	p0 := &mut p
+	go func() { p0.CompareAndSwap(nil, nil) }()
+}

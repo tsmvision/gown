@@ -1,0 +1,9 @@
+package main
+
+import "sync/atomic"
+
+func main() {
+	var p atomic.Pointer
+	var n int
+	unsafe { atomic.StorePointer(&mut p, unsafe.Pointer(&mut n)) }
+}
