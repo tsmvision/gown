@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## JSON validation checks
+
+Run the [validation fixture](../tests/pass/go-json-valid.gown) at O0 and O2. Require `ok`, 118 acquisitions and releases, and 41 resizes. Check 9,999, 10,000 and 10,001 levels, control bytes, arbitrary high bytes, surrogate escapes, large numbers and invalid delimiters. [Compare all 184,595 booleans](standard-library.md#reproduce-the-json-validation-comparison) with Go. Eight jvalid cases reject conflicting borrows, a move, the wrong mode, types, argument count and a private helper on all four compiler actions.
+
 ## XML element checks
 
 Run the [element snapshot](../tests/pass/go-xml-tokens.gown) and [nested JSON](../tests/pass/go-record-slice.gown) programs at O0 and O2. Expect `ok` from both. The element test requires 35 acquisitions and releases without resizing. JSON requires 40 acquisitions and releases and 35 resizes. Reject missing required fields without disturbing the previous destination. Compare [29,643 lines](standard-library.md#reproduce-the-xml-element-comparison) with the pinned implementation.

@@ -1,0 +1,110 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/scanner_test.go (TestValid)
+// and decode_test.go (TestUnmarshalMaxDepth). See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+func variants(s &string) {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	fmt.Println(json.Valid(data))
+	for i := 0; i < len(data); i++ {
+		fmt.Println(json.Valid(data[:i]))
+		original := data[i]
+		for j := 0; j < 256; j++ {
+			data[i] = byte(j)
+			fmt.Println(json.Valid(data))
+		}
+		data[i] = original
+	}
+}
+
+func deep(n int) {
+	arrays := make([]byte, 2*n)
+	objects := make([]byte, 5*n+1)
+	objects[4*n] = 48
+	for i := 0; i < n; i++ {
+		arrays[i] = 91
+		arrays[len(arrays)-i-1] = 93
+		objects[4*i] = 123
+		objects[4*i+1] = 34
+		objects[4*i+2] = 34
+		objects[4*i+3] = 58
+		objects[len(objects)-i-1] = 125
+	}
+	fmt.Println(json.Valid(arrays))
+	fmt.Println(json.Valid(objects))
+}
+
+func main() {
+	variants("{}")
+	variants("{\"foo\":\"bar\"}")
+	variants("{\"foo\":\"bar\",\"bar\":{\"baz\":[\"qux\"]}}")
+	variants("\t[\r\n {\"\":[null,0,true,false]}, {} , [] ,[\"\\uDC00\",\"\\ud800\\udc00\",\"\\/\\\\\\\"\\b\\f\\n\\r\\t\"]]  ")
+	variants("-0")
+	variants("123456789012345678901234567890.125E-12345")
+	variants("0.3e+099")
+	variants("{\"x\":1,\"x\":2}")
+	variants("false")
+	variants("true")
+	variants("null")
+	variants("\"π\"")
+	variants("foo")
+	variants("}{")
+	variants("{]")
+	variants("")
+	variants(" \r\n\t")
+	variants("false!")
+	variants("[true,]")
+	variants("[1}")
+	variants("[1 2]")
+	variants("{\"x\"}")
+	variants("{\"x\" 1}")
+	variants("{null:2}")
+	variants("{\"x\":0,}")
+	variants("{\"x\":}")
+	variants("[")
+	variants("[] {}")
+	variants("-")
+	variants("-.1")
+	variants("0.")
+	variants("01")
+	variants("-01")
+	variants("1e")
+	variants("1e+")
+	variants("-.")
+	variants("1.0E-")
+	variants("fals")
+	variants("Null")
+	variants("nulll")
+	variants("+42")
+	variants("NaN")
+	variants("\"\\u123\"")
+	variants("\"\\uAaFZ\"")
+	variants("\"\\q\"")
+	variants("\"unclosed")
+	variants("\"\\")
+	variants("\"a\nb\"")
+	variants("{\"a\" : [1.2E-03, 5, [4], {\"a\":\"\\\\\\\"\"}]}\n")
+	variants("\"\\uAbCd\"")
+	variants("[[],[],{},{\"k\":{}},[]]")
+	variants("0e-0")
+	variants("\"\\u0000\"")
+	variants("-0.0e+10")
+	variants("\"\"")
+	variants("\"\\t\"")
+	data := make([]byte, 2)
+	for i := 0; i < 256; i++ {
+		data[0] = byte(i)
+		for j := 0; j < 256; j++ {
+			data[1] = byte(j)
+			fmt.Println(json.Valid(data))
+		}
+	}
+	for n := 9997; n <= 10002; n++ { deep(n) }
+}

@@ -65,6 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
+| [encoding/json](../src/encoding/json/scanner.gown) | [Valid](language.md#validating-json-syntax) checks a single JSON value, including fractions and exponents, on a shared byte slice. | Syntax is independent of the typed Marshal and Unmarshal adapters. The stack allows 10,000 levels. Streaming decoding and arbitrary destination types remain open. |
 | [encoding/xml](../src/encoding/xml/xml.gown) | [EscapeText and Escape](language.md#escaping-xml-text) | Borrow an io.Writer exclusively and a byte slice for reading in alloc or std. Preserve empty writes and errors. [Name, Attr, StartElement, EndElement, ProcInst and SyntaxError](language.md#copying-xml-elements) support explicit copies, matching end names and error formatting. Token parsing, CopyToken and marshaling remain open. |
 | [encoding/hex](../src/encoding/hex/hex.gown) | Go hex.go. NewEncoder, NewDecoder, AppendEncode, AppendDecode and partial results for Decode and DecodeString. | An invalid last digit takes precedence over odd length. A complete preceding pair must fit the destination. Stream adapters exclusively borrow their endpoints. Short writes without an error report io.ErrShortWrite. |
 
@@ -113,6 +114,27 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the JSON validation comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/json-valid.gown) checks complete strings, every proper prefix, all 256 substitutions at each position, every two-byte sequence and six depths each for arrays and objects. Convert only the borrow annotations. Each build matches 184,595 lines from the pinned Go toolchain.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/json-valid
+mkdir -p "$base"
+sed 's/\&string/string/g;s/\&mut //g' tests/stdlib/json-valid.gown > "$base/json-valid.go"
+go run "$base/json-valid.go" > "$base/json-valid.expected"
+test "$(wc -l < "$base/json-valid.expected")" -eq 184595
+"$GOWN" emit-llvm tests/stdlib/json-valid.gown > "$base/json-valid.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/json-valid.ll" -o "$base/json-valid-$level"
+    "$base/json-valid-$level" > "$base/json-valid-$level.txt"
+    cmp "$base/json-valid.expected" "$base/json-valid-$level.txt"
+    wc -l "$base/json-valid-$level.txt"
 done
 ```
 

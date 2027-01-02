@@ -729,6 +729,25 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+### Validating JSON syntax
+
+`json.Valid(data)` borrows a byte slice for the call. It returns true for one complete JSON value with optional surrounding spaces, tabs, carriage returns and newlines. It accepts numbers outside the range of Gown integers. Use `json.Unmarshal` separately to check whether the value fits a destination.
+
+```gown
+package main
+
+import "encoding/json"
+
+func main() {
+	data := []byte{91, 49, 93}
+	if json.Valid(data) { println("valid") }
+	data[1] = 44
+	if !json.Valid(data) { println("invalid") }
+}
+```
+
+The first value is `[1]`. Replacing the digit with a comma produces `[,]`. Matching Go's scanner, the limit is 10,000 nested arrays and objects combined. Unescaped control bytes and malformed escapes fail validation. Invalid UTF-8 inside a string and isolated surrogate escapes pass this syntax check.
+
 ### Copying XML elements
 
 An `xml.Name` holds namespace text in `Space` and the local name in `Local`. An `xml.Attr` owns a name and a string value. The `Attr` field of an `xml.StartElement` is an owned slice of these attributes. Use `Copy()` to keep the element after its source changes and `End()` to obtain a matching `xml.EndElement`.

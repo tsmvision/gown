@@ -1,0 +1,134 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/scanner.go. See src/slices/LICENSE and PATENTS.
+
+// Scan the spelling without converting it. Valid numbers may exceed any
+// integer width and Valid accepts fractions and exponents.
+func scanDigits(data &[]byte, i int) int {
+	start := i
+	for i < len(data) {
+		if data[i] < 48 || data[i] > 57 { break }
+		i++
+	}
+	if start == i { return -1 }
+	return i
+}
+
+func scanNumber(data &[]byte, i int) int {
+	if data[i] == 45 { i++ }
+	if at(data, i) == 48 {
+		i++
+	} else {
+		i = scanDigits(data, i)
+		if i < 0 { return -1 }
+	}
+	if at(data, i) == 46 {
+		i = scanDigits(data, i+1)
+		if i < 0 { return -1 }
+	}
+	b := at(data, i)
+	if b != 69 && b != 101 { return i }
+	i++
+	sign := at(data, i)
+	if sign == 43 || sign == 45 { i++ }
+	return scanDigits(data, i)
+}
+
+func scanLiteral(data &[]byte, i int, literal &string) int {
+	if len(data)-i < len(literal) { return -1 }
+	for j := 0; j < len(literal); j++ {
+		if data[i+j] != literal[j] { return -1 }
+	}
+	return i + len(literal)
+}
+
+// Start on the opening quote. Check control bytes and escapes, leaving
+// malformed UTF-8 and unpaired surrogate handling to the decoder.
+func scanString(data &[]byte, i int) int {
+	i++
+	for i < len(data) {
+		b := data[i]
+		i++
+		if b == 34 { return i }
+		if b < 32 { return -1 }
+		if b != 92 { continue }
+		switch at(data, i) {
+		case 34, 47, 92, 98, 102, 110, 114, 116:
+			i++
+		case 117:
+			if unit(data, i+1) < 0 { return -1 }
+			i += 5
+		default:
+			return -1
+		}
+	}
+	return -1
+}
+
+func scanKey(data &[]byte, i int) int {
+	if at(data, i) != 34 { return -1 }
+	i = scanString(data, i)
+	if i < 0 { return -1 }
+	i = skip(data, i)
+	if at(data, i) != 58 { return -1 }
+	return skip(data, i+1)
+}
+
+// Valid recognizes exactly one complete JSON value. Store the matching
+// close byte of each open container and reuse slots across siblings.
+func Valid(data &[]byte) bool {
+	var stack []byte
+	depth := 0
+	i := skip(data, 0)
+	for i < len(data) {
+		b := data[i]
+		switch b {
+		case 91, 123:
+			if depth == 10000 { return false }
+			closeByte := b + 2
+			i = skip(data, i+1)
+			if at(data, i) == closeByte {
+				i++
+			} else {
+				if depth == len(stack) {
+					stack = append(stack, closeByte)
+				} else {
+					stack[depth] = closeByte
+				}
+				depth++
+				if b == 123 {
+					i = scanKey(data, i)
+					if i < 0 { return false }
+				}
+				continue
+			}
+		case 34:
+			i = scanString(data, i)
+		case 116:
+			i = scanLiteral(data, i, "true")
+		case 102:
+			i = scanLiteral(data, i, "false")
+		case 110:
+			i = scanLiteral(data, i, "null")
+		default:
+			i = scanNumber(data, i)
+		}
+		if i < 0 { return false }
+
+		// A finished container is itself one value in its parent.
+		i = skip(data, i)
+		for depth > 0 {
+			if at(data, i) != stack[depth-1] { break }
+			depth--
+			i = skip(data, i+1)
+		}
+		if depth == 0 { return i == len(data) }
+		if at(data, i) != 44 { return false }
+		i = skip(data, i+1)
+		if stack[depth-1] == 125 {
+			i = scanKey(data, i)
+			if i < 0 { return false }
+		}
+	}
+	return false
+}

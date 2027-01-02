@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## JSON syntax validation
+
+[Valid](../src/encoding/json/scanner.gown) borrows its input and retains no views. It pushes one closing byte per nonempty container, reuses slots across siblings and releases the stack on every exit. The input length bounds the scan. Nesting never grows the native call stack. The scanner consumes number spellings without conversion and checks string escapes without constructing decoded strings.
+
 ## XML element snapshots
 
 [StartElement.Copy](../src/encoding/xml/tokens.gown) copies the two name strings and clones the attribute slice. The clone includes every attribute name and its value. End retains only the matching name. ProcInst.Copy duplicates the target and its arbitrary instruction bytes. All three methods borrow their receiver and return independent owners. SyntaxError.Error returns an owned line-numbered message.

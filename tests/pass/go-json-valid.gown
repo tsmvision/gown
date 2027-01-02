@@ -1,0 +1,42 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/scanner_test.go (TestValid)
+// and decode_test.go (TestUnmarshalMaxDepth). See src/slices/LICENSE and PATENTS.
+package main
+
+import "encoding/json"
+
+func valid(s &string) bool {
+	data := make([]byte, len(s))
+	copy(&mut data, s)
+	return json.Valid(data)
+}
+
+func checkDepth(n int, want bool) {
+	data := make([]byte, 2*n)
+	for i := 0; i < n; i++ {
+		data[i] = 91
+		data[len(data)-1-i] = 93
+	}
+	if json.Valid(data) != want { println("depth") }
+}
+
+func main() {
+	good := []string{"{}", "{\"foo\":\"bar\"}", "{\"foo\":\"bar\",\"bar\":{\"baz\":[\"qux\"]}}", "\t[\r\n {\"\":[null,0,true,false]}, {} , [] ,[\"\\uDC00\",\"\\ud800\\udc00\",\"\\/\\\\\\\"\\b\\f\\n\\r\\t\"]]  ", "-0", "123456789012345678901234567890.125E-12345", "0.3e+099", "{\"x\":1,\"x\":2}", "false", "true", "null", "\"π\""}
+	for _, s := range good {
+		if !valid(s) { println("unexpected rejection") }
+	}
+	bad := []string{"foo", "}{", "{]", "", " \r\n\t", "false!", "[true,]", "[1}", "[1 2]", "{\"x\"}", "{\"x\" 1}", "{null:2}", "{\"x\":0,}", "{\"x\":}", "[", "[] {}", "-", "-.1", "0.", "01", "-01", "1e", "1e+", "-.", "1.0E-", "fals", "Null", "nulll", "+42", "NaN", "\"\\u123\"", "\"\\uAaFZ\"", "\"\\q\"", "\"unclosed", "\"\\", "\"a\nb\""}
+	for _, s := range bad {
+		if valid(s) { println("unexpected acceptance") }
+	}
+	data := []byte{34, 255, 34}
+	view := &data
+	if !json.Valid(view) || !json.Valid(data) { println("raw") }
+	data[1] = 31
+	if json.Valid(data) { println("control") }
+	checkDepth(9999, true)
+	checkDepth(10000, true)
+	checkDepth(10001, false)
+	println("ok")
+}

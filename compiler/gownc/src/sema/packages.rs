@@ -370,6 +370,7 @@ impl Table {
                 "encoding/json" => standard_source!(
                     "encoding/json/json.gown",
                     "encoding/json/object.gown",
+                    "encoding/json/scanner.gown",
                     "encoding/json/encode.gown",
                     "internal/utf8.gown",
                 ),
