@@ -85,6 +85,17 @@ const PACKAGES: &[Entry] = &[
             "archive/tar/reader.gown",
         ),
     ),
+    (
+        "archive/zip",
+        source!(
+            "archive/zip/zip.gown",
+            "archive/zip/open.gown",
+            "archive/zip/struct.gown",
+            "archive/zip/reader.gown",
+            "archive/zip/zip64.gown",
+            "archive/zip/member.gown",
+        ),
+    ),
     ("bufio", None),
     ("bytes", None),
     ("cmp", None),
@@ -252,6 +263,18 @@ pub(crate) fn lookup(path: &str) -> Option<Entry> {
 
 // The host decimal parser and formatter are available only in std.
 pub(crate) fn source_for(path: &str, profile: crate::Profile) -> Option<Entry> {
+    if path == "archive/zip" && profile == crate::Profile::Alloc {
+        return Some((
+            "archive/zip",
+            source!(
+                "archive/zip/zip.gown",
+                "archive/zip/struct.gown",
+                "archive/zip/reader.gown",
+                "archive/zip/zip64.gown",
+                "archive/zip/member.gown",
+            ),
+        ));
+    }
     // Canonical numbers use the std decimal parser and formatter.
     if path == "encoding/json/jsontext" && profile == crate::Profile::Alloc {
         return Some((

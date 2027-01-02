@@ -318,6 +318,10 @@ Step 09 adds [bzip2 decompression](language.md#reading-bzip2-streams) for 72 dev
 
 Step 09 adds [USTAR streams](language.md#reading-and-writing-ustar-archives) for 73 development imports. Both optimization levels matched all 3,584 bytes of the upstream writer.tar fixture and the 1,135,106-byte comparison covering 576 archives, 4,098 prefix checks and 512 header mutations. The fixture released all 245 acquisitions. Local checks passed 793 workspace tests, 135 native programs, 1,334 diagnostics, 80 sanitizer cases, 512 mutations and 35 rejections across four commands. ModTime uses Unix seconds. PAX, GNU and sparse entries remain open. Continue with ZIP and ZIP64 member readers, then ZIP writers. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 300](https://github.com/tsmvision/gown/actions/runs/53251057397) at `d14f5ca` passed all seven jobs for gzip, bringing verified imports to 71. [Run 301](https://github.com/tsmvision/gown/actions/runs/53252932998) at `0696df1` passed Windows and Ubuntu development checks for bzip2. [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) at `9e59ee1` is checking USTAR on the three hosts.
+
+Step 09 adds [ZIP and ZIP64 readers](language.md#reading-zip-and-zip64-archives) for 74 development imports. Both optimization levels matched 3,632,301 comparison bytes from Go across 440 cases with 321 directory entries. The memory probe released all 188 acquisitions. Local checks passed 797 workspace tests, 136 native programs, 1,359 diagnostics, 512 mutations and 25 ZIP rejections on four commands. The sanitizer and installed CLI probes passed. Continue with ZIP writers and verify that Go can read Gown output. Homebrew remains at `44d0b33` with 45 imports.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

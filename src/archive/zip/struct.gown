@@ -1,0 +1,92 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/struct.go and reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	Store = 0
+	Deflate = 8
+	fileHeaderSignature = 67324752
+	directoryHeaderSignature = 33639248
+	directoryEndSignature = 101010256
+	dataDescriptorSignature = 134695760
+	fileHeaderLen = 30
+	directoryHeaderLen = 46
+	directoryEndLen = 22
+	dataDescriptorLen = 16
+)
+
+type FileHeader struct {
+	Name string
+	Comment string
+	CreatorVersion int
+	ReaderVersion int
+	Flags int
+	Method int
+	ModifiedTime int
+	ModifiedDate int
+	CRC32 uint32
+	CompressedSize uint32
+	UncompressedSize uint32
+	CompressedSize64 uint64
+	UncompressedSize64 uint64
+	Extra []byte
+	ExternalAttrs uint32
+}
+
+type File struct {
+	FileHeader
+	raw []byte
+	offset int64
+	descriptor int
+	valid int
+}
+
+type Reader struct {
+	File []File
+	Comment string
+}
+
+func (f &File) DataOffset() (int64, error) {
+	if f.valid == 0 { return 0, zip.ErrFormat }
+	return f.offset, nil
+}
+
+func u16(data &[]byte, start int) int {
+	return int(binary.LittleEndian.Uint16(data[start:]))
+}
+
+func u32(data &[]byte, start int) int {
+	return int(binary.LittleEndian.Uint32(data[start:]))
+}
+
+func decoded(data &[]byte) (string, error) {
+	if !utf8.Valid(data) { return "", zip.ErrFormat }
+	var buf strings.Builder
+	buf.Write(data)
+	return buf.String(), nil
+}
+
+// The host file is closed before return. Close releases the directory
+// and its member snapshots. Already opened members keep their own bytes.
+type ReadCloser struct {
+	Reader
+	active int
+}
+
+func (rc &ReadCloser) Open(name &string) (Member, error) {
+	if rc.active == 0 {
+		var empty Member
+		return empty, fs.ErrClosed
+	}
+	r := &rc.Reader
+	m, err := r.Open(name)
+	return m, err
+}
+
+func (rc &mut ReadCloser) Close() error {
+	var empty Reader
+	rc.Reader = empty
+	rc.active = 0
+	return nil
+}

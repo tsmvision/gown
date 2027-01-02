@@ -1,0 +1,188 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+// The offset is checked by the caller against the containing region.
+func readAt(src &io.ReaderAt, dst &mut []byte, offset int) error {
+	if len(dst) == 0 { return nil }
+	n, err := src.ReadAt(dst, offset)
+	if n < 0 || n > len(dst) { return zip.ErrFormat }
+	if err != nil && err != io.EOF { return err }
+	if n != len(dst) { return io.ErrUnexpectedEOF }
+	return nil
+}
+
+func findSignature(data &[]byte) int {
+	for i := len(data)-directoryEndLen; i >= 0; i-- {
+		if data[i] == 80 && u32(data, i) == directoryEndSignature {
+			if u16(data, i+20) > len(data)-i-directoryEndLen { return -1 }
+			return i
+		}
+	}
+	return -1
+}
+
+func readEnd(src &io.ReaderAt, size int) ([]byte, int, error) {
+	width := 1024
+	if size < width { width = size }
+	for width <= 66560 {
+		buf := make([]byte, width)
+		err := readAt(src, &mut buf, size-width)
+		if err != nil { return buf, 0, err }
+		index := findSignature(buf)
+		if index >= 0 { return buf, index, nil }
+		if width == size || width == 66560 { return buf, 0, zip.ErrFormat }
+		width = 66560
+		if size < width { width = size }
+	}
+	var empty []byte
+	return empty, 0, zip.ErrFormat
+}
+
+// Grow only after the underlying ReaderAt has supplied the next chunk.
+// Forged size fields cannot trigger a full-size allocation up front.
+func readBody(src &io.ReaderAt, offset, size int) ([]byte, error) {
+	var body bytes.Buffer
+	width := 32768
+	if size < width { width = size }
+	buf := make([]byte, width)
+	for size > 0 {
+		if width > size { width = size }
+		err := readAt(src, &mut buf[:width], offset)
+		if err != nil {
+			var empty []byte
+			return empty, err
+		}
+		body.Write(buf[:width])
+		offset += width
+		size -= width
+	}
+	return bytes.Clone(body.Bytes()), nil
+}
+
+func descriptorStatus(src &io.ReaderAt, offset, end int, want uint32) (int, error) {
+	width := end-offset
+	if width > dataDescriptorLen { width = dataDescriptorLen }
+	if width < 12 { return 2, nil }
+	buf := make([]byte, width)
+	err := readAt(src, &mut buf, offset)
+	if err != nil { return 0, err }
+	at := 0
+	if u32(buf, 0) == dataDescriptorSignature { at = 4 }
+	if width < at+12 { return 2, nil }
+	if uint32(u32(buf, at)) != want { return 3, nil }
+	return 1, nil
+}
+
+func readFile(src &io.ReaderAt, at, end, base, limit, budget int) (File, int, error) {
+	var none File
+	if directoryHeaderLen > end-at { return none, 0, zip.ErrFormat }
+	d := make([]byte, directoryHeaderLen)
+	err := readAt(src, &mut d, at)
+	if err != nil { return none, 0, err }
+	if u32(d, 0) != directoryHeaderSignature || u16(d, 34) != 0 { return none, 0, zip.ErrFormat }
+	compressed := u32(d, 20)
+	length := u32(d, 24)
+	n := u16(d, 28)
+	extra := n+u16(d, 30)
+	size := extra+u16(d, 32)
+	at += directoryHeaderLen
+	if size > end-at { return none, 0, zip.ErrFormat }
+	aux := make([]byte, size)
+	err = readAt(src, &mut aux, at)
+	if err != nil { return none, 0, err }
+	name, invalid := decoded(aux[:n])
+	if invalid != nil { return none, 0, invalid }
+	comment, bad := decoded(aux[extra:])
+	if bad != nil { return none, 0, bad }
+	relative := u32(d, 42)
+	if length == max32 || compressed == max32 || relative == max32 {
+		n64, c64, off64, problem := member64(aux[n:extra], length, compressed, relative)
+		if problem != nil { return none, 0, problem }
+		length = n64
+		compressed = c64
+		relative = off64
+	}
+	if compressed > budget { return none, 0, zip.ErrFormat }
+	flag := u16(d, 8)
+	check := uint32(u32(d, 16))
+	h := FileHeader{
+		Name: name, Comment: comment, Extra: bytes.Clone(aux[n:extra]),
+		CreatorVersion: u16(d, 4), ReaderVersion: u16(d, 6), Flags: flag, Method: u16(d, 10),
+		ModifiedTime: u16(d, 12), ModifiedDate: u16(d, 14), CRC32: check,
+		CompressedSize: uint32(u32(d, 20)), CompressedSize64: uint64(compressed),
+		UncompressedSize: uint32(u32(d, 24)), UncompressedSize64: uint64(length),
+		ExternalAttrs: uint32(u32(d, 38)),
+	}
+
+	// The local header determines the exact body offset. Use central
+	// sizes even if the writer deferred sizes to a descriptor.
+	if relative > limit-base-fileHeaderLen { return none, 0, zip.ErrFormat }
+	local := base+relative
+	fixed := make([]byte, fileHeaderLen)
+	err = readAt(src, &mut fixed, local)
+	if err != nil { return none, 0, err }
+	if u32(fixed, 0) != fileHeaderSignature { return none, 0, zip.ErrFormat }
+	meta := fileHeaderLen+u16(fixed, 26)+u16(fixed, 28)
+	if meta > limit-local || compressed > limit-local-meta { return none, 0, zip.ErrFormat }
+	offset := local+meta
+	body, issue := readBody(src, offset, compressed)
+	if issue != nil { return none, 0, issue }
+	desc := 0
+	if (flag&8) != 0 {
+		v, problem := descriptorStatus(src, offset+compressed, limit, check)
+		if problem != nil { return none, 0, problem }
+		desc = v
+	}
+	return File{FileHeader: h, raw: body, offset: int64(offset), descriptor: desc, valid: 1}, at+size, nil
+}
+
+func NewReader(src &io.ReaderAt, size int64) (Reader, error) {
+	var empty Reader
+	if size < 0 { return empty, errors.New("zip: size cannot be negative") }
+	tail, i, err := readEnd(src, int(size))
+	if err != nil { return empty, err }
+	count := u16(tail, i+10)
+	if u16(tail, i+4) != 0 || u16(tail, i+6) != 0 || u16(tail, i+8) != count { return empty, zip.ErrFormat }
+	width := u32(tail, i+12)
+	rel := u32(tail, i+16)
+	end := int(size)-len(tail)+i
+	if count == 65535 || width == max32 || rel == max32 {
+		at64, count64, width64, rel64, invalid := directory64(src, end)
+		if invalid != nil { return empty, invalid }
+		end = at64
+		count = count64
+		width = width64
+		rel = rel64
+	}
+	if width > end || count > end/directoryHeaderLen { return empty, zip.ErrFormat }
+	start := end-width
+	base := start-rel
+	if base < 0 { return empty, zip.ErrFormat }
+	// Go accepts archives with an incorrect central directory size if the
+	// unadjusted offset already points at a complete directory record.
+	if base > 0 && count > 0 && rel <= end-directoryHeaderLen {
+		probe := make([]byte, directoryHeaderLen)
+		check := readAt(src, &mut probe, rel)
+		if check == nil && u32(probe, 0) == directoryHeaderSignature && u16(probe, 28)+u16(probe, 30)+u16(probe, 32) <= end-rel-directoryHeaderLen {
+			start = rel
+			base = 0
+		}
+	}
+	if count > (end-start)/directoryHeaderLen { return empty, zip.ErrFormat }
+	comment, bad := decoded(tail[i+directoryEndLen:i+directoryEndLen+u16(tail, i+20)])
+	if bad != nil { return empty, bad }
+	at := start
+	budget := start-base
+	var files []File
+	for entry := 0; entry < count; entry++ {
+		f, pos, problem := readFile(src, at, end, base, start, budget)
+		if problem != nil { return empty, problem }
+		budget -= len(f.raw)
+		files = append(files, f)
+		at = pos
+	}
+	if at != end { return empty, zip.ErrFormat }
+	return Reader{File: files, Comment: comment}, nil
+}

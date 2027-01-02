@@ -1,0 +1,139 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	endOfFile = 1
+	shortData = 2
+	badChecksum = 3
+	badFormat = 4
+	closed = 5
+)
+
+// An open member owns the compressed bytes and any DEFLATE workspace.
+// Retain the original file so independent opens can read concurrently.
+type Member struct {
+	data []byte
+	state []int
+	window []byte
+	position int
+	expected uint64
+	seen uint64
+	want uint32
+	sum uint32
+	method int
+	descriptor int
+	status int
+	active int
+}
+
+func (f &File) OpenRaw() (Member, error) {
+	if f.valid == 0 {
+		var empty Member
+		return empty, zip.ErrFormat
+	}
+	return Member{data: bytes.Clone(f.raw), expected: uint64(len(f.raw)), active: 1}, nil
+}
+
+func (f &File) Open() (Member, error) {
+	var empty Member
+	if f.valid == 0 { return empty, zip.ErrFormat }
+	h := &f.FileHeader
+	if strings.HasSuffix(h.Name, "/") {
+		status := endOfFile
+		if h.UncompressedSize64 != 0 { status = badFormat }
+		return Member{status: status, active: 1}, nil
+	}
+	if (h.Flags&1) != 0 || (h.Method != Store && h.Method != Deflate) { return empty, zip.ErrAlgorithm }
+	var state []int
+	var window []byte
+	if h.Method == Deflate {
+		var dict []byte
+		s, w := flate.initReader(dict)
+		state = s
+		window = w
+	}
+	return Member{
+		data: bytes.Clone(f.raw), state: state, window: window, method: h.Method,
+		expected: h.UncompressedSize64, want: h.CRC32, descriptor: f.descriptor, active: 1,
+	}, nil
+}
+
+func (r &Reader) Open(name &string) (Member, error) {
+	var empty Member
+	if !fs.ValidPath(name) { return empty, fs.ErrInvalid }
+	files := &r.File
+	found := -1
+	for i := 0; i < len(files); i++ {
+		f := &files[i]
+		h := &f.FileHeader
+		if h.Name == name {
+			if found != -1 { return empty, zip.ErrFormat }
+			found = i
+		}
+	}
+	if found < 0 { return empty, fs.ErrNotExist }
+	file := &files[found]
+	m, err := file.Open()
+	return m, err
+}
+
+func result(status int) error {
+	if status == endOfFile { return io.EOF }
+	if status == shortData { return io.ErrUnexpectedEOF }
+	if status == badChecksum { return zip.ErrChecksum }
+	if status == closed { return fs.ErrClosed }
+	if status == badFormat { return zip.ErrFormat }
+	return nil
+}
+
+// The byte reader returns EOF only on a subsequent empty read. All bits
+// spanning two calls are already retained by the inflater.
+func readChunk(data &[]byte, state &mut []int, window &mut []byte, start, method int, dst &mut []byte) (int, int, error) {
+	if method == Store {
+		if start == len(data) { return 0, start, io.EOF }
+		n := copy(dst, data[start:])
+		return n, start+n, nil
+	}
+	src := bytes.NewReader(data[start:])
+	var pending error
+	n, err := flate.inflate(&mut src, state, window, &mut pending, dst)
+	return n, len(data)-src.Len(), err
+}
+
+func (m &mut Member) Read(dst &mut []byte) (int, error) {
+	if m.active == 0 { return 0, fs.ErrClosed }
+	if m.status != 0 { return 0, result(m.status) }
+	if len(dst) == 0 { return 0, nil }
+	n, pos, err := readChunk(m.data, &mut m.state, &mut m.window, m.position, m.method, dst)
+	m.position = pos
+	m.seen += uint64(n)
+	if m.seen > m.expected { m.status = badFormat; return 0, zip.ErrFormat }
+	table := crc32.MakeTable(crc32.IEEE)
+	m.sum = crc32.Update(m.sum, table, dst[:n])
+	if err == nil { return n, nil }
+	if err == io.ErrUnexpectedEOF { m.status = shortData; return n, err }
+	if err != io.EOF { m.status = badFormat; return n, zip.ErrFormat }
+	if m.seen != m.expected { m.status = shortData; return 0, io.ErrUnexpectedEOF }
+	if m.descriptor == shortData || m.descriptor == badChecksum {
+		m.status = m.descriptor
+	} else if (m.descriptor != 0 || m.want != 0) && m.sum != m.want {
+		m.status = badChecksum
+	} else {
+		m.status = endOfFile
+	}
+	return n, result(m.status)
+}
+
+func (m &mut Member) Close() error {
+	var data []byte
+	var state []int
+	var window []byte
+	m.data = data
+	m.state = state
+	m.window = window
+	m.status = closed
+	m.active = 0
+	return nil
+}

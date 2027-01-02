@@ -482,6 +482,9 @@ pub(crate) fn lower(
         if id == Some(PackageId::Bundled("archive/tar")) {
             table.packages.insert("tar".into(), "tar".into());
         }
+        if id == Some(PackageId::Bundled("archive/zip")) {
+            table.packages.insert("zip".into(), "zip".into());
+        }
         if table.bundled_fs {
             table.packages.insert("fs".into(), "fs".into());
         }
@@ -547,6 +550,9 @@ pub(crate) fn lower(
             .map_err(report)?;
         // Only the relevant bundled package can access these primitives.
         // Local packages with a matching last path component stay isolated.
+        if id == Some(PackageId::Bundled("archive/zip")) {
+            import_flate_state(&mut table, &bundled, &["flate.initReader", "flate.inflate"]);
+        }
         if id == Some(PackageId::Bundled("hash/maphash")) {
             let word = Integer::Uint64.ty();
             table.register("seedWord", &[], &[word]);

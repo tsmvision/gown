@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 DIST = Path(__file__).resolve().parent
 WORK = DIST.parent / "Gown installation tests"
@@ -187,15 +188,41 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-gzip.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-bzip2.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-tar.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-zip.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
     with tempfile.TemporaryDirectory(prefix="standard imports ", dir=work) as tmp:
         folder = Path(tmp)
         probe = folder / "probe.gown"
+        sample = folder / "two items.zip"
+        with zipfile.ZipFile(sample, mode="w") as z:
+            z.writestr("note.txt", b"read me", compress_type=zipfile.ZIP_DEFLATED)
+            z.writestr("other.txt", b"second")
+        relative = sample.relative_to(work).as_posix()
+        probe.write_text('''package main
+
+import (
+    "archive/zip"
+    "io"
+    "io/fs"
+)
+
+func main() {
+    rc, issue := zip.OpenReader("ARCHIVE")
+    if issue != nil { return }
+    m, err := rc.Open("note.txt")
+    if err != nil || rc.Close() != nil { return }
+    _, closed := rc.Open("other.txt")
+    if closed != fs.ErrClosed { return }
+    p, problem := io.ReadAll(&mut m)
+    if problem == nil && m.Close() == nil { println(len(p)) }
+}
+'''.replace("ARCHIVE", relative), encoding="utf-8")
+        assert run("run", probe) == "7\n"
         packages = run("list", "std").splitlines()
         assert {"embed", "math", "math/bits", "io/fs", "io/ioutil", "iter", "log", "sort", "hash/crc32", "hash/crc64",
-                "archive/tar", "compress/bzip2", "compress/flate", "compress/gzip", "compress/lzw", "compress/zlib", "encoding", "encoding/csv", "encoding/gob", "encoding/xml", "encoding/json/jsontext", "encoding/json/v2", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
+                "archive/tar", "archive/zip", "compress/bzip2", "compress/flate", "compress/gzip", "compress/lzw", "compress/zlib", "encoding", "encoding/csv", "encoding/gob", "encoding/xml", "encoding/json/jsontext", "encoding/json/v2", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
         for path in packages:
             probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
             assert not run("check", probe)
@@ -424,6 +451,12 @@ def verify():
         "src/archive/tar/format.gown",
         "src/archive/tar/writer.gown",
         "src/archive/tar/reader.gown",
+        "src/archive/zip/zip.gown",
+        "src/archive/zip/open.gown",
+        "src/archive/zip/struct.gown",
+        "src/archive/zip/reader.gown",
+        "src/archive/zip/zip64.gown",
+        "src/archive/zip/member.gown",
         "src/compress/bzip2/bzip2.gown",
         "src/compress/bzip2/bit_reader.gown",
         "src/compress/bzip2/move_to_front.gown",

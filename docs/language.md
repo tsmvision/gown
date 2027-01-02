@@ -1869,6 +1869,39 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Reading ZIP and ZIP64 archives
+
+`zip.NewReader(src, size)` reads from a shared `io.ReaderAt` in the alloc or std profile. The returned Reader owns its central directory and the compressed member bytes. The input loan ends at construction. In the std profile, `zip.OpenReader(path)` reads a file and closes the host handle before returning. Close its ReadCloser to release the archive. Independently opened members stay valid.
+
+The example uses [Go's dd.zip fixture](https://github.com/golang/go/blob/go1.27.5/src/archive/zip/testdata/dd.zip). It prints `25` after checking the data descriptor and checksum.
+
+```gown
+package main
+
+import (
+    "archive/zip"
+    "bytes"
+    "encoding/hex"
+    "io"
+)
+
+func main() {
+    wire, err := hex.DecodeString("504b0304140008000800ca68423e0000000000000000000000000800000066696c656e616d650bc9c82c5600a2448592d4e21220515192969993aac70500504b0708d3d6e3a21800000019000000504b01021400140008000800ca68423ed3d6e3a2180000001900000008000000000000000000000000000000000066696c656e616d65504b05060000000001000100360000004e0000000000")
+    if err != nil { return }
+    src := bytes.NewReader(wire)
+    r, problem := zip.NewReader(src, int64(len(wire)))
+    if problem != nil { return }
+    m, issue := r.Open("filename")
+    if issue != nil { return }
+    body, status := io.ReadAll(&mut m)
+    if m.Close() == nil && status == nil { println(len(body)) }
+}
+```
+
+Use `files := &r.File`, then `f := &files[i]` and `h := &f.FileHeader` to inspect Name, Method, CRC32 and the size fields. File.DataOffset returns the position of the compressed bytes. File.OpenRaw reads those bytes without decompression. File.Open and Reader.Open return an owned Member with Read and Close. Each open copies the compressed data. Use a bounded destination for untrusted input. Read through EOF to validate sizes and CRC-32.
+
+This port supports Store, Deflate, single-disk ZIP64 and UTF-8 text. Use `errors.Is` with `zip.ErrFormat`, `zip.ErrAlgorithm`, `zip.ErrChecksum` and `io.ErrUnexpectedEOF`. Reader.Open looks up exact, valid file paths. Directory enumeration uses Reader.File. No operation extracts paths to disk.
+
 ## Reading and writing USTAR archives
 
 Import `"archive/tar"` with the alloc or std profile. `tar.NewWriter(&mut dst)` borrows the output exclusively. `WriteHeader(h)` borrows the header for one call. Write exactly `h.Size` bytes for a regular file. `Flush()` checks the entry and writes block padding. `Close()` finishes the archive with two zero blocks and leaves the destination open. Check its result to detect missing data.

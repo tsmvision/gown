@@ -118,6 +118,14 @@ pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
     ),
     ("csv", "ErrFieldCount", "wrong number of fields"),
     ("csv", "ErrTrailingComma", "extra delimiter at end of line"),
+    // go1.27.5 src/archive/zip/reader.go.
+    ("zip", "ErrFormat", "zip: not a valid zip file"),
+    (
+        "zip",
+        "ErrAlgorithm",
+        "zip: unsupported compression algorithm",
+    ),
+    ("zip", "ErrChecksum", "zip: checksum error"),
     // go1.27.5 src/archive/tar/common.go.
     ("tar", "ErrHeader", "archive/tar: invalid tar header"),
     ("tar", "ErrWriteTooLong", "archive/tar: write too long"),

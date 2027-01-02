@@ -1,0 +1,17 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"compress/flate"
+)
+
+func main() {
+	p := []byte{1, 2}
+	src := bytes.NewReader(p)
+	r, err := zip.NewReader(src, 2)
+	files := &r.File
+	f := &files[0]
+	m, bad := f.Open()
+	m.Read(&mut src)
+}

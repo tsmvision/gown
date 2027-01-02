@@ -1,0 +1,16 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+import "os"
+
+func OpenReader(name &string) (ReadCloser, error) {
+	var empty ReadCloser
+	data, err := os.ReadFile(name)
+	if err != nil { return empty, err }
+	src := bytes.NewReader(data)
+	r, issue := NewReader(src, int64(len(data)))
+	if issue != nil { return empty, issue }
+	return ReadCloser{Reader: r, active: 1}, nil
+}

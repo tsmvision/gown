@@ -372,6 +372,25 @@ fn builtin(n: &str) -> bool {
 // the innermost origin for errors and carry it through the later loan pass.
 // Dependencies already have their canonical symbols. Only qualify this
 // package's own functions, including callbacks, in the caller.
+// Only registered standard library callers get the raw state operations.
+// Take their signatures from the already checked DEFLATE implementation.
+fn import_flate_state(table: &mut Table, functions: &[Function], allowed: &[&str]) {
+    for f in functions {
+        if allowed.contains(&f.name.as_str()) {
+            table.functions.insert(
+                f.name.clone(),
+                Signature {
+                    args: f.locals[..f.params]
+                        .iter()
+                        .map(|p| (p.mode, p.ty))
+                        .collect(),
+                    ret: f.ret.clone(),
+                },
+            );
+        }
+    }
+}
+
 fn lower_standard(
     source: &'static crate::StandardSource,
     table: &mut Table,
@@ -388,35 +407,22 @@ fn lower_standard(
             !module.records.is_empty(),
         )
         .map_err(report)?;
-    // Only the bundled framing packages can call these raw state operations.
-    // Derive their signatures from the checked flate implementation so
-    // the wrappers cannot diverge from the types of their dependencies.
     if matches!(
         source.parts[0].0,
         "src/compress/zlib/reader.gown" | "src/compress/gzip/gunzip.gown"
     ) {
-        for f in &result {
-            if matches!(
-                f.name.as_str(),
-                "flate.initReader"
-                    | "flate.inflate"
-                    | "flate.resetReader"
-                    | "flate.initWriter"
-                    | "flate.write"
-                    | "flate.finish"
-            ) {
-                table.functions.insert(
-                    f.name.clone(),
-                    Signature {
-                        args: f.locals[..f.params]
-                            .iter()
-                            .map(|p| (p.mode, p.ty))
-                            .collect(),
-                        ret: f.ret.clone(),
-                    },
-                );
-            }
-        }
+        import_flate_state(
+            table,
+            &result,
+            &[
+                "flate.initReader",
+                "flate.inflate",
+                "flate.resetReader",
+                "flate.initWriter",
+                "flate.write",
+                "flate.finish",
+            ],
+        );
     }
     table.record_fields = record_widths(module.records.iter().map(|r| (None, r)));
     let mut functions = lower_declarations(module, table, &result, &[]).map_err(report)?;

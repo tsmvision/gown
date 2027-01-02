@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## ZIP member lifetimes
+
+[NewReader](language.md#reading-zip-and-zip64-archives) borrows ReaderAt only while validating the archive and saving compressed bytes. The directory count must fit the available region before reading entries. Each allocation for a variable-size body grows from actual input in chunks of at most 32 KiB. Claimed uncompressed sizes never drive allocation. The directory, compressed data and temporary storage still consume memory proportional to actual input. The file convenience function also reads the complete host file.
+
+An opened Member owns a copy of the compressed bytes. A DEFLATE stream adds its bit state and rolling 32 KiB window. Read keeps the compressed cursor, expanded length and CRC-32 across calls. Raw reads skip checksum validation. Closing a member releases the buffers and subsequent reads return fs.ErrClosed. Closing a ReadCloser releases the directory and its member snapshots. There is no shared mutable cursor.
+
 ## Tar entry boundaries
 
 [Tar streams](language.md#reading-and-writing-ustar-archives) own two counters and one 512-byte block. Input and output stay exclusively borrowed to last use, including any deferred writer cleanup. The reader discards unread payload in chunks of at most one block. It checks the checksum, field bounds and ASCII bytes before constructing owned strings. Next transfers a Header value that can outlive the reader. Use its fields only on success.

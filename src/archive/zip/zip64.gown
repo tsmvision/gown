@@ -1,0 +1,73 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/reader.go and struct.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	directory64LocSignature = 117853008
+	directory64EndSignature = 101075792
+	directory64LocLen = 20
+	directory64EndLen = 56
+	max32 = 4294967295
+)
+
+func wide(p &[]byte, at int) int {
+	if p[at+7] >= 128 { return -1 }
+	return int(binary.LittleEndian.Uint64(p[at:]))
+}
+
+func directory64(src &io.ReaderAt, end int) (int, int, int, int, error) {
+	loc := end-directory64LocLen
+	if loc < directory64EndLen { return 0, 0, 0, 0, zip.ErrFormat }
+	marker := make([]byte, directory64LocLen)
+	err := readAt(src, &mut marker, loc)
+	if err != nil { return 0, 0, 0, 0, err }
+	if u32(marker, 0) != directory64LocSignature || u32(marker, 4) != 0 || u32(marker, 16) != 1 {
+		return 0, 0, 0, 0, zip.ErrFormat
+	}
+	at := wide(marker, 8)
+	if at < 0 || at > loc-directory64EndLen { return 0, 0, 0, 0, zip.ErrFormat }
+	record := make([]byte, directory64EndLen)
+	err = readAt(src, &mut record, at)
+	if err != nil { return 0, 0, 0, 0, err }
+	if u32(record, 0) != directory64EndSignature || wide(record, 4) != loc-at-12 || u32(record, 16) != 0 || u32(record, 20) != 0 {
+		return 0, 0, 0, 0, zip.ErrFormat
+	}
+	count := wide(record, 32)
+	width := wide(record, 40)
+	rel := wide(record, 48)
+	if count < 0 || count != wide(record, 24) || width < 0 || rel < 0 {
+		return 0, 0, 0, 0, zip.ErrFormat
+	}
+	return at, count, width, rel, nil
+}
+
+// ZIP64 extra fields include only the sizes or offset whose narrow
+// directory fields carry the sentinel. Check the subfield before each read.
+func member64(extra &[]byte, size, compressed, offset int) (int, int, int, error) {
+	for at := 0; at+4 <= len(extra); {
+		id := u16(extra, at)
+		width := u16(extra, at+2)
+		at += 4
+		if width > len(extra)-at { break }
+		end := at+width
+		if id != 1 { at = end; continue }
+		if size == max32 {
+			if end-at < 8 { return 0, 0, 0, zip.ErrFormat }
+			size = wide(extra, at)
+			at += 8
+		}
+		if compressed == max32 {
+			if end-at < 8 { return 0, 0, 0, zip.ErrFormat }
+			compressed = wide(extra, at)
+			at += 8
+		}
+		if offset == max32 {
+			if end-at < 8 { return 0, 0, 0, zip.ErrFormat }
+			offset = wide(extra, at)
+		}
+		if size < 0 || compressed < 0 || offset < 0 { return 0, 0, 0, zip.ErrFormat }
+		return size, compressed, offset, nil
+	}
+	return 0, 0, 0, zip.ErrFormat
+}
