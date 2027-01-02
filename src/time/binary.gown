@@ -1,0 +1,77 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Binary v1 stores a signed offset in minutes. A minute value of -1
+// denotes UTC. Version 2 adds a signed remainder for offset seconds.
+func TimeAppendBinary(t &Time, dst []byte) ([]byte, error) {
+	sec, ns, _, zone, _, _ := parts(t)
+	version := 1
+	minutes := -1
+	offsetSec := 0
+	if zone != 0 {
+		offset, _ := zoneInfo(t)
+		minutes = offset/60
+		offsetSec = offset%60
+		if offsetSec != 0 { version = 2 }
+		if minutes < -32768 || minutes == -1 || minutes > 32767 {
+			return dst, errors.New("Time.MarshalBinary: unexpected zone offset")
+		}
+	}
+	dst = append(dst, version)
+	for i := 56; i >= 0; i = i-8 { dst = append(dst, (sec>>i)&255) }
+	for i := 24; i >= 0; i = i-8 { dst = append(dst, (ns>>i)&255) }
+	dst = append(dst, (minutes>>8)&255, minutes&255)
+	if version == 2 { dst = append(dst, offsetSec&255) }
+	return dst, nil
+}
+
+func TimeMarshalBinary(t &Time) ([]byte, error) {
+	var dst []byte
+	return TimeAppendBinary(t, dst)
+}
+
+func TimeUnmarshalBinary(t &mut Time, data &[]byte) error {
+	if len(data) == 0 { return errors.New("Time.UnmarshalBinary: no data") }
+	version := data[0]
+	if version != 1 && version != 2 { return errors.New("Time.UnmarshalBinary: unsupported version") }
+	if len(data) != 14+version { return errors.New("Time.UnmarshalBinary: invalid length") }
+
+	sec := 0
+	for i := 1; i < 9; i++ { sec = (sec<<8)|data[i] }
+	ns := 0
+	for i := 9; i < 13; i++ { ns = (ns<<8)|data[i] }
+	if ns >= 1000000000 { return errors.New("Time.UnmarshalBinary: invalid nanoseconds") }
+	minutes := (data[13]<<8)|data[14]
+	if minutes >= 32768 { minutes -= 65536 }
+	offset := minutes*60
+	if version == 2 {
+		rem := data[15]
+		if rem >= 128 { rem -= 256 }
+		if rem < -59 || rem > 59 { return errors.New("Time.UnmarshalBinary: invalid offset seconds") }
+		offset += rem
+	}
+
+	zone := -2
+	if offset == -60 {
+		zone = 0
+		offset = 0
+	} else {
+		east, _ := localZone(sec-unixToInternal)
+		if east == offset {
+			zone = -1
+			offset = 0
+		}
+	}
+	*t = compose(sec, ns, offset, zone, 0, 0)
+	return nil
+}
+
+func TimeGobEncode(t &Time) ([]byte, error) {
+	return TimeMarshalBinary(t)
+}
+
+func TimeGobDecode(t &mut Time, data &[]byte) error {
+	return TimeUnmarshalBinary(t, data)
+}

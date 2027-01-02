@@ -398,9 +398,13 @@ Step 10 adds [calendar arithmetic and typed locations](language.md#calendar-date
 
 Step 10 adds [ParseInLocation](language.md#parsing-in-a-location) within the same 81 development imports. An initial comparison missed 18 off-season EST cases in New York. After checking the nearer seasons, each build matched 108,180 parses in five host zones. The desktop fixture checks a March PST input in Los Angeles and Seoul. The bounded search still has limits for historical abbreviations. Calendar, layout and duration regressions, compiler, native, installed imports, manual, ASan, 19 balanced acquisitions, nine four-command rejections, contracts and lint passed. Next, port timestamp serialization for binary, text and JSON. Homebrew remains at `44d0b33` with 45 paths.
 
+[Run 322](https://github.com/tsmvision/gown/actions/runs/53270308180) at `c3383f8` started on Windows and Ubuntu with macOS queued. Windows passed [run 320](https://github.com/tsmvision/gown/actions/runs/53268750365). [Run 305](https://github.com/tsmvision/gown/actions/runs/53258804533) at `9fbf76e` passed all seven jobs for 76 paths.
+
+Step 10 adds [binary, Gob, JSON and text timestamp methods](language.md#encoding-timestamps) within 81 development imports. Each build matched Go for 25,344 timestamp encodings and 198 additional decodes across UTC, New York and Seoul. The six encoding interfaces, compiler, 13 four-command failures, earlier clock comparisons, native, installed imports, manual, ASan, 23 balanced allocations, 512 fuzz mutations, contracts and lint passed. Hourly reports separate the step number from its internal estimate and path counts. Next, port sleep and recurring ticks. Homebrew remains at `44d0b33` with 45 paths.
+
 ## Standard library hourly log
 
-The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.
+The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent. A percentage beside a library step estimates progress within that step alone. The path counts use the 180 public imports. Neither measure establishes the fraction of APIs implemented.
 
 | Scheduled hour and actual delivery | Current work | Estimate at delivery | Evidence and next deadline |
 |---|---|---|---|

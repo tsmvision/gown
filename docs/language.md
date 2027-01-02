@@ -3950,6 +3950,27 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+## Encoding timestamps
+
+`Time.MarshalBinary`, `Time.MarshalText` and `Time.MarshalJSON` return an owned byte slice and an error. Binary output keeps nanoseconds and a signed zone offset, including any seconds. Text uses RFC 3339 with optional fractional seconds. JSON surrounds that text with quotes. Both text forms require a year from 0 to 9999 and a zone hour below 24. They keep offsets to the minute.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    t := time.Date(2024, 2, 29, 12, 0, 0, 125000000, time.UTC)
+    data, err := t.MarshalBinary()
+    if err != nil { println(err); return }
+    var restored time.Time
+    if restored.UnmarshalBinary(data) != nil { return }
+    println(restored.Format(time.RFC3339Nano))
+}
+```
+
+This prints `2024-02-29T12:00:00.125Z`. `AppendBinary` and `AppendText` consume a destination and return the extended buffer and an error. `UnmarshalBinary`, `UnmarshalText` and `UnmarshalJSON` exclusively borrow the receiver and read the input during the call. Invalid binary data leaves the timestamp intact. Invalid timestamp text sets it to zero. A JSON `null` leaves it unchanged. `GobEncode` and `GobDecode` use the same binary representation. The encoded forms omit the monotonic reading and zone name.
+
 ## Parsing in a location
 
 Call `time.ParseInLocation(layout, input, loc)` when a date without a zone belongs to a particular location. `time.Parse` assumes UTC for the same input. An explicit Z or UTC takes precedence. A matching numeric offset keeps the supplied location. A different offset creates a fixed location for that instant.

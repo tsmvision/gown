@@ -175,6 +175,8 @@ impl Table {
                         "time/units.gown",
                         "time/duration.gown",
                         "time/date.gown",
+                        "time/binary.gown",
+                        "time/text.gown",
                         "time/zone.gown",
                         "time/layout.gown",
                         "time/parse.gown",

@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	var t time.Time
+	buf := []byte{1,2}
+	b, err := t.AppendBinary(buf)
+	println(len(buf))
+}

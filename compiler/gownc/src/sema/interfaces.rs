@@ -151,11 +151,13 @@ impl Builder<'_> {
         }
         let spec = &self.table.interfaces[id];
         // Other bundled handles may have a private runtime ABI or a special
-        // cleanup protocol. Check the declared signatures of native stream methods.
+        // cleanup protocol. Require matching signatures for each supported type.
         if ty.record_id().is_none()
             && !matches!(
                 ty,
                 Ty::Interface(_)
+                    | Ty::Instant
+                    | Ty::Location
                     | Ty::File
                     | Ty::Conn
                     | Ty::Listener

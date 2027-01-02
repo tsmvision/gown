@@ -1,0 +1,11 @@
+package main
+
+import "time"
+
+func main() {
+	var t time.Time
+	buf := []byte{1,2}
+	v := &t
+	t.UnmarshalJSON(buf)
+	v.Year()
+}

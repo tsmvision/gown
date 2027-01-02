@@ -1,0 +1,67 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time.go and format_rfc3339.go.
+// See src/slices/LICENSE and PATENTS.
+
+func appendStrict(t &Time, dst []byte, quoted, appending bool) ([]byte, error) {
+	var empty []byte
+	year, _, _ := TimeDate(t)
+	if year < 0 || year > 9999 {
+		if quoted { return empty, errors.New("Time.MarshalJSON: year outside of range [0,9999]") }
+		if appending { return empty, errors.New("Time.AppendText: year outside of range [0,9999]") }
+		return empty, errors.New("Time.MarshalText: year outside of range [0,9999]")
+	}
+	offset, _ := zoneInfo(t)
+	if offset <= -86400 || offset >= 86400 {
+		if quoted { return empty, errors.New("Time.MarshalJSON: timezone hour outside of range [0,23]") }
+		if appending { return empty, errors.New("Time.AppendText: timezone hour outside of range [0,23]") }
+		return empty, errors.New("Time.MarshalText: timezone hour outside of range [0,23]")
+	}
+	if quoted { dst = append(dst, 34) }
+	dst = TimeAppendFormat(t, dst, "2006-01-02T15:04:05.999999999Z07:00")
+	if quoted { dst = append(dst, 34) }
+	return dst, nil
+}
+
+func TimeAppendText(t &Time, dst []byte) ([]byte, error) {
+	return appendStrict(t, dst, false, true)
+}
+
+func TimeMarshalText(t &Time) ([]byte, error) {
+	var dst []byte
+	return appendStrict(t, dst, false, false)
+}
+
+func TimeMarshalJSON(t &Time) ([]byte, error) {
+	var dst []byte
+	return appendStrict(t, dst, true, false)
+}
+
+func readRFC3339(t &mut Time, data &[]byte, start, end int) error {
+	var buf []byte
+	for i := start; i < end; i++ {
+		if data[i] == 0 || data[i] > 127 {
+			var zero Time
+			*t = zero
+			return errors.New("time: invalid RFC3339 data")
+		}
+		buf = append(buf, data[i])
+	}
+	value := decodedText(buf)
+	stamp, err := Parse("2006-01-02T15:04:05Z07:00", value)
+	*t = stamp
+	return err
+}
+
+func TimeUnmarshalText(t &mut Time, data &[]byte) error {
+	return readRFC3339(t, data, 0, len(data))
+}
+
+func TimeUnmarshalJSON(t &mut Time, data &[]byte) error {
+	n := len(data)
+	if n == 4 && data[0] == 110 && data[1] == 117 && data[2] == 108 && data[3] == 108 { return nil }
+	if n < 2 || data[0] != 34 || data[n-1] != 34 {
+		return errors.New("Time.UnmarshalJSON: input is not a JSON string")
+	}
+	return readRFC3339(t, data, 1, n-1)
+}

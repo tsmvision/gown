@@ -6,6 +6,8 @@ Gown follows the [Go source layout](https://github.com/golang/go/tree/go1.27.5/s
 
 Port the standard library from the pinned Go toolchain into Gown using the [implementation order](#implementation-order). Follow the [graphical hourly report](roadmap.md#standard-library-follow-up) throughout the port and record each report in the [English log](go-release-progress.md#standard-library-hourly-log). Keep the [sample projects](example-projects.md) queued until the library, command behavior and installation checks are complete.
 
+The 14 steps group work of different sizes. Show the step number on its own line. Label its percentage as an estimate **within that step only**. Report each import count over the 180 public paths separately. A path can be available while methods or behavior remain open. Leave overall API completion unquantified until the audit supplies a denominator and evidence for the covered APIs.
+
 ## What ships
 
 Run `gown list std` with the compiler built from this branch. Each line names an import available in ordinary programs. The [registry](../compiler/gownc/src/stdlib.rs) is also the authority for reserved names. The test harness injects `testing` separately. Private fragments and test files stay outside the public list. The original go1.27.5 download and Homebrew revisions 1 and 2 predate the list command.
@@ -24,7 +26,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -140,6 +142,33 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the timestamp encoding comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go reference](../tests/stdlib/timewire-oracle.go) and [Gown driver](../tests/stdlib/timewire.gown) generate 256 timestamps in UTC, Local and 31 fixed zones. Include the binary offset limits, both signs of sub-minute offsets, the reserved minute, and years outside the four-digit range. Compare bytes, append prefixes, encoding errors and decoded instants. For 22 separate inputs compare text, raw JSON and quoted JSON decoding, including errors and the state left in the destination.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/timewire
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/timewire-oracle.go)"
+go build -o "$base/oracle" tests/stdlib/timewire-oracle.go
+"$GOWN" emit-llvm tests/stdlib/timewire.gown > "$base/timewire.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/timewire.ll" -o "$base/timewire-$level"
+    for zone in UTC America/New_York Asia/Seoul
+    do
+        TZ="$zone" "$base/oracle" > "$base/want.txt"
+        TZ="$zone" "$base/timewire-$level" > "$base/result.txt"
+        cmp "$base/want.txt" "$base/result.txt"
+        echo "$zone -O$level"
+        wc -l "$base/result.txt"
+    done
+done
+```
+
+Expect 65,944 lines per zone. Each build compares 25,344 timestamps and 198 additional decode attempts across three host zones. The [native regression](../tests/pass/go-timewire.gown) covers truncated binary input, bad field values and the six borrowed encoding interfaces separately.
 
 ## Reproduce the location parser comparison
 

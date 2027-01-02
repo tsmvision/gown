@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Timestamp encoding and receiver permissions
+
+[Binary timestamps](../src/time/binary.gown) are 15 or 16 bytes long. Store the version, seconds from year 1, nanoseconds, signed minutes and an optional signed remainder in seconds. Reserve -1 minute for UTC. A decoded offset matching the host at the decoded instant selects Local. Otherwise reconstruct an unnamed fixed offset. Validate the whole frame, including nanoseconds below one billion and a remainder from -59 to 59, before replacing the receiver. The last two checks deliberately reject malformed fields accepted by the Go decoder.
+
+[Text and JSON](../src/time/text.gown) share the RFC 3339 layout. A JSON null succeeds without modifying the receiver. Reject a non-string JSON value before modifying it. On invalid timestamp text, replace the value with zero. Binary append failure returns the original prefix, while text append failure returns an empty buffer. No method retains the input. Interface calls use the same receiver permission and argument modes as direct calls.
+
 ## Location lookup while parsing
 
 [Parse and ParseInLocation](../src/time/parse.gown) use one scanner. The first defaults to UTC and resolves explicit zones in Local. The second uses its supplied location for both decisions. A numeric offset takes precedence. An abbreviation with no numeric offset is checked at the candidate instant. To detect an out-of-season abbreviation on the host, check both sides of the date at one, 91 and 183 days. This bounded search may miss historical or short-lived abbreviations. When no match is found, preserve the name in a fixed location. Parsing retains neither input string.

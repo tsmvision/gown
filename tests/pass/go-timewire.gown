@@ -1,0 +1,107 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding"
+	"time"
+)
+
+type Namer interface {
+	String() string
+}
+
+func withName(loc &Namer) {
+	if loc.String() != "West" { println("location interface") }
+}
+
+func encodeBinary(t &encoding.BinaryMarshaler, a &encoding.BinaryAppender, want &[]byte) {
+	raw, err := t.MarshalBinary()
+	more, e := a.AppendBinary([]byte{1})
+	if err != nil || e != nil || !bytes.Equal(raw, want) || more[0] != 1 || !bytes.Equal(more[1:], raw) {
+		println("binary interfaces")
+	}
+}
+
+func encodeText(a &encoding.TextAppender, dst &mut encoding.TextUnmarshaler, want &[]byte) {
+	more, e := a.AppendText([]byte{2})
+	if e != nil || more[0] != 2 || !bytes.Equal(more[1:], want) { println("text interface append") }
+	if dst.UnmarshalText(want) != nil { println("text interface read") }
+}
+
+func restore(t &mut encoding.BinaryUnmarshaler, data &[]byte) {
+	if t.UnmarshalBinary(data) != nil { println("binary interface") }
+}
+
+func save(t &encoding.TextMarshaler) []byte {
+	b, err := t.MarshalText()
+	if err != nil { println("text interface") }
+	return b
+}
+
+func main() {
+	t := time.Date(2024, 2, 29, 23, 0, 30, 987654321, time.UTC)
+	raw, err := t.MarshalBinary()
+	if err != nil || len(raw) != 15 || raw[0] != 1 || raw[13] != 255 || raw[14] != 255 { println("UTC") }
+	encodeBinary(t, t, raw)
+	var copy time.Time
+	restore(&mut copy, raw)
+	if copy != t { println("binary") }
+	prefix := []byte{7}
+	more, issue := t.AppendBinary(prefix)
+	if issue != nil || more[0] != 7 || !bytes.Equal(more[1:], raw) { println("append binary") }
+	fixed, e0 := time.FixedZone("West", -20730)
+	withName(fixed)
+	other := t.In(fixed)
+	b, e1 := other.GobEncode()
+	if e0 != nil || e1 != nil || len(b) != 16 || b[0] != 2 || b[15] != 226 { println("v2") }
+	var decoded time.Time
+	if decoded.GobDecode(b) != nil || !decoded.Equal(t) { println("gob") }
+	_, east := decoded.Zone()
+	if east != -20730 { println("offset") }
+	for i := 0; i < len(b); i++ {
+		if copy.UnmarshalBinary(b[:i]) == nil || copy != t { println("truncated") }
+	}
+	b[15] = 99
+	if copy.UnmarshalBinary(b) == nil || copy != t { println("remainder") }
+	b[9] = 255
+	b[15] = 0
+	if copy.UnmarshalBinary(b) == nil || copy != t { println("nanoseconds") }
+	b[0] = 3
+	if copy.UnmarshalBinary(b) == nil || copy != t { println("version") }
+
+	text := save(t)
+	encodeText(t, &mut copy, text)
+	if copy != t { println("updated receiver") }
+	pre := []byte{35}
+	line, e2 := t.AppendText(pre)
+	if e2 != nil || line[0] != 35 || !bytes.Equal(line[1:], text) { println("append text") }
+	if copy.UnmarshalText(text) != nil || copy != t { println("text") }
+	json, e3 := t.MarshalJSON()
+	if e3 != nil || json[0] != 34 || json[len(json)-1] != 34 || !bytes.Equal(json[1:len(json)-1], text) { println("json") }
+	copy = other
+	null := []byte{110,117,108,108}
+	if copy.UnmarshalJSON(null) != nil || copy != other { println("null") }
+	if copy.UnmarshalJSON(text) == nil || copy != other { println("type") }
+	if copy.UnmarshalJSON(json) != nil || copy != t { println("decode") }
+	bad := []byte{34,255,34}
+	if copy.UnmarshalJSON(bad) == nil || !copy.IsZero() { println("non-ASCII") }
+	copy = t
+	bad[1] = 0
+	if copy.UnmarshalText(bad) == nil || !copy.IsZero() { println("NUL") }
+	year := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	empty, e4 := year.AppendText([]byte{1})
+	if e4 == nil || len(empty) != 0 { println("large year") }
+	hours, e5 := time.FixedZone("Hours", 86400)
+	excess := t.In(hours)
+	none, e6 := excess.MarshalJSON()
+	if e5 != nil || e6 == nil || len(none) != 0 { println("zone hour") }
+	minus, e7 := time.FixedZone("Minute", -60)
+	reserved := t.In(minus)
+	kept, e8 := reserved.AppendBinary([]byte{42})
+	if e7 != nil || e8 == nil || len(kept) != 1 || kept[0] != 42 { println("reserved") }
+	println("ok")
+}

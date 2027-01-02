@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	var t time.Time
+	buf := []byte{1,2}
+	time.readRFC3339(&mut t, buf, 0, 2)
+}

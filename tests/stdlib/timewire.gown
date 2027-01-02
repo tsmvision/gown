@@ -1,0 +1,111 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"time"
+)
+
+func stamp(t time.Time) {
+	println(t.Unix())
+	println(t.Nanosecond())
+	_, east := t.Zone()
+	println(east)
+}
+
+func encode(t time.Time) {
+	b, e := t.MarshalBinary()
+	g, eg := t.GobEncode()
+	a, ea := t.AppendBinary([]byte{1, 2})
+	if e != nil {
+		println(e)
+		if ea == nil || eg == nil || len(a) != 2 || a[0] != 1 || a[1] != 2 { println("rejected binary") }
+	} else {
+		if ea != nil || eg != nil || !bytes.Equal(b, g) || !bytes.Equal(a[2:], b) { println("binary") }
+		println(hex.EncodeToString(b))
+		var decoded time.Time
+		var restored time.Time
+		if decoded.UnmarshalBinary(b) != nil || restored.GobDecode(g) != nil || !restored.Equal(decoded) { println("binary read") }
+		stamp(decoded)
+	}
+	text, et := t.MarshalText()
+	j, ej := t.MarshalJSON()
+	p, ep := t.AppendText([]byte{3, 4})
+	if et != nil {
+		if ep == nil || ej == nil || len(p) != 0 { println("rejected text") }
+		println(et)
+		println(ej)
+		println(ep)
+	} else {
+		if ep != nil || ej != nil || !bytes.Equal(p[2:], text) { println("text") }
+		println(hex.EncodeToString(text))
+		println(hex.EncodeToString(j))
+		var decoded time.Time
+		var restored time.Time
+		if decoded.UnmarshalText(text) != nil || restored.UnmarshalJSON(j) != nil || !restored.Equal(decoded) { println("text read") }
+		stamp(decoded)
+	}
+}
+
+func read(s &string) {
+	for mode := 0; mode < 3; mode++ {
+		dst := time.Date(2004, 3, 3, 1, 2, 3, 99, time.UTC)
+		var raw []byte
+		if mode == 2 { raw = append(raw, 34) }
+		for i := 0; i < len(s); i++ { raw = append(raw, s[i]) }
+		if mode == 2 { raw = append(raw, 34) }
+		var err error
+		if mode == 0 { err = dst.UnmarshalText(raw) } else { err = dst.UnmarshalJSON(raw) }
+		if err != nil { println("error") } else { println("ok") }
+		stamp(dst)
+	}
+}
+
+func main() {
+	read("")
+	read("x")
+	read("null")
+	read("{}")
+	read("[]")
+	read("0")
+	read("\"\"")
+	read("2000-01-01T1:12:34Z")
+	read("2000-01-01T00:00:00,000Z")
+	read("2000-01-01T00:00:00+24:00")
+	read("2000-01-01T00:00:00+00:60")
+	read("2000-01-01T00:00:00+123:45")
+	read("2000-02-29T23:59:59.123456789123Z")
+	read("1999-02-29T00:00:00Z")
+	read("2024-11-03T01:05:00-04:00")
+	read("2024-11-03T01:05:00-05:00")
+	read("2024-03-31T01:05:00+05:45")
+	read("2024-03-31T01:05:00")
+	read("2024-03-31T01:05:60Z")
+	read("0000-01-01T00:00:00Z")
+	read("9999-12-31T23:59:59.999999999-23:59")
+	read("1234-05-06T10:15:30Z+00:00")
+	offsets := []int{-1966140, -1966139, -1966080, -86401, -86400, -86399, -19845, -14400, -121, -120, -119, -61, -60, -59, -30, -1, 0, 1, 45, 60, 120, 3600, 20730, 32400, 86399, 86400, 86401, 442800, 1966020, 1966079, 1966080}
+	for i := 0; i < 256; i++ {
+		y := i*43-200
+		switch i {
+		case 0: y = 0
+		case 1: y = 1
+		case 2: y = 9999
+		case 3: y = 10000
+		}
+		for k := -2; k < len(offsets); k++ {
+			var z time.Location
+			if k == -1 { z = time.Local }
+			if k >= 0 {
+				loc, err := time.FixedZone("Zone", offsets[k])
+				if err != nil { println("zone"); return }
+				z = loc
+			}
+			encode(time.Date(y, i%12+1, i%28+1, i%24, i%60, 59-i%60, i*31313137%1000000000, z))
+		}
+	}
+}

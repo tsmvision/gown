@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Timestamp encoding checks
+
+Run [the timestamp comparison](standard-library.md#reproduce-the-timestamp-encoding-comparison) and [location parser checks](#location-parser-checks). [The native case](../tests/pass/go-timewire.gown) passes timestamps through the six binary and text interfaces, preserves a binary prefix on failure, verifies version 2 negative seconds and keeps the destination intact on bad binary frames. Expect 23 acquisitions, 23 releases and 49 resizes. [Compiler tests](../compiler/gownc/tests/timewire.rs) reject 13 incorrect calls and loans and check receiver mode, argument type and missing methods through an interface.
+
 ## Location parser checks
 
 Run [the parser comparison](standard-library.md#reproduce-the-location-parser-comparison) and [the calendar comparison](standard-library.md#reproduce-the-calendar-arithmetic-comparison). The [desktop case](../tests/data/time/zones.gown) interprets PST at half past midnight on March 31, 2024. Expect 01:30 PDT in Los Angeles and a fixed PST at zero offset in Seoul. The [fixture](../tests/pass/go-locparse.gown) expects 19 allocations, 19 releases and three resizes. [Compiler tests](../compiler/gownc/tests/locparse.rs) verify shared parsing across imports and nine invalid calls and loans.
