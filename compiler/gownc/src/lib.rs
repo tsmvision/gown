@@ -162,6 +162,7 @@ pub(crate) enum Ty {
     Callback(Callback),
     Context,
     Cancel,
+    CancelCause,
     Timer,
     Ticker,
     WaitGroup,
@@ -478,10 +479,20 @@ impl Ty {
         }
     }
 
+    // The error status only carries immutable message and prefix pointers
+    // and an offset. It has no frame borrow or cleanup obligation.
+    pub(crate) fn worker_value(&self) -> bool {
+        matches!(
+            self,
+            Self::Error | Self::Conn | Self::Listener | Self::Timer | Self::Ticker
+        ) || self.shared_handle()
+            || crate::Message::from_ty(*self).is_some()
+    }
+
     pub(crate) fn shared_handle(self) -> bool {
         matches!(
             self,
-            Self::Channel(_) | Self::Context | Self::Cancel | Self::Server
+            Self::Channel(_) | Self::Context | Self::Cancel | Self::CancelCause | Self::Server
         )
     }
 
@@ -523,6 +534,7 @@ impl Ty {
                 | Self::Channel(_)
                 | Self::Context
                 | Self::Cancel
+                | Self::CancelCause
                 | Self::Timer
                 | Self::Ticker
                 | Self::WaitGroup

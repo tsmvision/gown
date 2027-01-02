@@ -1,0 +1,61 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+
+func deferred(stop context.CancelCauseFunc, issue error) {
+	defer stop(issue)
+	issue = nil
+}
+
+func main() {
+	root := context.TODO()
+	first := errors.New("first")
+	second := errors.New("second")
+	parent, stop := context.WithCancelCause(root)
+	child, end := context.WithCancelCause(parent)
+	grandchild, finish := context.WithCancel(child)
+	if context.Cause(parent) != nil { println("active"); return }
+	stop(first)
+	end(second)
+	finish()
+	if !errors.Is(context.Cause(grandchild), first) || child.Err() != context.Canceled { println("parent"); return }
+	next, cancel := context.WithCancelCause(root)
+	local, quit := context.WithCancelCause(next)
+	tag := context.WithValue(local, 1, 2)
+	leaf, release := context.WithCancel(tag)
+	quit(second)
+	cancel(first)
+	if !errors.Is(context.Cause(leaf), second) || !errors.Is(context.Cause(next), first) { println("child"); return }
+	separate := context.WithoutCancel(tag)
+	if context.Cause(separate) != nil { println("detached"); return }
+	release()
+	ordinary, done := context.WithCancelCause(separate)
+	done(nil)
+	done(first)
+	if context.Cause(ordinary) != context.Canceled { println("nil"); return }
+	past, clear := context.WithTimeoutCause(root, 0, second)
+	clear()
+	if past.Err() != context.DeadlineExceeded || !errors.Is(context.Cause(past), second) { println("timeout"); return }
+	var zero time.Time
+	expired, closePast := context.WithDeadlineCause(root, zero, first)
+	closePast()
+	if !errors.Is(context.Cause(expired), first) { println("deadline"); return }
+	future, interrupt := context.WithTimeoutCause(root, time.Hour, first)
+	interrupt()
+	if context.Cause(future) != context.Canceled { println("early"); return }
+	wrapped := fmt.Errorf("detail: %w", first)
+	last, send := context.WithCancelCause(root)
+	deferred(send, wrapped)
+	if !errors.Is(context.Cause(last), first) || last.Err() != context.Canceled { println("deferred"); return }
+	println("ok")
+}

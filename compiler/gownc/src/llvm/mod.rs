@@ -74,6 +74,7 @@ fn ty(t: Ty) -> String {
         | Ty::Context
         | Ty::Server
         | Ty::Cancel
+        | Ty::CancelCause
         | Ty::Timer
         | Ty::Ticker
         | Ty::WaitGroup
@@ -900,7 +901,7 @@ pub(crate) fn with_sources(
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.descriptors != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
-    let timed = network || uses(Ty::Timer) || uses(Ty::Ticker) || uses(Ty::Context) || uses(Ty::Cancel) || fs.iter().flat_map(|f| &f.code).any(|i| {
+    let timed = network || uses(Ty::Timer) || uses(Ty::Ticker) || uses(Ty::Context) || uses(Ty::Cancel) || uses(Ty::CancelCause) || fs.iter().flat_map(|f| &f.code).any(|i| {
         matches!(&i.op, Action::Call(_, name, _) if name.starts_with("time.") || name.starts_with("context.")) ||
         matches!(i.op, Action::ContextError(..) | Action::AfterFunc(..))
     });

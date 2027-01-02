@@ -1,0 +1,36 @@
+// Copyright 2014 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/context/context.go and x_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import (
+	"context"
+	"errors"
+	"sync"
+)
+
+
+func main() {
+	root := context.TODO()
+	parent, cancel := context.WithCancelCause(root)
+	child, stop := context.WithCancel(parent)
+	wrapped := context.WithValue(child, 1, 2)
+	var group sync.WaitGroup
+	left := errors.New("left")
+	right := errors.New("right")
+	for i := 0; i < 8; i++ {
+		group.Go(func() {
+			if i%2 == 0 { cancel(left) } else { cancel(right) }
+			<-wrapped.Done()
+			why := context.Cause(wrapped)
+			if !errors.Is(why, left) && !errors.Is(why, right) { println("unknown") }
+			if !errors.Is(context.Cause(parent), why) { println("tie") }
+		})
+	}
+	group.Wait()
+	stop()
+	if parent.Err() != context.Canceled || child.Err() != context.Canceled { println("status"); return }
+	if !errors.Is(context.Cause(child), context.Cause(parent)) { println("lost"); return }
+	println("ok")
+}

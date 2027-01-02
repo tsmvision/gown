@@ -82,8 +82,80 @@ miss:
   ret { i64, i64 } zeroinitializer
 }
 
+; Metadata words 6..8 store the complete copyable error, including
+; wrapping information. Equal clock readings use registration order in
+; word 9 so later parent cancellations cannot replace an earlier cause.
+@context.sequence = internal global i64 1, align 8
+
+define internal void @context.record(ptr %meta, %error %cause) {
+  %saved = getelementptr i64, ptr %meta, i64 6
+  store %error %cause, ptr %saved, align 8
+  %place = getelementptr i64, ptr %meta, i64 9
+  %order = atomicrmw add ptr @context.sequence, i64 1 monotonic
+  store i64 %order, ptr %place, align 8
+  ret void
+}
+
+define internal i1 @context.precedes(ptr %candidate, ptr %winner, i64 %when, i64 %earliest) {
+entry:
+  %tie = icmp eq i64 %when, %earliest
+  br i1 %tie, label %order, label %stamp
+stamp:
+  %prior = icmp slt i64 %when, %earliest
+  ret i1 %prior
+order:
+  %a = getelementptr i64, ptr %candidate, i64 9
+  %b = getelementptr i64, ptr %winner, i64 9
+  %left = load i64, ptr %a, align 8
+  %right = load i64, ptr %b, align 8
+  %unset = icmp eq i64 %right, 0
+  %first = icmp ult i64 %left, %right
+  %choose = or i1 %unset, %first
+  ret i1 %choose
+}
+
+define internal void @context.inherit(ptr %meta, ptr %winner) {
+  %source = getelementptr i64, ptr %winner, i64 6
+  %cause = load %error, ptr %source, align 8
+  %saved = getelementptr i64, ptr %meta, i64 6
+  store %error %cause, ptr %saved, align 8
+  %order = getelementptr i64, ptr %winner, i64 9
+  %value = load i64, ptr %order, align 8
+  %place = getelementptr i64, ptr %meta, i64 9
+  store i64 %value, ptr %place, align 8
+  ret void
+}
+
+define internal { ptr, ptr } @gown.context.WithCancelCause(ptr %parent) {
+  %pair = call { ptr, ptr } @gown.context.WithCancel(ptr %parent)
+  ret { ptr, ptr } %pair
+}
+
+define internal %error @gown.context.Cause(ptr %holder) {
+entry:
+  ; Err observes cancellation under the selection lock. The first event
+  ; freezes the cause, so only read it after observing a non-nil error.
+  %err = call %error @gown.context.Context.Err(ptr %holder)
+  %text = extractvalue %error %err, 0
+  %active = icmp eq ptr %text, null
+  br i1 %active, label %ordinary, label %read
+read:
+  %first = load ptr, ptr %holder, align 8
+  %p = call ptr @context.signal(ptr %first)
+  %meta = call ptr @time.meta(ptr %p)
+  %place = getelementptr i64, ptr %meta, i64 6
+  %cause = load %error, ptr %place, align 8
+  %ptr = extractvalue %error %cause, 0
+  %missing = icmp eq ptr %ptr, null
+  br i1 %missing, label %ordinary, label %custom
+custom:
+  ret %error %cause
+ordinary:
+  ret %error %err
+}
+
 ; A deadline stays observable after cancellation. In a timer context word
-; 4 is a presence bit and words 5..10 hold the original time.Time. The
+; 4 is a presence bit and words 10..15 hold the original time.Time. The
 ; mutable event stamp and reason at words 1..2 are separate from this data.
 define internal { %instant, i64 } @context.deadline(ptr %first) {
 entry:
@@ -103,7 +175,7 @@ ascend:
   %parent = load ptr, ptr %meta, align 8
   br label %walk
 found:
-  %location = getelementptr i64, ptr %meta, i64 5
+  %location = getelementptr i64, ptr %meta, i64 10
   %time = load %instant, ptr %location, align 8
   %out = insertvalue { %instant, i64 } { %instant zeroinitializer, i64 1 }, %instant %time, 0
   ret { %instant, i64 } %out
@@ -140,6 +212,11 @@ define internal i1 @context.earlier(%instant %a, %instant %b) {
 }
 
 define internal { ptr, ptr } @gown.context.WithDeadline(ptr %parent, %instant %d) {
+  %out = call { ptr, ptr } @gown.context.WithDeadlineCause(ptr %parent, %instant %d, %error zeroinitializer)
+  ret { ptr, ptr } %out
+}
+
+define internal { ptr, ptr } @gown.context.WithDeadlineCause(ptr %parent, %instant %d, %error %custom) {
 entry:
   %prior = call { %instant, i64 } @context.deadline(ptr %parent)
   %time = extractvalue { %instant, i64 } %prior, 0
@@ -161,16 +238,22 @@ create:
   %p = call ptr @time.create(ptr %parent, i64 %when, i64 2)
   %meta = call ptr @time.meta(ptr %p)
   %flag = getelementptr i64, ptr %meta, i64 4
-  %location = getelementptr i64, ptr %meta, i64 5
+  %location = getelementptr i64, ptr %meta, i64 10
   store i64 1, ptr %flag, align 8
   store %instant %d, ptr %location, align 8
+  call void @context.record(ptr %meta, %error %custom)
   %out = call { ptr, ptr } @context.pair(ptr %p)
   ret { ptr, ptr } %out
 }
 
 define internal { ptr, ptr } @gown.context.WithTimeout(ptr %parent, i64 %duration) {
+  %out = call { ptr, ptr } @gown.context.WithTimeoutCause(ptr %parent, i64 %duration, %error zeroinitializer)
+  ret { ptr, ptr } %out
+}
+
+define internal { ptr, ptr } @gown.context.WithTimeoutCause(ptr %parent, i64 %duration, %error %custom) {
   %now = call %instant @gown.time.Now()
   %d = call %instant @time.shift(%instant %now, i64 %duration)
-  %out = call { ptr, ptr } @gown.context.WithDeadline(ptr %parent, %instant %d)
+  %out = call { ptr, ptr } @gown.context.WithDeadlineCause(ptr %parent, %instant %d, %error %custom)
   ret { ptr, ptr } %out
 }

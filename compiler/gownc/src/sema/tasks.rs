@@ -718,12 +718,7 @@ impl Builder<'_> {
                 });
                 continue;
             }
-            if !matches!(
-                ty,
-                Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker | Ty::OnceFn(_)
-            ) && !ty.shared_handle()
-                && crate::Message::from_ty(ty).is_none()
-            {
+            if !matches!(ty, Ty::OnceFn(_)) && !ty.worker_value() {
                 return Err(at
                     .error("E303", format!("'{n}' cannot be transferred to a worker"))
                     .note(pos, "used by this worker"));

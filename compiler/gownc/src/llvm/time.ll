@@ -54,7 +54,7 @@ entry:
   ; Contexts also carry an immutable wrapper kind and an integer pair.
   %words = select i1 %timer, i64 6, i64 1
   %timed = icmp eq i64 %cause, 2
-  %contextWords = select i1 %timed, i64 11, i64 6
+  %contextWords = select i1 %timed, i64 16, i64 10
   %private = select i1 %timer, i64 3, i64 %contextWords
   %allocation = add i64 %words, %private
   %p = call ptr @chan.make(i64 %cap, i64 %allocation, ptr null)
@@ -130,6 +130,7 @@ walk:
   %current = phi ptr [ %meta, %inspect ], [ %next, %ancestor ]
   %earliest = phi i64 [ %limit, %inspect ], [ %time, %ancestor ]
   %reason = phi i64 [ %cause, %inspect ], [ %event, %ancestor ]
+  %winner = phi ptr [ %meta, %inspect ], [ %selected, %ancestor ]
   %outer = load ptr, ptr %current, align 8
   %parent = call ptr @context.signal(ptr %outer)
   %root = icmp eq ptr %parent, null
@@ -141,10 +142,11 @@ ancestor:
   %kind = getelementptr i64, ptr %next, i64 2
   %why = load i64, ptr %kind, align 8
   %exists = icmp ne i64 %why, 0
-  %before = icmp sle i64 %when, %earliest
+  %before = call i1 @context.precedes(ptr %next, ptr %winner, i64 %when, i64 %earliest)
   %use = and i1 %exists, %before
   %time = select i1 %use, i64 %when, i64 %earliest
   %event = select i1 %use, i64 %why, i64 %reason
+  %selected = select i1 %use, ptr %next, ptr %winner
   br label %walk
 resolve:
   %armed = icmp ne i64 %reason, 0
@@ -152,6 +154,7 @@ resolve:
   %end = and i1 %armed, %elapsed
   br i1 %end, label %close, label %done
 close:
+  call void @context.inherit(ptr %meta, ptr %winner)
   store i64 %earliest, ptr %deadline, align 8
   store i64 %reason, ptr %state, align 8
   store i64 1, ptr %flag, align 8
@@ -214,6 +217,11 @@ finish:
 }
 
 define internal void @gown.context.cancel(ptr %holder) {
+  call void @gown.context.cancelCause(ptr %holder, %error zeroinitializer)
+  ret void
+}
+
+define internal void @gown.context.cancelCause(ptr %holder, %error %custom) {
 entry:
   %p = load ptr, ptr %holder, align 8
   %valid = icmp ne ptr %p, null
@@ -228,6 +236,7 @@ cancel:
   %now = call i64 @clock.now()
   %meta = call ptr @time.meta(ptr %p)
   %deadline = getelementptr i64, ptr %meta, i64 1
+  call void @context.record(ptr %meta, %error %custom)
   store i64 %now, ptr %deadline, align 8
   %state = getelementptr i64, ptr %meta, i64 2
   store i64 1, ptr %state, align 8

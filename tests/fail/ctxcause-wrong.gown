@@ -1,0 +1,9 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	child, send := context.WithCancelCause(p)
+	send(1)
+}

@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Cancellation causes
+
+The first observed [cancellation](../compiler/gownc/src/llvm/context.ll) fixes both a standard status and a copyable error. A timeout or deadline may supply an expiry error. Explicit cancellation wins if the timer has yet to expire and overwrites the pending cause. A zero error selects the standard status. Cause observes Err under the selection lock before reading the frozen error. Value wrappers share that source. WithoutCancel hides it.
+
+The metadata stores the full error with its cause pointer, prefix and input offset. The pointers refer to immutable messages. An atomic sequence number breaks ties for explicit calls on hosts with coarse clock readings. Propagation copies both the winning error and its sequence to the child. Later calls cannot change either. A deferred cancel retains its original handle and evaluates the error at registration. Workers can copy an error status alongside the retained cancel handle. A borrow of a local error still cannot escape to a worker.
+
 ## Context deadlines
 
 A [context deadline](../compiler/gownc/src/llvm/context.ll) has an immutable timestamp and a separate mutable event time. The former retains the caller's zone and any valid monotonic reading for Deadline. The latter records when cancellation or expiry wins. Timeout first constructs an absolute timestamp using Time.Add. If the parent already has a strictly earlier deadline, a regular cancelable child inherits it. Lookup stops at the closest deadline or a cancellation barrier.

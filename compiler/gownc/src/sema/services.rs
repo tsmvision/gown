@@ -193,9 +193,28 @@ impl Table {
         });
         self.types.insert("context.Context".into(), Context);
         self.types.insert("context.CancelFunc".into(), Cancel);
+        self.types
+            .insert("context.CancelCauseFunc".into(), CancelCause);
         self.register("context.Background", &[], &[Context]);
         self.register("context.TODO", &[], &[Context]);
         let parent = (Mode::Value, Context);
+        let error = (Mode::Value, Ty::Error);
+        self.register("context.Cause", &[(Mode::Shared, Context)], &[Ty::Error]);
+        self.register(
+            "context.WithCancelCause",
+            &[parent],
+            &[Context, CancelCause],
+        );
+        self.register(
+            "context.WithDeadlineCause",
+            &[parent, (Mode::Value, Instant), error],
+            &[Context, Cancel],
+        );
+        self.register(
+            "context.WithTimeoutCause",
+            &[parent, (Mode::Value, Ty::INT), error],
+            &[Context, Cancel],
+        );
         let key = (Mode::Value, Ty::INT);
         self.register(
             "context.WithDeadline",

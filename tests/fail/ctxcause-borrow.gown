@@ -1,0 +1,11 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	child, send := context.WithCancelCause(p)
+	r := &mut child
+	context.Cause(child)
+	r.Err()
+}

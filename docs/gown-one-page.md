@@ -3950,7 +3950,7 @@ The [buffered version](../tests/pass/channel-buffered.gown) enqueues the buffer 
 
 ### Launching a worker
 
-In the `std` profile, `go f(args)` schedules a named function as an independent task. Host builds share worker threads by default. A CPU loop without a blocking operation runs until it returns or reaches a suspension point. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32` and `bool` values, moved owners, signals, timestamps, contexts, cancellation functions and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
+In the `std` profile, `go f(args)` schedules a named function as an independent task. Host builds share worker threads by default. A CPU loop without a blocking operation runs until it returns or reaches a suspension point. The caller evaluates the arguments once, including any nested calls. The worker receives independent `int`, `uint32`, `bool` and `error` values, moved owners, signals, timestamps, contexts, cancellation functions and retained channel handles with the declared directions. It releases unused results on return. Returning from `main` ends the process without waiting for workers.
 
 ```gown
 package main
@@ -4291,6 +4291,33 @@ func main() {
 ```
 
 This prints `42`. Canceling a context preserves the timestamp returned by `Deadline()`. No deadline returns the zero time and `false`. Passing an explicit zero time to `WithDeadline` gives an expired deadline with `true`. A parent canceled before construction takes precedence. A value wrapper keeps its parent's deadline. `WithoutCancel` hides it.
+
+### Finding the cancellation cause
+
+`context.WithCancelCause` returns a child and a `context.CancelCauseFunc` that takes one `error`. The first cancellation wins. Call `ctx.Err()` for the standard status and `context.Cause(ctx)` for the underlying error. A nil argument to the cancel function selects `context.Canceled`.
+
+```gown
+package main
+
+import (
+    "context"
+    "errors"
+)
+
+func main() {
+    ctx, stop := context.WithCancelCause(context.Background())
+    reason := errors.New("input closed")
+    stop(reason)
+    stop(nil)
+    if ctx.Err() == context.Canceled && errors.Is(context.Cause(ctx), reason) {
+        println(42)
+    }
+}
+```
+
+The program prints `42`. The cause follows the first cancellation of the child or its parent. A context created by `WithoutCancel` has no inherited cause. An active context returns `nil`. A call such as `defer stop(reason)` saves the handle and error at registration.
+
+Use `context.WithDeadlineCause(parent, at, reason)` or `context.WithTimeoutCause(parent, duration, reason)` for a custom expiry error. Their returned `context.CancelFunc` takes no arguments. Calling it early sets the cause to `context.Canceled`. On expiry, `Err()` returns `context.DeadlineExceeded` and `Cause` returns the supplied error or the standard status if the error was nil.
 
 ### Cancellation and deadlines
 

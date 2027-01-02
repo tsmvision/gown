@@ -128,17 +128,18 @@ impl Builder<'_> {
         Ok(CallResult::Void)
     }
 
-    pub(super) fn defer_cancel(&mut self, slot: Slot, at: Span) -> Result<()> {
+    pub(super) fn defer_cancel(
+        &mut self,
+        slot: Slot,
+        action: &str,
+        mut args: Vec<Argument>,
+        at: Span,
+    ) -> Result<()> {
         let value = self.load(Place::local(slot), at);
-        let holder = self.defer_local(value, Ty::Cancel, at)?;
-        self.deferred.push((
-            Deferred::Call(
-                "context.cancel".into(),
-                vec![Argument::Borrow(holder, false, at)],
-                vec![],
-            ),
-            at,
-        ));
+        let holder = self.defer_local(value, self.out.locals[slot].ty, at)?;
+        args[0] = Argument::Borrow(holder, false, at);
+        self.deferred
+            .push((Deferred::Call(action.into(), args, vec![]), at));
         Ok(())
     }
 

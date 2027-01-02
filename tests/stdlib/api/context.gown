@@ -4,6 +4,7 @@ package main
 import "context"
 
 func finish(stop context.CancelFunc) { stop() }
+func explain(stop context.CancelCauseFunc) { stop(context.Canceled) }
 
 func inspect(ctx &context.Context) {
 	ctx.Done()
@@ -14,6 +15,9 @@ func inspect(ctx &context.Context) {
 		child, cancel := context.WithDeadline(context.Background(), limit)
 		cancel()
 		child.Err()
+		due, end := context.WithDeadlineCause(context.TODO(), limit, context.DeadlineExceeded)
+		end()
+		context.Cause(due)
 	}
 }
 
@@ -29,4 +33,10 @@ func main() {
 	tag := context.WithValue(context.TODO(), 1, 42)
 	independent := context.WithoutCancel(tag)
 	inspect(&independent)
+	other, send := context.WithCancelCause(root)
+	explain(send)
+	context.Cause(other)
+	quick, end := context.WithTimeoutCause(root, 0, context.Canceled)
+	end()
+	context.Cause(quick)
 }

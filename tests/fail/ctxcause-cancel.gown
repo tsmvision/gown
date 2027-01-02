@@ -1,0 +1,11 @@
+package main
+
+import "context"
+
+func main() {
+	p := context.TODO()
+	child, send := context.WithCancelCause(p)
+	c, stop := context.WithTimeoutCause(child, 0, nil)
+	stop(nil)
+	c.Err()
+}

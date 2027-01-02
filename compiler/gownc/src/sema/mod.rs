@@ -815,6 +815,7 @@ fn lower_declarations(
                         | Ty::SqlResult
                         | Ty::Context
                         | Ty::Cancel
+                        | Ty::CancelCause
                         | Ty::Timer
                         | Ty::Ticker
                         | Ty::WaitGroup
@@ -1155,6 +1156,7 @@ impl Builder<'_> {
             Ty::Server => "http.Server".into(),
             Ty::Context => "context.Context".into(),
             Ty::Cancel => "context.CancelFunc".into(),
+            Ty::CancelCause => "context.CancelCauseFunc".into(),
             Ty::WaitGroup | Ty::GroupTicket => "sync.WaitGroup".into(),
             Ty::Mutex => "sync.Mutex".into(),
             Ty::RwMutex => "sync.RWMutex".into(),
@@ -3399,28 +3401,39 @@ impl Builder<'_> {
                 if let Ty::OnceFn(id) = self.out.locals[slot].ty {
                     return self.invoke_once(slot, id, args, at, site);
                 }
-                if self.out.locals[slot].ty == Ty::Cancel {
-                    if !args.is_empty() {
-                        return Err(at.error("E102", "a cancellation function takes no arguments"));
-                    }
-                    if let CallSite::Defer = site {
-                        self.defer_cancel(slot, at)?;
-                        return Ok(CallResult::Void);
-                    }
+                if matches!(self.out.locals[slot].ty, Ty::Cancel | Ty::CancelCause) {
+                    let action = if self.out.locals[slot].ty == Ty::CancelCause {
+                        if args.len() != 1 {
+                            return Err(
+                                at.error("E102", "a cancellation cause function takes one error")
+                            );
+                        }
+                        "context.cancelCause"
+                    } else {
+                        if !args.is_empty() {
+                            return Err(
+                                at.error("E102", "a cancellation function takes no arguments")
+                            );
+                        }
+                        "context.cancel"
+                    };
                     if let Some(start) = detached {
                         return Err(start.error(
                             "E303",
                             "call the cancellation function directly or use a named worker",
                         ));
                     }
-                    self.emit(
-                        at,
-                        Action::Call(
-                            vec![],
-                            "context.cancel".into(),
-                            vec![Argument::Borrow(Place::local(slot), false, at)],
-                        ),
-                    );
+                    let mut values = vec![Argument::Borrow(Place::local(slot), false, at)];
+                    if let Some(arg) = args.pop() {
+                        let pos = arg.at;
+                        let cause = self.expected(arg, Ty::Error)?;
+                        values.push(Argument::Value(cause, Ty::Error, pos));
+                    }
+                    if let CallSite::Defer = site {
+                        self.defer_cancel(slot, action, values, at)?;
+                    } else {
+                        self.emit(at, Action::Call(vec![], action.into(), values));
+                    }
                     return Ok(CallResult::Void);
                 }
                 if matches!(self.out.locals[slot].ty, Ty::Callback(..)) {
@@ -4216,11 +4229,7 @@ impl Builder<'_> {
             }
         }
         if let Some(start) = detached {
-            let transferable = |t: &Ty| {
-                matches!(t, Ty::Conn | Ty::Listener | Ty::Timer | Ty::Ticker)
-                    || t.shared_handle()
-                    || crate::Message::from_ty(*t).is_some()
-            };
+            let transferable = Ty::worker_value;
             let supported = self.table.options.profile == Profile::Std
                 && self.table.workers.contains(&name)
                 && sig.ret.iter().all(transferable)

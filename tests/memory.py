@@ -137,6 +137,7 @@ CASES = [
     ("tests/pass/go-pool.gown", "acquired=85 released=85 resized=0", False),
     ("tests/pass/go-ctxvalue.gown", "acquired=10 released=10 resized=0", False),
     ("tests/pass/go-ctxdeadline.gown", "acquired=10 released=10 resized=0", False),
+    ("tests/pass/go-ctxcause.gown", "acquired=13 released=13 resized=0", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
@@ -467,6 +468,7 @@ def check_parked_cleanup(work):
         ("tests/scheduler/cond.gown", 16, ["ok"]),
         ("tests/scheduler/syncmap.gown", 29, ["ok"]),
         ("tests/scheduler/ctxdeadline.gown", 19, ["ok"]),
+        ("tests/scheduler/ctxcause.gown", 12, ["ok"]),
         ("tests/scheduler/ctxvalue.gown", 22, ["ok"]),
         ("tests/scheduler/pool.gown", 20, ["ok"]),
         ("tests/clock.gown", 10, ["7", "9", "10", "1", "11", "42", "8"]),
@@ -496,7 +498,7 @@ def check_parked_cleanup(work):
             expected = output + [f"workers=0 acquired={allocations} released={allocations}"]
             if p.returncode or p.stdout.splitlines() != expected:
                 raise SystemExit(f"pooled {name} {opt}: expected {expected}, got {p}")
-    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, callback rearm 7/7, manual wait count 5/5, lock handoff 7/7, once 16/16, once functions 19/19, conditions 16/16, synchronized map 29/29, buffer pool 20/20, context values 22/22, context deadlines 19/19, owner 4/4, canceled group 11/11")
+    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, callback rearm 7/7, manual wait count 5/5, lock handoff 7/7, once 16/16, once functions 19/19, conditions 16/16, synchronized map 29/29, buffer pool 20/20, context values 22/22, context deadlines 19/19, context causes 12/12, owner 4/4, canceled group 11/11")
 
 
 def check_workers(work):
@@ -529,6 +531,7 @@ def check_workers(work):
         (ROOT / "tests/scheduler/cond.gown", 9, 16),
         (ROOT / "tests/scheduler/syncmap.gown", 16, 29),
         (ROOT / "tests/scheduler/ctxdeadline.gown", 8, 19),
+        (ROOT / "tests/scheduler/ctxcause.gown", 8, 12),
         (ROOT / "tests/scheduler/ctxvalue.gown", 8, 22),
         (ROOT / "tests/scheduler/pool.gown", 8, 20),
     ):
@@ -562,6 +565,8 @@ def check_workers(work):
                     raise SystemExit(f"Nested worker lost its captured payload at {opt}: {p}")
                 if path.name == "ctxdeadline.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
                     raise SystemExit(f"context deadlines handoff failed at {opt}: {p}")
+                if path.name == "ctxcause.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
+                    raise SystemExit(f"context causes handoff failed at {opt}: {p}")
                 if path.name == "ctxvalue.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
                     raise SystemExit(f"context values handoff failed at {opt}: {p}")
                 if path.name == "pool.gown" and p.stdout.splitlines()[:-1] != ["ok"]:

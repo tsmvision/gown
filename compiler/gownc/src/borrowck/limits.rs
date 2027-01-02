@@ -695,6 +695,7 @@ enum Fact {
     // -1 is exclusive, zero is free, positive values count read locks.
     LockMode(i64),
     PoolFactory(bool),
+    NilCancel,
     // A condition created from a local exclusive lock shares its mode.
     CondOn(Slot),
     // A token represents aliases of a handle. Closure is permanent even
@@ -2343,6 +2344,7 @@ impl State {
                     }
                     Ty::WaitGroup => Fact::WaitCount(0),
                     Ty::SyncPool => Fact::PoolFactory(false),
+                    Ty::Cancel | Ty::CancelCause => Fact::NilCancel,
                     Ty::Mutex | Ty::RwMutex => {
                         // The same declaration can start a fresh lock on
                         // each iteration while a prior condition survives.
@@ -2923,6 +2925,18 @@ impl State {
                     if !(0..=max).contains(&updated) {
                         return Err(at.error("E104", format!("{name} changes the manual counter from {n} to {updated}"))
                             .help("balance each Done with a prior Add and keep the counter between 0 and 2147483647"));
+                    }
+                }
+            }
+            if matches!(name.as_str(), "context.cancel" | "context.cancelCause") {
+                if let Some(Argument::Borrow(p, _, _)) = args.first() {
+                    if matches!(
+                        self.locals.get(&root(*p, loans).slot),
+                        Some(Fact::NilCancel)
+                    ) {
+                        return Err(at
+                            .error("E210", "cannot call an uninitialized cancellation function")
+                            .help("use the cancel function returned by a context constructor"));
                     }
                 }
             }
