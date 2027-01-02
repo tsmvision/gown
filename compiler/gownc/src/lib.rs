@@ -169,6 +169,7 @@ pub(crate) enum Ty {
     GroupTicket,
     Mutex,
     RwMutex,
+    Once,
     ReadLocker,
     Signal,
     Location,
@@ -522,6 +523,7 @@ impl Ty {
                 | Self::GroupTicket
                 | Self::Mutex
                 | Self::RwMutex
+                | Self::Once
                 | Self::ReadLocker
                 | Self::String
                 | Self::OwnedRecord(..)

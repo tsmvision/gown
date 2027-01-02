@@ -79,6 +79,7 @@ fn ty(t: Ty) -> String {
         | Ty::GroupTicket
         | Ty::Mutex
         | Ty::RwMutex
+        | Ty::Once
         | Ty::ReadLocker
         | Ty::Request
         | Ty::Writer
@@ -319,7 +320,7 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if let Ty::Owners(k, _) = kind {
         return format!("call void @owners.drop.{}(%buf {value})", owners::symbol(k));
     }
-    if matches!(kind, Ty::Mutex | Ty::RwMutex | Ty::ReadLocker) {
+    if matches!(kind, Ty::Mutex | Ty::RwMutex | Ty::ReadLocker | Ty::Once) {
         return format!("call void @sync.release(ptr {value})");
     }
     if kind == Ty::GroupTicket {
@@ -1046,7 +1047,7 @@ done:
         "sched_yield"
     };
     let locks = uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
-    if uses(Ty::WaitGroup) || locks {
+    if uses(Ty::WaitGroup) || locks || uses(Ty::Once) {
         if !channels {
             writeln!(header, "declare i32 @{yield_fn}()").unwrap();
         }
@@ -1054,6 +1055,9 @@ done:
         header.push_str(&include_str!("sync.ll").replace("HOST_YIELD", wait));
         if uses(Ty::WaitGroup) {
             header.push_str(&include_str!("group.ll").replace("HOST_YIELD", wait));
+        }
+        if uses(Ty::Once) {
+            header.push_str(&include_str!("once.ll").replace("HOST_YIELD", wait));
         }
         if locks {
             header.push_str(&include_str!("mutex.ll").replace("HOST_YIELD", wait));

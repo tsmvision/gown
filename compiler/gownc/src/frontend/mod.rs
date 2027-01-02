@@ -1356,7 +1356,7 @@ impl Parser {
         if self.literal_depth.is_some() && launch_depth.is_none() {
             return Err(at.error(
                 "E002",
-                "a nested literal requires go or a WaitGroup.Go launch",
+                "a nested literal requires go, WaitGroup.Go or Once.Do",
             ));
         }
         let depth = launch_depth.unwrap_or(0);
@@ -1553,12 +1553,12 @@ impl Parser {
         Ok(Statement::Select(clauses))
     }
 
-    fn starts_group_literal(&self) -> bool {
+    fn starts_sync_literal(&self) -> bool {
         let tokens = &self.tokens[self.idx..];
         tokens.len() >= 5
             && matches!(tokens[0].kind, Kind::Id(_))
             && tokens[1].kind == Kind::Sym(".")
-            && matches!(&tokens[2].kind, Kind::Id(n) if n == "Go")
+            && matches!(&tokens[2].kind, Kind::Id(n) if n == "Go" || n == "Do")
             && tokens[3].kind == Kind::Sym("(")
             && matches!(&tokens[4].kind, Kind::Id(n) if n == "func")
     }
@@ -1649,12 +1649,12 @@ impl Parser {
                 None
             };
             Statement::Var(n, ty, init)
-        } else if self.starts_group_literal() {
-            // Keep the lexical block limit across nested WaitGroup.Go
-            // launches. Receiver type checking belongs to the call checker.
+        } else if self.starts_sync_literal() {
+            // Keep the lexical block limit across WaitGroup.Go and Once.Do.
+            // Receiver type checking belongs to the call checker.
             let receiver = self.name()?;
             self.expect(".")?;
-            self.expect("Go")?;
+            let method = self.name()?;
             self.expect("(")?;
             let site = self.take().at;
             let worker = self.literal(site, Some(depth + 1))?;
@@ -1675,7 +1675,7 @@ impl Parser {
             }
             Statement::Eval(Expr {
                 at,
-                kind: Value::Call(Some(Receiver::Name(receiver)), "Go".into(), args),
+                kind: Value::Call(Some(Receiver::Name(receiver)), method, args),
             })
         } else if self.eat("go") {
             let call = if self.is("func") {

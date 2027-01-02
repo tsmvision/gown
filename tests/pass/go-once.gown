@@ -1,0 +1,54 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/once.go and once_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func add(n &mut int) { *n += 21 }
+
+func unexpected() { println("again") }
+
+func apply(o &mut sync.Once, init func()) {
+	o.Do(init)
+}
+
+func initialize(o &mut sync.Once, n &mut int) {
+	o.Do(func() {
+		*n += 21
+		defer add(n)
+	})
+}
+
+func main() {
+	var start sync.Once
+	count := 0
+	initialize(&mut start, &mut count)
+	apply(&mut start, unexpected)
+	start.Do(unexpected)
+	if count != 42 { println("setup"); return }
+
+	var data sync.Once
+	bytes := []byte{1}
+	for i := 0; i < 10; i++ {
+		data.Do(func() {
+			bytes[0] = 2
+			count++
+		})
+	}
+	if count != 43 || bytes[0] != 2 { println("local"); return }
+
+	var tasks sync.WaitGroup
+	var once sync.Once
+	result := make(chan int, 10)
+	for i := 0; i < 10; i++ {
+		tasks.Go(func() {
+			once.Do(func() { result <- 42 })
+		})
+	}
+	tasks.Wait()
+	if len(result) != 1 || <-result != 42 { println("workers"); return }
+	once.Do(unexpected)
+	println("ok")
+}

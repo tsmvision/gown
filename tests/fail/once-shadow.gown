@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var once sync.Once
+	f := 1
+	once.Do(f)
+}

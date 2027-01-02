@@ -8,9 +8,17 @@
 use super::*;
 use std::collections::VecDeque;
 
+// Only a synchronous, parameterless initializer can implicitly borrow
+// outer values. Its reference arguments retain the original source syntax.
+#[derive(Default)]
+pub(super) struct Environment {
+    pub(super) locals: Vec<Local>,
+    pub(super) direct: HashSet<Slot>,
+}
+
 struct PendingWorker {
     literal: frontend::Function,
-    captures: Vec<Local>,
+    captures: Environment,
     name: String,
 }
 
@@ -36,6 +44,17 @@ impl Tasks {
         }
     }
 
+    fn free_names(&self, literal: &frontend::Function) -> Vec<(String, Span)> {
+        let mut free = Free {
+            literals: &self.literals,
+            bound: Vec::new(),
+            names: Vec::new(),
+            seen: HashSet::new(),
+        };
+        free.function(literal);
+        free.names
+    }
+
     // Drain each enclosing function's workers before visiting the next
     // declaration. Nested launches never recursively enter the MIR builder.
     pub(super) fn lower_workers(&mut self, table: &Table) -> Result<()> {
@@ -54,7 +73,7 @@ impl Tasks {
 }
 
 impl Builder<'_> {
-    // Both APIs require a checked, zero-argument Gown worker. A name
+    // Each API requires a checked, zero-argument Gown function. A name
     // denotes an actual declaration, never an enclosing frame pointer.
     fn zero_arg_worker(
         &self,
@@ -124,6 +143,136 @@ impl Builder<'_> {
             self.emit(at, Action::AfterFunc(timer, delay, target, vec![]));
         }
         Ok(CallResult::Value(Operand::Temp(timer), Ty::Timer))
+    }
+
+    // Adapt Go's sync.Once.Do (src/sync/once.go). A synchronous call
+    // keeps the borrow checker, deferred cleanup and normal return path
+    // of the initializer intact. The winner alone borrows the captures.
+    pub(super) fn once_do(
+        &mut self,
+        once: Slot,
+        mut args: Vec<Expr>,
+        at: Span,
+        site: CallSite,
+    ) -> Result<CallResult> {
+        match site {
+            CallSite::Go(start) => {
+                return Err(start.error("E207", "launch a worker and call Once.Do inside it"))
+            }
+            CallSite::Defer => {
+                return Err(at.error("E206", "call Once.Do synchronously before returning"))
+            }
+            CallSite::Direct => (),
+        }
+        if self.out.locals[once].mode == Mode::Shared {
+            return Err(at.error("E203", self.shared_write_message(once)).note(
+                self.out.locals[once].at,
+                "Once.Do needs exclusive access to the receiver",
+            ));
+        }
+        let invalid = |pos: Span| {
+            pos.error(
+                "E102",
+                "Once.Do requires one Gown function with signature func()",
+            )
+        };
+        if args.len() != 1 {
+            return Err(invalid(at));
+        }
+        let arg = args.pop().unwrap();
+        let owner = || vec![Argument::Borrow(Place::local(once), true, at)];
+        let (won, run, done) = (self.temp(), self.label(), self.label());
+        self.emit(
+            at,
+            Action::Call(vec![(won, Ty::Bool)], "sync.onceEnter".into(), owner()),
+        );
+        self.emit(at, Action::Branch(Operand::Temp(won), run, done));
+        self.emit(at, Action::Label(run));
+        let forwarded = match &arg.kind {
+            Value::Read(Path {
+                name,
+                part: Part::Whole,
+            }) => self.vars.get(name).copied(),
+            _ => None,
+        };
+        if let Some(slot) = forwarded {
+            let Ty::Callback(callback) = self.out.locals[slot].ty else { return Err(invalid(arg.at)) };
+            let sig = Signature::from(callback);
+            if !sig.args.is_empty() || !sig.ret.is_empty() {
+                return Err(invalid(arg.at));
+            }
+            self.emit(at, Action::Invoke(None, slot, vec![]));
+        } else {
+            let name = self.zero_arg_worker(arg, invalid)?;
+            if name.starts_with("literal.") {
+                self.call_once_literal(once, name, at)?;
+            } else {
+                self.emit(at, Action::Call(vec![], name, vec![]));
+            }
+        }
+        self.emit(at, Action::Call(vec![], "sync.onceDone".into(), owner()));
+        self.emit(at, Action::Jump(done));
+        self.emit(at, Action::Label(done));
+        Ok(CallResult::Void)
+    }
+
+    fn call_once_literal(&mut self, once: Slot, name: String, at: Span) -> Result<()> {
+        let literal = self.tasks.literals[&name].clone();
+        self.tasks.captured.insert(name.clone());
+        let mut captures = Environment::default();
+        let mut args = vec![];
+        for (n, pos) in self.tasks.free_names(&literal) {
+            let Some(&slot) = self.vars.get(&n) else {continue};
+            if slot == once {
+                return Err(pos
+                    .error("E210", "an initializer cannot reenter its own sync.Once")
+                    .note(at, "this call is waiting for the initializer to return"));
+            }
+            let local = &self.out.locals[slot];
+            let (ty, mode) = (local.ty, local.mode);
+            if matches!(ty, Ty::Callback(..) | Ty::Interface(_)) || self.bound_slot(&n).is_some() {
+                return Err(pos
+                    .error(
+                        "E205",
+                        format!("cannot capture '{n}' inside a Once initializer"),
+                    )
+                    .help("call a named function or pass a func() parameter directly to Do"));
+            }
+            // Channels and other shared handles use their ordinary
+            // retained parameter ABI. Everything else stays in the caller.
+            let mode = if ty.shared_handle() && mode == Mode::Value {
+                let x = self.load(Place::local(slot), pos);
+                args.push(Argument::Value(x, ty, pos));
+                Mode::Value
+            } else {
+                let loan = if mode == Mode::Value || self.direct_captures.contains(&slot) {
+                    captures.direct.insert(captures.locals.len());
+                    Mode::Unique
+                } else {
+                    mode
+                };
+                args.push(Argument::Borrow(
+                    Place::local(slot),
+                    loan == Mode::Unique,
+                    pos,
+                ));
+                loan
+            };
+            captures.locals.push(Local {
+                name: n,
+                ty,
+                mode,
+                at: pos,
+            });
+        }
+        let name = format!("{name}.{}", self.out.name);
+        self.emit(at, Action::Call(vec![], name.clone(), args));
+        self.tasks.pending.push_back(PendingWorker {
+            literal,
+            captures,
+            name,
+        });
+        Ok(())
     }
 
     pub(super) fn group_go(
@@ -235,15 +384,8 @@ impl Builder<'_> {
     ) -> Result<()> {
         let literal = self.tasks.literals[&name].clone();
         self.tasks.captured.insert(name.clone());
-        let mut free = Free {
-            literals: &self.tasks.literals,
-            bound: Vec::new(),
-            names: Vec::new(),
-            seen: HashSet::new(),
-        };
-        free.function(&literal);
         let mut captures: Vec<_> = guard.into_iter().collect();
-        for (n, pos) in free.names {
+        for (n, pos) in self.tasks.free_names(&literal) {
             if let Some(slot) = self.bound_slot(&n) {
                 return Err(at.error("E207", format!("worker cannot retain the receiver of method value '{n}'"))
                     .note(self.out.locals[slot].at, "method receiver captured here")
@@ -322,7 +464,10 @@ impl Builder<'_> {
                         "send values through a channel or create a new owner inside the callback",
                     ));
             }
-            if matches!(ty, Ty::WaitGroup | Ty::Mutex | Ty::RwMutex | Ty::ReadLocker) {
+            if matches!(
+                ty,
+                Ty::WaitGroup | Ty::Mutex | Ty::RwMutex | Ty::ReadLocker | Ty::Once
+            ) {
                 // Retain the heap state while still in the parent. The
                 // child never receives a pointer to the enclosing slot.
                 let shared = self.temp();
@@ -377,7 +522,10 @@ impl Builder<'_> {
         }
         self.tasks.pending.push_back(PendingWorker {
             literal,
-            captures,
+            captures: Environment {
+                locals: captures,
+                ..Environment::default()
+            },
             name: worker,
         });
         Ok(())
@@ -454,9 +602,9 @@ impl Free<'_> {
                     }
                     Some(Receiver::Name(owner)) => {
                         self.use_name(owner, e.at);
-                        // A group launch carries its worker as the argument
-                        // to Go. Ordinary callback literals keep their scope.
-                        if n == "Go" {
+                        // A worker can contain a nested launch or a synchronous
+                        // initializer. Both need the enclosing bindings.
+                        if n == "Go" || n == "Do" {
                             if let [Expr {
                                 kind: Function(name),
                                 ..

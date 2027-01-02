@@ -1,0 +1,10 @@
+package main
+
+import "sync"
+
+func main() {
+	var once sync.Once
+	r := &mut once
+	once.Do(func() {})
+	r.Do(func() {})
+}

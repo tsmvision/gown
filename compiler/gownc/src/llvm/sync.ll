@@ -1,4 +1,4 @@
-; Shared by a WaitGroup, Mutex or RWMutex. The parent initializes the
+; Shared by a WaitGroup, Mutex, RWMutex or Once. The parent initializes the
 ; slot before publishing a handle. References and a short metadata lock
 ; precede three private state words. A user lock never holds this gate
 ; during user code or while parking a worker.

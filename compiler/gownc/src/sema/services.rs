@@ -79,6 +79,7 @@ impl Table {
     }
     pub(super) fn sync_signatures(&mut self) {
         self.types.insert("sync.Locker".into(), interfaces::LOCKER);
+        self.types.insert("sync.Once".into(), Ty::Once);
         self.types.insert("sync.Mutex".into(), Ty::Mutex);
         self.types.insert("sync.RWMutex".into(), Ty::RwMutex);
         for (name, kind) in [

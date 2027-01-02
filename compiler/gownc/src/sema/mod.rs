@@ -342,6 +342,7 @@ impl Table {
             Ty::WaitGroup => Some("sync.WaitGroup"),
             Ty::Mutex => Some("sync.Mutex"),
             Ty::RwMutex => Some("sync.RWMutex"),
+            Ty::Once => Some("sync.Once"),
             Ty::ReadLocker => Some("sync.rlocker"),
             Ty::Row => Some("sql.Row"),
             Ty::Mux => Some("http.ServeMux"),
@@ -815,6 +816,7 @@ fn lower_declarations(
                         | Ty::WaitGroup
                         | Ty::Mutex
                         | Ty::RwMutex
+                        | Ty::Once
                         | Ty::ReadLocker
                         | Ty::Location
                         | Ty::Instant
@@ -913,7 +915,7 @@ fn lower_declarations(
                 matches!(f.name.as_str(), "decodeBytes" | "decodeString").then_some(1);
         }
         result.push(
-            lower_body(f, table, &mut tasks, vec![], None)
+            lower_body(f, table, &mut tasks, tasks::Environment::default(), None)
                 .and_then(|body| {
                     tasks.lower_workers(table)?;
                     Ok(body)
@@ -940,6 +942,7 @@ struct Builder<'a> {
     table: &'a Table,
     tasks: &'a mut Tasks,
     vars: HashMap<String, Slot>,
+    direct_captures: HashSet<Slot>,
     methods: HashMap<Slot, methods::Bound>,
     pulls: HashMap<Slot, range::pull::Handle>,
     out: Function,
@@ -953,7 +956,7 @@ fn lower_body(
     f: frontend::Function,
     table: &Table,
     tasks: &mut Tasks,
-    captured: Vec<Local>,
+    captured: tasks::Environment,
     worker_name: Option<String>,
 ) -> Result<Function> {
     let sig = &table.functions[&f.name];
@@ -961,6 +964,7 @@ fn lower_body(
         table,
         tasks,
         vars: HashMap::new(),
+        direct_captures: captured.direct,
         methods: HashMap::new(),
         pulls: HashMap::new(),
         next: 0,
@@ -976,7 +980,7 @@ fn lower_body(
             linkage: f.linkage,
             name: worker_name.unwrap_or(f.name),
             ret: sig.ret.clone(),
-            params: f.args.len() + captured.len(),
+            params: f.args.len() + captured.locals.len(),
             locals: vec![],
             code: vec![],
         },
@@ -984,8 +988,8 @@ fn lower_body(
     for (p, &(mode, ty)) in f.args.into_iter().zip(&sig.args) {
         b.declare(p.name, ty, mode, p.at)?;
     }
-    for local in captured {
-        b.declare(local.name, local.ty, Mode::Value, local.at)?;
+    for local in captured.locals {
+        b.declare(local.name, local.ty, local.mode, local.at)?;
     }
     if f.linkage == Linkage::Import {
         return Ok(b.out);
@@ -1146,6 +1150,7 @@ impl Builder<'_> {
             Ty::WaitGroup | Ty::GroupTicket => "sync.WaitGroup".into(),
             Ty::Mutex => "sync.Mutex".into(),
             Ty::RwMutex => "sync.RWMutex".into(),
+            Ty::Once => "sync.Once".into(),
             Ty::ReadLocker => "sync.Locker".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
@@ -2163,8 +2168,18 @@ impl Builder<'_> {
                 .help("invoke it or pass it to a matching callback parameter"));
         }
         let index = match path.part {
-            Part::Whole if borrow || local.mode == Mode::Value => None,
-            Part::Deref if !borrow && local.mode != Mode::Value => None,
+            Part::Whole
+                if borrow || local.mode == Mode::Value || self.direct_captures.contains(&slot) =>
+            {
+                None
+            }
+            Part::Deref
+                if !borrow
+                    && local.mode != Mode::Value
+                    && !self.direct_captures.contains(&slot) =>
+            {
+                None
+            }
             Part::Raw { write, offset } => {
                 if borrow {
                     return Err(at
@@ -2845,13 +2860,13 @@ impl Builder<'_> {
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
                 }
-                if matches!(ty, Ty::Mutex | Ty::RwMutex) {
+                if matches!(ty, Ty::Mutex | Ty::RwMutex | Ty::Once) {
                     return Err(at
                         .error(
                             "E205",
                             format!("a {} cannot be copied or moved", self.type_name(ty)),
                         )
-                        .help("use the original lock or pass a mutable reference"));
+                        .help("use the original binding or pass a mutable reference"));
                 }
                 if ty == Ty::WaitGroup {
                     return Err(at
@@ -3229,7 +3244,11 @@ impl Builder<'_> {
                 ),
             ));
         }
-        if explicit.is_some() && p.index.is_none() && local.mode != Mode::Value {
+        if explicit.is_some()
+            && p.index.is_none()
+            && local.mode != Mode::Value
+            && !self.direct_captures.contains(&p.slot)
+        {
             return Err(arg.at.error("E102", "pass an existing reference directly"));
         }
         if explicit == Some(!write) {
@@ -3254,7 +3273,9 @@ impl Builder<'_> {
                     .error("E203", self.shared_write_message(p.slot))
                     .note(local.at, "this binding grants read-only access"));
             }
-            let reborrow = local.mode == Mode::Unique && p.index.is_none();
+            let reborrow = local.mode == Mode::Unique
+                && p.index.is_none()
+                && !self.direct_captures.contains(&p.slot);
             if !auto_receiver && explicit.is_none() && !reborrow {
                 let msg = if p.index.is_some() {
                     "pass the element with '&mut' to allow mutation".into()
@@ -3302,11 +3323,11 @@ impl Builder<'_> {
             }
         }
         if let Some(Receiver::Name(owner)) = &recv {
-            if name == "Go" {
-                if let Some(&slot) = self.vars.get(owner) {
-                    if self.out.locals[slot].ty == Ty::WaitGroup {
-                        return self.group_go(slot, args, at, site);
-                    }
+            if let Some(&slot) = self.vars.get(owner) {
+                match (self.out.locals[slot].ty, name.as_str()) {
+                    (Ty::WaitGroup, "Go") => return self.group_go(slot, args, at, site),
+                    (Ty::Once, "Do") => return self.once_do(slot, args, at, site),
+                    _ => (),
                 }
             }
         }

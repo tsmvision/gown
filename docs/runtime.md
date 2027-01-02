@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Waiting for one initialization
+
+A [Once](../compiler/gownc/src/llvm/once.ll) shares the synchronization header across captures. A third word holds the phase. Zero means unstarted, one means running and two means complete. The first caller to change zero to one runs the initializer. Another caller that sees one waits with the same scheduler pause or native yield as a lock waiter. It can only return after observing two with acquire ordering.
+
+The [call checker](../compiler/gownc/src/sema/tasks.rs) emits a normal synchronous call on the winning path. A literal takes ordinary local values by exclusive borrow, preserves the mode of existing references and receives shared handles by value. Nested initializers preserve those bindings. The initializer completes deferred work and local cleanup before the caller publishes two with release ordering. The once state never stores borrowed frame addresses. Releasing the last reference frees the allocation.
+
 ## Exclusive locks and shared readers
 
 The [synchronization header](../compiler/gownc/src/llvm/sync.ll) allocates shared state on first use. A retained reference keeps it alive across a worker handoff or read adapter. The metadata gate uses acquire and release operations. Its holder never runs application code or waits for a user lock inside the gate.

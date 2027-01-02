@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var once sync.Once
+	v := []byte{7}
+	once.Do(func() { x := v; println(len(x)) })
+}

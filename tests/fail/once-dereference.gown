@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var once sync.Once
+	n := 0
+	once.Do(func() { *n = 42 })
+}

@@ -1,0 +1,38 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/once.go and once_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func main() {
+	var group sync.WaitGroup
+	var once sync.Once
+	entered := make(chan int, 10)
+	started := make(chan int, 10)
+	release := make(chan int)
+	finished := make(chan int)
+	for i := 0; i < 10; i++ {
+		group.Go(func() {
+			entered <- 1
+			once.Do(func() {
+				defer close(finished)
+				started <- 1
+				<-release
+			})
+			// Even losing callers must observe deferred cleanup.
+			select {
+			case <-finished:
+			default: println("early")
+			}
+		})
+	}
+	for k := 0; k < 10; k++ { <-entered }
+	<-started
+	close(release)
+	group.Wait()
+	if len(started) != 0 { println("duplicate"); return }
+	once.Do(func() { println("again") })
+	println("ok")
+}

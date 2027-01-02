@@ -3948,6 +3948,28 @@ The example prints `42`. A helper taking `&mut sync.Locker` can also use `&mut r
 
 A pending writer blocks new readers. Avoid recursive read locking. Release the old mode before changing modes. A provable conflicting acquisition or unmatched release on a local lock fails with `E210`. Shared locks and unknown modes require runtime checks for invalid releases. A blocking call can still deadlock.
 
+### Initializing exactly once
+
+A zero-valued `sync.Once` runs the first function passed to `Do`. Every caller waits until that function and its deferred calls finish. Later calls skip their functions. Use a separate Once for each independent initialization.
+
+```gown
+package main
+
+import "sync"
+
+func main() {
+    var setup sync.Once
+    answer := 0
+    setup.Do(func() { answer = 42 })
+    setup.Do(func() { answer = 99 })
+    println(answer)
+}
+```
+
+The example prints `42`. Pass a named Gown function, a `func()` parameter or a function literal with no arguments or results. The initializer runs synchronously. Its literal borrows local values exclusively, preserves existing borrows and retains shared handles such as channels. It cannot move an owner out of the caller or pass a borrowed local to a detached worker.
+
+Pass `&mut sync.Once` to a helper. A worker literal can capture the Once itself and retain its shared state. Call Do inside the worker. Direct `go setup.Do(...)` and `defer setup.Do(...)` are unsupported. Reusing the same Once inside its own initializer fails with `E210` when the capture is visible. Avoid cyclic waits through other functions. Gown has no recoverable panic path for an initializer.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

@@ -1,0 +1,64 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/once.go and once_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func add(n &mut int) { *n += 21 }
+
+func unexpected() { println("again") }
+
+func apply(o &mut sync.Once, init func()) {
+	o.Do(init)
+}
+
+func initialize(o &mut sync.Once, n &mut int) {
+	o.Do(func() {
+		*n += 21
+		defer add(n)
+	})
+}
+
+func main() {
+	for round := 0; round < 256; round++ {
+		var once sync.Once
+		count := round
+		initialize(&mut once, &mut count)
+		once.Do(func() { count += 100 })
+		apply(&mut once, unexpected)
+		println(count)
+		var second sync.Once
+		for j := 0; j < 10; j++ {
+			second.Do(func() {
+				count++
+				if j == 0 { return }
+				count += 100
+			})
+		}
+		println(count)
+	}
+	for round := 0; round < 64; round++ {
+		var once sync.Once
+		var group sync.WaitGroup
+		results := make(chan int, 10)
+		finished := make(chan int)
+		for j := 0; j < 10; j++ {
+			group.Go(func() {
+				once.Do(func() {
+					defer close(finished)
+					results <- round
+				})
+				select {
+				case <-finished:
+				default: println("early")
+				}
+			})
+		}
+		group.Wait()
+		println(len(results))
+		println(<-results)
+		once.Do(unexpected)
+	}
+}

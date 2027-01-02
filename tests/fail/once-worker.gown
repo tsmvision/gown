@@ -1,0 +1,10 @@
+package main
+
+import "sync"
+
+func main() {
+	var once sync.Once
+	v := 42
+	r := &v
+	go func() { once.Do(func() { println(*r) }) }()
+}

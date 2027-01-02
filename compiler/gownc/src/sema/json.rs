@@ -312,7 +312,7 @@ pub(super) fn decoders(
             function,
             &private,
             &mut Tasks::default(),
-            vec![],
+            tasks::Environment::default(),
             None,
         )?);
     }
