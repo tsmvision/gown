@@ -3919,6 +3919,35 @@ The example prints `42`. The worker retains the group's shared state without bor
 
 Negative deltas can finish several manually registered tasks at once. Each automatic worker accounts for its own completion, so calling Done for that worker cannot release its automatic registration. The total must fit in 0 through 2,147,483,647. A provably invalid manual counter change fails with `E104`. A dynamic underflow, overflow or detectable early reuse traps.
 
+### Locking shared work
+
+A zero-valued `sync.Mutex` or `sync.RWMutex` starts unlocked. Use `Lock` and `Unlock` for exclusive access. Use `RLock` and `RUnlock` for concurrent readers. `TryLock` and `TryRLock` report success without waiting. Only release a lock you acquired, or one another task explicitly handed over.
+
+```gown
+package main
+
+import "sync"
+
+func visit(lock &mut sync.Locker) int {
+    lock.Lock()
+    defer lock.Unlock()
+    return 21
+}
+
+func main() {
+    var mu sync.Mutex
+    var rw sync.RWMutex
+    reader := rw.RLocker()
+    a := visit(&mut mu)
+    b := visit(&mut reader)
+    println(a + b)
+}
+```
+
+The example prints `42`. A helper taking `&mut sync.Locker` can also use `&mut rw` for exclusive access. The adapter returned by `RLocker` retains the same lock and maps Lock and Unlock to read operations. Assign it to a local before borrowing it. A worker can capture a lock or adapter directly. The parent and worker hold references to the same state. Locks cannot be copied or moved. They do not grant access to another task's borrowed storage.
+
+A pending writer blocks new readers. Avoid recursive read locking. Release the old mode before changing modes. A provable conflicting acquisition or unmatched release on a local lock fails with `E210`. Shared locks and unknown modes require runtime checks for invalid releases. A blocking call can still deadlock.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

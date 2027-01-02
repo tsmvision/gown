@@ -322,7 +322,7 @@ impl Builder<'_> {
                         "send values through a channel or create a new owner inside the callback",
                     ));
             }
-            if ty == Ty::WaitGroup {
+            if matches!(ty, Ty::WaitGroup | Ty::Mutex | Ty::RwMutex | Ty::ReadLocker) {
                 // Retain the heap state while still in the parent. The
                 // child never receives a pointer to the enclosing slot.
                 let shared = self.temp();

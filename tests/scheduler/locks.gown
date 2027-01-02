@@ -1,0 +1,54 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/mutex_test.go and rwmutex_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func main() {
+	var tasks sync.WaitGroup
+	var m sync.Mutex
+	signal := make(chan int)
+	m.Lock()
+	tasks.Go(func() {
+		if m.TryLock() { println("stolen"); return }
+		m.Unlock()
+		signal <- 1
+	})
+	<-signal
+	m.Lock()
+	m.Unlock()
+	tasks.Wait()
+
+	var rw sync.RWMutex
+	reader := rw.RLocker()
+	rw.RLock()
+	tasks.Go(func() {
+		reader.Lock()
+		signal <- 1
+		<-signal
+		reader.Unlock()
+	})
+	<-signal
+	if rw.TryLock() { println("early"); return }
+	signal <- 1
+	tasks.Wait()
+	tasks.Go(func() {
+		rw.Lock()
+		signal <- 1
+		<-signal
+		rw.Unlock()
+	})
+	// The held read lock keeps the writer pending while TryRLock
+	// probes whether new readers are still being admitted.
+	for rw.TryRLock() { rw.RUnlock() }
+	rw.RUnlock()
+	<-signal
+	if rw.TryLock() || rw.TryRLock() { println("writer"); return }
+	signal <- 1
+	tasks.Wait()
+	if !rw.TryLock() { println("late"); return }
+	rw.Unlock()
+	println("ok")
+}

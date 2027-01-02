@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Mutex
+	var rw sync.RWMutex
+	m.Lock()
+	m.Unlock()
+	m.Unlock()
+}

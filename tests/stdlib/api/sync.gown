@@ -3,7 +3,26 @@ package main
 
 import "sync"
 
+func take(lock &mut sync.Locker) {
+	lock.Lock()
+	lock.Unlock()
+}
+
 func main() {
+	var m sync.Mutex
+	take(&mut m)
+	m.Lock()
+	m.Unlock()
+	if m.TryLock() { m.Unlock() }
+	var rw sync.RWMutex
+	rw.Lock()
+	rw.Unlock()
+	if rw.TryLock() { rw.Unlock() }
+	rw.RLock()
+	rw.RUnlock()
+	if rw.TryRLock() { rw.RUnlock() }
+	reader := rw.RLocker()
+	take(&mut reader)
 	var group sync.WaitGroup
 	group.Add(1)
 	group.Done()

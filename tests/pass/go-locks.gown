@@ -1,0 +1,44 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/mutex_test.go and rwmutex_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync"
+
+func roundtrip(lock &mut sync.Locker) {
+	lock.Lock()
+	lock.Unlock()
+}
+
+func use(mu &mut sync.Mutex) {
+	mu.Lock()
+	defer mu.Unlock()
+	if mu.TryLock() { println("held") }
+}
+
+func main() {
+	var m sync.Mutex
+	use(&mut m)
+	if !m.TryLock() { println("mutex"); return }
+	m.Unlock()
+	roundtrip(&mut m)
+	var rw sync.RWMutex
+	roundtrip(&mut rw)
+	rw.RLock()
+	if rw.TryLock() || !rw.TryRLock() { println("read"); return }
+	rw.RUnlock()
+	rw.RUnlock()
+	if !rw.TryLock() { println("write"); return }
+	if rw.TryLock() || rw.TryRLock() { println("exclusive"); return }
+	rw.Unlock()
+	reader := rw.RLocker()
+	roundtrip(&mut reader)
+	reader.Lock()
+	if rw.TryLock() || !rw.TryRLock() { println("read locker"); return }
+	rw.RUnlock()
+	reader.Unlock()
+	rw.Lock()
+	rw.Unlock()
+	println("ok")
+}

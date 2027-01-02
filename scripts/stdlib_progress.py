@@ -35,7 +35,10 @@ def referenced(probe, package):
     symbols = set(re.findall(r"\b" + pkg + r"\.(\w+)", code))
     require(aliases.keys() <= symbols, "missing call to a Gown adapter")
     covered = {aliases.get(name, name) for name in symbols}
-    for name, ty in re.findall(r"\bvar (\w+) " + pkg + r"\.(\w+)", code):
+    receivers = re.findall(r"\bvar (\w+) " + pkg + r"\.(\w+)", code)
+    # Interface receivers such as sync.Locker must be borrowed parameters.
+    receivers.extend(re.findall(r"\b(\w+)\s+&(?:mut\s+)?" + pkg + r"\.(\w+)", code))
+    for name, ty in receivers:
         methods = re.findall(r"\b" + re.escape(name) + r"\.(\w+)", code)
         covered.update(ty + "." + method for method in methods)
     return covered

@@ -692,6 +692,8 @@ enum Fact {
     // Explicit Add/Done balance only. A captured handle or another
     // mutable call can change it and invalidates this local fact.
     WaitCount(i64),
+    // -1 is exclusive, zero is free, positive values count read locks.
+    LockMode(i64),
     // A token represents aliases of a handle. Closure is permanent even
     // when other tasks change the queue. Readiness is never a static fact.
     Channel(Temp),
@@ -1990,6 +1992,46 @@ impl State {
         self.temps.insert(t, fact);
     }
 
+    // A local lock's mode is known only until a helper, interface or
+    // retained reference can change it. Never infer a TryLock result.
+    fn lock_step(
+        &self,
+        name: &str,
+        args: &[Argument],
+        loans: &[Option<Loan>],
+        at: Span,
+    ) -> Result<Option<(Slot, i64)>> {
+        let [Argument::Borrow(p,true,_)] = args else { return Ok(None) };
+        let slot = root(*p, loans).slot;
+        let Some(Fact::LockMode(mode)) = self.locals.get(&slot) else { return Ok(None) };
+        let next = match name {
+            "sync.Mutex.Lock" | "sync.RWMutex.Lock" if *mode == 0 => -1,
+            "sync.Mutex.Unlock" | "sync.RWMutex.Unlock" if *mode == -1 => 0,
+            "sync.RWMutex.RLock" if *mode >= 0 => mode + 1,
+            "sync.RWMutex.RUnlock" if *mode > 0 => mode - 1,
+            "sync.Mutex.Lock" | "sync.RWMutex.Lock" | "sync.RWMutex.RLock" => {
+                return Err(at
+                    .error(
+                        "E210",
+                        format!("{name} would block on a lock held by this task"),
+                    )
+                    .help("release the held lock before taking another lock mode"));
+            }
+            "sync.Mutex.Unlock" | "sync.RWMutex.Unlock" | "sync.RWMutex.RUnlock" => {
+                let required = if name.ends_with(".RUnlock") {
+                    "read"
+                } else {
+                    "exclusive"
+                };
+                return Err(at
+                    .error("E210", format!("{name} requires a held {required} lock"))
+                    .help("match Unlock with Lock and RUnlock with RLock"));
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some((slot, next)))
+    }
+
     fn wait_delta(
         &self,
         name: &str,
@@ -2019,6 +2061,10 @@ impl State {
                 if let Some(Fact::WaitCount(n)) = self.locals.get_mut(&slot) {
                     *n = n.saturating_add(delta);
                 }
+                return;
+            }
+            if let Ok(Some((slot, mode))) = self.lock_step(name, args, loans, inst.at) {
+                self.locals.insert(slot, Fact::LockMode(mode));
                 return;
             }
             if name == "sync.begin" {
@@ -2207,6 +2253,16 @@ impl State {
                 }
                 return;
             }
+            Action::Interface(_, source, _) => {
+                let owner = root(source, loans).slot;
+                if matches!(
+                    self.locals.get(&owner),
+                    Some(Fact::LockMode(_) | Fact::WaitCount(_))
+                ) {
+                    self.locals.remove(&owner);
+                }
+                return;
+            }
             Action::Bind(s, source, descriptor) => {
                 // A loop can bind a fresh token, field or subrange to the same slot.
                 self.forget_extent(s);
@@ -2239,6 +2295,7 @@ impl State {
                         }))
                     }
                     Ty::WaitGroup => Fact::WaitCount(0),
+                    Ty::Mutex | Ty::RwMutex => Fact::LockMode(0),
                     Ty::Channel(_) => NilChannel,
                     Ty::Map(_) => Fact::empty_map(),
                     Ty::Owners(..) | Ty::Buffer(_) | Ty::ByteBuffer | Ty::String => {
@@ -2805,6 +2862,7 @@ impl State {
                     }
                 }
             }
+            self.lock_step(name, args, loans, at)?;
             self.slice_edit(name, args, f, loans, at)?;
             if name == "strings.NewReplacer" {
                 if let [Argument::Value(x, _, pos)] = args.as_slice() {

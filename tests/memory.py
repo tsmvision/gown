@@ -129,6 +129,7 @@ CASES = [
     ("tests/pass/go-zonebounds.gown", "acquired=0 released=0 resized=0", False),
     ("tests/pass/go-zonefile.gown", "acquired=17 released=17 resized=5", False),
     ("tests/pass/go-tzdata.gown", "acquired=12 released=12 resized=11", False),
+    ("tests/pass/go-locks.gown", "acquired=2 released=2 resized=0", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
@@ -453,6 +454,7 @@ def check_parked_cleanup(work):
         ("tests/scheduler/early.gown", 4, ["42"]),
         ("tests/scheduler/afterfunc.gown", 7, ["ok"]),
         ("tests/pass/go-waitcount.gown", 5, ["ok"]),
+        ("tests/scheduler/locks.gown", 7, ["ok"]),
         ("tests/clock.gown", 10, ["7", "9", "10", "1", "11", "42", "8"]),
         ("examples/channel-transfer.gown", 4, ["65", "0"]),
         ("examples/wait-group.gown", 11, ["4", "48", "1"]),
@@ -479,7 +481,7 @@ def check_parked_cleanup(work):
             expected = output + [f"workers=0 acquired={allocations} released={allocations}"]
             if p.returncode or p.stdout.splitlines() != expected:
                 raise SystemExit(f"pooled {name} {opt}: expected {expected}, got {p}")
-    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, callback rearm 7/7, manual wait count 5/5, owner 4/4, canceled group 11/11")
+    print("pool O0/O2: early handoff 4/4, controlled clock 10/10, callback rearm 7/7, manual wait count 5/5, lock handoff 7/7, owner 4/4, canceled group 11/11")
 
 
 def check_workers(work):
@@ -506,6 +508,7 @@ def check_workers(work):
         (ROOT / "tests/group.gown", 2, 6),
         (ROOT / "tests/scheduler/afterfunc.gown", 4, 7),
         (ROOT / "tests/pass/go-waitcount.gown", 3, 5),
+        (ROOT / "tests/scheduler/locks.gown", 3, 7),
     ):
         code = subprocess.check_output([CLI, "emit-llvm", path, "--allocator", "external"],
                                        text=True, timeout=20)
@@ -534,6 +537,8 @@ def check_workers(work):
                     raise SystemExit(f"Wait must observe deferred output and buffer release at {opt}: {p}")
                 if path.name == "nested-capture.gown" and p.stdout.splitlines()[:-1] != ["42"]:
                     raise SystemExit(f"Nested worker lost its captured payload at {opt}: {p}")
+                if path.name == "locks.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
+                    raise SystemExit(f"lock handoff failed at {opt}: {p}")
                 if path.name == "go-waitcount.gown" and p.stdout.splitlines()[:-1] != ["ok"]:
                     raise SystemExit(f"manual wait count failed at {opt}: {p}")
                 if path.name == "afterfunc.gown" and p.stdout.splitlines()[:-1] != ["ok"]:

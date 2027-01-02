@@ -201,6 +201,10 @@ impl Builder<'_> {
         if !matches!(
             name.as_str(),
             "sync.WaitGroup.Done"
+                | "sync.Mutex.Unlock"
+                | "sync.RWMutex.Unlock"
+                | "sync.RWMutex.RUnlock"
+                | "sync.rlocker.Unlock"
                 | "time.Timer.Stop"
                 | "time.Ticker.Stop"
                 | "bufio.Writer.Flush"

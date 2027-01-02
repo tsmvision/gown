@@ -539,6 +539,14 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Exclusive locks and shared readers
+
+The [synchronization header](../compiler/gownc/src/llvm/sync.ll) allocates shared state on first use. A retained reference keeps it alive across a worker handoff or read adapter. The metadata gate uses acquire and release operations. Its holder never runs application code or waits for a user lock inside the gate.
+
+The [lock runtime](../compiler/gownc/src/llvm/mutex.ll) tracks the next writer ticket, the ticket being served and the holder count. Zero means free. A writer sets the count to −1. Each reader increments it. A pending writer prevents new readers from entering. Writers advance in ticket order. Waiting tasks release the gate, yield or pause, then recheck their condition. TryLock and TryRLock attempt the gate only once and can fail during contention, even before seeing the holder count. A failed try grants no access.
+
+Unlock can run on a different task. It checks the held mode and advances the writer queue or releases one reader. Shared state is freed on the last reference. The compiler checks known local modes and forgets them when a helper, retained handle or dynamic try could change the state. A shared lock cannot by itself justify transferring an ordinary borrow between tasks.
+
 ## Manual and automatic worker registration
 
 The [wait group runtime](../compiler/gownc/src/llvm/group.ll) lazily allocates one shared state on the first registration or worker capture. Its five words hold the reference count, lock, manual count, managed count and waiter count. A zero group, Add(0) and an empty Wait need no allocation. Workers capture a retained state pointer before publication. No pointer to an enclosing stack slot crosses the task boundary.

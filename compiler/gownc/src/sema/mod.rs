@@ -340,6 +340,9 @@ impl Table {
             Ty::SqlResult => Some("sql.Result"),
             Ty::Context => Some("context.Context"),
             Ty::WaitGroup => Some("sync.WaitGroup"),
+            Ty::Mutex => Some("sync.Mutex"),
+            Ty::RwMutex => Some("sync.RWMutex"),
+            Ty::ReadLocker => Some("sync.rlocker"),
             Ty::Row => Some("sql.Row"),
             Ty::Mux => Some("http.ServeMux"),
             Ty::Server => Some("http.Server"),
@@ -810,6 +813,9 @@ fn lower_declarations(
                         | Ty::Timer
                         | Ty::Ticker
                         | Ty::WaitGroup
+                        | Ty::Mutex
+                        | Ty::RwMutex
+                        | Ty::ReadLocker
                         | Ty::Location
                         | Ty::Instant
                 )
@@ -1138,6 +1144,9 @@ impl Builder<'_> {
             Ty::Context => "context.Context".into(),
             Ty::Cancel => "context.CancelFunc".into(),
             Ty::WaitGroup | Ty::GroupTicket => "sync.WaitGroup".into(),
+            Ty::Mutex => "sync.Mutex".into(),
+            Ty::RwMutex => "sync.RWMutex".into(),
+            Ty::ReadLocker => "sync.Locker".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
             Ty::Ticker => "time.Ticker".into(),
@@ -2835,6 +2844,14 @@ impl Builder<'_> {
                         "E205",
                         format!("a {} borrow cannot become a value", self.type_name(ty)),
                     ));
+                }
+                if matches!(ty, Ty::Mutex | Ty::RwMutex) {
+                    return Err(at
+                        .error(
+                            "E205",
+                            format!("a {} cannot be copied or moved", self.type_name(ty)),
+                        )
+                        .help("use the original lock or pass a mutable reference"));
                 }
                 if ty == Ty::WaitGroup {
                     return Err(at

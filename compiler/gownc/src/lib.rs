@@ -167,6 +167,9 @@ pub(crate) enum Ty {
     WaitGroup,
     // Internal last-release guard for one WaitGroup.Go invocation.
     GroupTicket,
+    Mutex,
+    RwMutex,
+    ReadLocker,
     Signal,
     Location,
     Instant,
@@ -517,6 +520,9 @@ impl Ty {
                 | Self::Ticker
                 | Self::WaitGroup
                 | Self::GroupTicket
+                | Self::Mutex
+                | Self::RwMutex
+                | Self::ReadLocker
                 | Self::String
                 | Self::OwnedRecord(..)
         )

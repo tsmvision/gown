@@ -78,6 +78,27 @@ impl Table {
         );
     }
     pub(super) fn sync_signatures(&mut self) {
+        self.types.insert("sync.Locker".into(), interfaces::LOCKER);
+        self.types.insert("sync.Mutex".into(), Ty::Mutex);
+        self.types.insert("sync.RWMutex".into(), Ty::RwMutex);
+        for (name, kind) in [
+            ("Mutex", Ty::Mutex),
+            ("RWMutex", Ty::RwMutex),
+            ("rlocker", Ty::ReadLocker),
+        ] {
+            let owner = (Mode::Unique, kind);
+            for method in ["Lock", "Unlock"] {
+                self.register(&format!("sync.{name}.{method}"), &[owner], &[]);
+            }
+            if kind != Ty::ReadLocker {
+                self.register(&format!("sync.{name}.TryLock"), &[owner], &[Ty::Bool]);
+            }
+        }
+        let rw = (Mode::Unique, Ty::RwMutex);
+        self.register("sync.RWMutex.RLock", &[rw], &[]);
+        self.register("sync.RWMutex.RUnlock", &[rw], &[]);
+        self.register("sync.RWMutex.TryRLock", &[rw], &[Ty::Bool]);
+        self.register("sync.RWMutex.RLocker", &[rw], &[Ty::ReadLocker]);
         self.types.insert("sync.WaitGroup".into(), Ty::WaitGroup);
         let owner = (Mode::Unique, Ty::WaitGroup);
         self.register("sync.WaitGroup.Add", &[owner, (Mode::Value, Ty::INT)], &[]);
@@ -427,7 +448,7 @@ impl Table {
                 return Ok((Mode::Unique, Ty::OffsetWriter));
             }
             if let Some(&ty @ Ty::Interface(id)) = self.types.get(qualified.as_ref()) {
-                if id < resources::IO_INTERFACES.len()
+                if (id < resources::IO_INTERFACES.len() || ty == interfaces::LOCKER)
                     && ty != Ty::READER_AT
                     && p.mode != Mode::Unique
                 {

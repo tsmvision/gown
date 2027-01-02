@@ -77,6 +77,9 @@ fn ty(t: Ty) -> String {
         | Ty::Ticker
         | Ty::WaitGroup
         | Ty::GroupTicket
+        | Ty::Mutex
+        | Ty::RwMutex
+        | Ty::ReadLocker
         | Ty::Request
         | Ty::Writer
         | Ty::Header
@@ -315,6 +318,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if let Ty::Owners(k, _) = kind {
         return format!("call void @owners.drop.{}(%buf {value})", owners::symbol(k));
+    }
+    if matches!(kind, Ty::Mutex | Ty::RwMutex | Ty::ReadLocker) {
+        return format!("call void @sync.release(ptr {value})");
     }
     if kind == Ty::GroupTicket {
         return format!("call void @group.finish(ptr {value})");
@@ -1039,12 +1045,19 @@ done:
     } else {
         "sched_yield"
     };
-    if uses(Ty::WaitGroup) {
+    let locks = uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
+    if uses(Ty::WaitGroup) || locks {
         if !channels {
             writeln!(header, "declare i32 @{yield_fn}()").unwrap();
         }
         let wait = if pool { "gown_task_pause" } else { yield_fn };
-        header.push_str(&include_str!("group.ll").replace("HOST_YIELD", wait));
+        header.push_str(&include_str!("sync.ll").replace("HOST_YIELD", wait));
+        if uses(Ty::WaitGroup) {
+            header.push_str(&include_str!("group.ll").replace("HOST_YIELD", wait));
+        }
+        if locks {
+            header.push_str(&include_str!("mutex.ll").replace("HOST_YIELD", wait));
+        }
     }
     if channels {
         let operations = if pool

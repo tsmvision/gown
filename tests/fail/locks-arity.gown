@@ -1,0 +1,9 @@
+package main
+
+import "sync"
+
+func main() {
+	var m sync.Mutex
+	var rw sync.RWMutex
+	rw.TryLock(1)
+}

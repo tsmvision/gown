@@ -6,6 +6,8 @@
 // See ../llvm/scheduler/LICENSE and PATENTS.
 use super::*;
 
+pub(super) const LOCKER: Ty = Ty::Interface(resources::IO_INTERFACES.len());
+
 pub(super) struct Spec {
     pub(super) name: String,
     methods: Vec<String>,
@@ -48,6 +50,22 @@ impl Table {
                     methods: methods.iter().map(|&m| m.into()).collect(),
                 });
             }
+            let methods = ["Lock", "Unlock"];
+            let id = self.interfaces.len();
+            debug_assert_eq!(Ty::Interface(id), LOCKER);
+            for (index, _) in methods.iter().enumerate() {
+                self.functions.insert(
+                    key(id, index),
+                    Signature {
+                        args: vec![(Mode::Unique, LOCKER)],
+                        ret: vec![],
+                    },
+                );
+            }
+            self.interfaces.push(Spec {
+                name: "sync.Locker".into(),
+                methods: methods.iter().map(|&m| m.into()).collect(),
+            });
         }
         self.interface_base = self.interfaces.len();
         // Register all names before resolving any method parameter.
@@ -157,6 +175,9 @@ impl Builder<'_> {
                 ty,
                 Ty::Interface(_)
                     | Ty::Timer
+                    | Ty::Mutex
+                    | Ty::RwMutex
+                    | Ty::ReadLocker
                     | Ty::Ticker
                     | Ty::Instant
                     | Ty::Location

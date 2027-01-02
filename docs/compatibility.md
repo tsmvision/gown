@@ -130,6 +130,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Zero divisors | — | [division](../examples/division.gown) | [divide-zero](../tests/fail/divide-zero.gown) | E107 |
 | Mutable parameters | — | [counter](../examples/counter.gown) | [missing-mut](../tests/fail/missing-mut.gown) | E203 |
 | Close protocol | — | [channels](../examples/channels.gown) | [channel-closed](../tests/fail/channel-closed.gown) | E208 |
+| Lock state | — | [locks](../tests/pass/go-locks.gown) | [locks-unlocked](../tests/fail/locks-unlocked.gown) | E210 |
 | Profile limits | — | [hello](../examples/hello.gown) | [core-host](../tests/fail/core-host.gown) | E302 |
 | Detached calls | — | [cancel](../examples/cancel.gown) | [go-cancel](../tests/fail/go-cancel.gown) | E303 |
 | Scoped raw access (go1.27.5) | UnsafeBlock RawAddress | [raw-word](../tests/pass/raw-word.gown) | [raw-outside](../tests/fail/raw-outside.gown) | E304 |
