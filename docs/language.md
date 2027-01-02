@@ -1869,6 +1869,31 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Reading a JPEG header
+
+Use `jpeg.DecodeConfig(&mut r)` with an io.Reader. The call reads frame dimensions and the color model without allocating pixels.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/hex"
+    "image/jpeg"
+)
+
+func main() {
+    data, bad := hex.DecodeString("ffd8ffe000074a46494600ffc0000b080011002101012200")
+    if bad != nil { return }
+    src := bytes.NewReader(data)
+    cfg, err := jpeg.DecodeConfig(&mut src)
+    if err != nil { return }
+    println(cfg.ColorModel)
+}
+```
+
+This header prints `Gray`. The other model names are YCbCr, RGBA and CMYK. The decoder accepts 8-bit baseline, extended sequential and progressive frame headers. It checks component identifiers, table selectors and sampling factors. A JFIF header can return the configuration at the frame marker. Other streams may require the start of a scan. A valid header alone cannot establish that the compressed image is complete. Use a fresh reader from the beginning for a full decode.
+
 ## Writing GIF files
 
 Use `gif.Encode(&mut dst, img, opts)` for a borrowed image.Image. The destination implements io.Writer. Choose the number of colors in a gif.Options value. A zero value selects 256 colors.

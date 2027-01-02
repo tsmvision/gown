@@ -198,6 +198,7 @@ const PACKAGES: &[Entry] = &[
             "image/gif/encode.gown"
         ),
     ),
+    ("image/jpeg", source!("image/jpeg/reader.gown")),
     (
         "image/png",
         source!(

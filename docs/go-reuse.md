@@ -364,6 +364,12 @@ The [Go test pairs and corrupt inputs](https://github.com/golang/go/blob/2fffba7
 
 Go's [Base32](https://github.com/golang/go/blob/go1.27.5/src/encoding/base32/base32.go) and [Base64](https://github.com/golang/go/blob/go1.27.5/src/encoding/base64/base64.go) implementations supply the write boundaries, final flush, refill sizes, padding and error order. The shared [writer](../src/internal/block-encoder.gown) and [reader](../src/internal/block-reader.gown) adapt those operations to borrowed endpoints. A [single adapter layout](../compiler/gownc/src/llvm/block-stream.ll) keeps the selected alphabet and buffers alive for the same scope as the loan. [Base32](../src/encoding/base32/stream.gown) delivers a saved error with the last buffered output. [Base64](../src/encoding/base64/stream.gown) also handles short unpadded tails. Zero-length requests do no work. The shared reader rejects invalid counts and stops after 100 empty reads without an error. A short write with no error returns io.ErrShortWrite.
 
+## JPEG frame headers in go1.27.5
+
+[The header decoder](../src/image/jpeg/reader.gown) adapts [reader.go](https://github.com/golang/go/blob/go1.27.5/src/image/jpeg/reader.go). Preserve the supported frame types, component and selector checks, JFIF stop condition, Adobe APP14 transform and RGB component identifiers. Use a short-lived bufio.Reader, an owned component table and the existing image.Config. A zero byte after a single marker prefix counts as stuffed data. A zero byte after repeated fill bytes is rejected.
+
+[The fixture](../tests/pass/go-jpeg.gown) and [comparison](standard-library.md#reproduce-the-jpeg-header-comparison) adapt [reader_test.go](https://github.com/golang/go/blob/go1.27.5/src/image/jpeg/reader_test.go) and exercise the pinned JPEG files. They retain the source notices with the [license](../src/slices/LICENSE) and [patent grant](../src/slices/PATENTS).
+
 ## GIF writing in go1.27.5
 
 [The frame writer](../src/image/gif/writer.gown) and [public operations](../src/image/gif/encode.gown) adapt [writer.go](https://github.com/golang/go/blob/go1.27.5/src/image/gif/writer.go). Keep power-of-two palette padding, transparent-index comparison, the NETSCAPE2.0 repeat extension, LSB-first LZW and 255-byte sub-blocks. Use explicit EncodePaletted to preserve existing indices and a value Options for Plan 9 quantization. Gown validates nonempty frame bounds, index storage, delay, repeat count and disposal ranges before narrowing. The generic interface currently uses Floyd–Steinberg without custom quantizer or drawer fields.

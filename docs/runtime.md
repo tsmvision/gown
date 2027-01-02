@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## JPEG metadata
+
+[The JPEG configuration reader](../src/image/jpeg/reader.gown) wraps a temporary exclusive loan in a buffered reader. A 512-byte scratch buffer reads short headers and skips larger segments in pieces. The decoder stores at most four component descriptors. No destination pixels or coefficient arrays are needed. The returned image.Config owns its model name and survives the input.
+
 ## GIF output storage
 
 [EncodeAll](../src/image/gif/encode.gown) checks all frames before writing the screen header. Global and local palettes are padded with black. [The block writer](../src/image/gif/writer.gown) compresses one frame at a time, skips row padding and splits the bytes into GIF sub-blocks. Generic Encode builds a separate indexed image, while EncodePaletted reads an existing palette through a shared reference. All writes use an exclusive destination. A short write or stream error can leave partial output.

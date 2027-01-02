@@ -1,0 +1,47 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"image/jpeg"
+)
+
+func check(s, want &string) {
+	buf, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture") }
+	r := bytes.NewReader(buf)
+	c, err := jpeg.DecodeConfig(&mut r)
+	if want == "" {
+		if err == nil || c.Height != 0 || c.Width != 0 || c.ColorModel != "" { println("invalid") }
+		return
+	}
+	if err != nil || c.Width != 33 || c.Height != 17 || c.ColorModel != want { println("header") }
+}
+
+func main() {
+	check("ffd8ffc00011080011002103012200021101031101ffda0002", "YCbCr")
+	check("ffd8ffe000074a46494600ffc00011080011002103012200021101031101", "YCbCr")
+	check("ffd8ffc10011080011002103521100471101421101ffda0002", "RGBA")
+	check("ffd8ffe000074a46494600ffc10011080011002103521100471101421101", "YCbCr")
+	check("ffd8ffee000e41646f626500640000000000ffc00011080011002103012200021101031101ffda0002", "RGBA")
+	check("ffd8ffc0000b080011002101012200ffda0002", "Gray")
+	check("ffd8ffc20014080011002104012200021101031101042200ffda0002", "CMYK")
+	check("ffd8ff00ffd4ffc00011080011002103012200021101031101ffda0002", "YCbCr")
+	check("", "")
+	check("ffd8", "")
+	check("ffd8ffda0002", "")
+	check("ffd8ffc00011080011002103012200021101031101", "")
+	check("ffd8ffc00011080011002103012200021101031101ffc00011080011002103012200021101031101ffda0002", "")
+	check("ffd8ffc00011080011002103012200021101031101ffda0001", "")
+	check("ffd8ffc000110c0011002103012200021101031101ffda0002", "")
+	check("ffd8ffc00011080011002103013200021101031101ffda0002", "")
+	check("ffd8ffc00011080011002103012200011101031101ffda0002", "")
+	check("ffd8ffc00011080011002103012200021104031101ffda0002", "")
+	check("ffd8ffff00ffc00011080011002103012200021101031101ffda0002", "")
+	check("ffd8ffc20014080011002104012200021101031101041100ffda0002", "")
+	println("ok")
+}

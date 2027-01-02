@@ -366,6 +366,10 @@ Step 09 adds [GIF sequences](language.md#reading-all-gif-frames) within the 80 d
 
 Step 09 adds [GIF writing](language.md#writing-gif-files) within the 80 development imports. Go read all 181 files at each optimization level, matching 1,141 frames, 234,885 pixels and the complete byte streams. Both reader comparisons passed again. Local compiler, sanitizer, installed library, native, lint, manual and 13 four-command rejection checks passed with 152 acquisitions released. Next, port JPEG header decoding, then Huffman scans, pixel reconstruction and writing. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 314](https://github.com/tsmvision/gown/actions/runs/53264767089) at `543c66e` started Windows and Ubuntu checks for GIF output with macOS queued. Windows has passed [PNG decoding](https://github.com/tsmvision/gown/actions/runs/53262469216). Runs [304](https://github.com/tsmvision/gown/actions/runs/53258626662) and [305](https://github.com/tsmvision/gown/actions/runs/53258804533) await macOS installation after passing the other two installations. [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) remains the last full pass for 73 paths.
+
+Step 09 adds [JPEG configuration](language.md#reading-a-jpeg-header) for 81 development paths. A repeated marker fill byte before a stuffed zero now triggers the upstream rejection. The 30 pinned and 631 generated inputs matched 3,787 bytes at O0 and O2. The fixture balanced 105 acquisitions. Local compiler, native, sanitizer, installed source, lint, manual and 12 four-command rejection checks passed. Continue with JPEG block transforms, Huffman scans, pixel reconstruction and writing. Homebrew remains at `44d0b33` with 45 imports.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

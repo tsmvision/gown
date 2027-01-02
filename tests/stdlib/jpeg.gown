@@ -1,0 +1,42 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image/jpeg"
+	"os"
+)
+
+func record(out &mut bytes.Buffer, value int) {
+	out.WriteByte((value>>24)&255)
+	out.WriteByte((value>>16)&255)
+	out.WriteByte((value>>8)&255)
+	out.WriteByte(value&255)
+}
+
+func analyze(out &mut bytes.Buffer, raw &[]byte) {
+	r := bytes.NewReader(raw)
+	cfg, err := jpeg.DecodeConfig(&mut r)
+	if err != nil { out.WriteByte(0); return }
+	out.WriteByte(1)
+	record(out, cfg.Width)
+	record(out, cfg.Height)
+	out.WriteString(cfg.ColorModel)
+}
+
+func main() {
+	input, err := os.ReadFile("target/stdlib-research/jpeg/cases.bin")
+	if err != nil { println("read"); return }
+	var out bytes.Buffer
+	for pos := 0; pos < len(input); {
+		n := int(binary.BigEndian.Uint32(input[pos:]))
+		pos += 4
+		analyze(&mut out, input[pos:pos+n])
+		pos += n
+	}
+	if os.WriteFile("target/stdlib-research/jpeg/result.bin", out.Bytes(), 384) != nil { println("write") }
+}

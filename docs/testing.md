@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## JPEG header checks
+
+[The configuration fixture](../tests/pass/go-jpeg.gown) checks JFIF and Adobe selection, repeated identifiers, unsupported precision, short segments, bad sampling factors, fill bytes and missing scans. Expect 105 acquisitions and releases. [Compiler cases](../compiler/gownc/tests/jpeg.rs) cover allocation, reader lifetimes and 12 invalid programs. Run the [Go comparison](standard-library.md#reproduce-the-jpeg-header-comparison) for changes to marker and component handling.
+
 ## GIF output checks
 
 [The fixture](../tests/pass/go-gifencode.gown) checks global table reuse, delays, short writes and seven injected writer failures, frame offset translation, invalid storage, bad frame counts and a generic conversion. Expect 152 acquisitions, 152 releases and six resizes. [Compiler tests](../compiler/gownc/tests/gifencode.rs) include 13 invalid programs. Reproduce the [writer comparison](standard-library.md#reproduce-the-gif-writing-comparison) after changes to palette quantization, dithering or LZW.

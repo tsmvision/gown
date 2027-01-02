@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/jpeg"
+)
+
+func main() {
+	data := []byte{255, 216}
+	r := bytes.NewReader(data)
+	v := &mut r
+	go func() { jpeg.DecodeConfig(v) }()
+}

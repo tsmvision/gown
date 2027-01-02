@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/jpeg"
+)
+
+func main() {
+	data := []byte{255, 216}
+	r := bytes.NewReader(data)
+	cfg, err := jpeg.DecodeConfig(&mut r)
+	next := cfg
+	println(cfg.Width)
+}

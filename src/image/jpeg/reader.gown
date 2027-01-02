@@ -1,0 +1,223 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/jpeg/reader.go.
+// See src/slices/LICENSE and PATENTS.
+package jpeg
+
+import (
+	"bufio"
+	"encoding/binary"
+	"errors"
+	"image"
+	"io"
+)
+
+const (
+	sof0 = 192
+	sof1 = 193
+	sof2 = 194
+	dht = 196
+	rst0 = 208
+	rst7 = 215
+	soi = 216
+	eoi = 217
+	sos = 218
+	dqt = 219
+	dri = 221
+	app0 = 224
+	app14 = 238
+	app15 = 239
+	comment = 254
+)
+
+type decoder struct {
+	width int
+	height int
+	count int
+	maxH int
+	maxV int
+	frame int
+	jfif int
+	adobe int
+	// Four integers per component: identifier, horizontal and vertical
+	// sampling factors, and quantization table index.
+	info []int
+}
+
+func exact(src &mut io.Reader, buf &mut []byte) error {
+	_, err := io.ReadFull(src, buf)
+	if errors.Is(err, io.EOF) { return io.ErrUnexpectedEOF }
+	return err
+}
+
+func readByte(src &mut io.Reader, tmp &mut []byte) (int, error) {
+	err := exact(src, &mut tmp[:1])
+	return tmp[0], err
+}
+
+func start(d &mut decoder, src &mut io.Reader, tmp &mut []byte) error {
+	err := exact(src, &mut tmp[:2])
+	if err != nil { return err }
+	if tmp[0] != 255 || tmp[1] != soi { return errors.New("invalid JPEG format: missing SOI marker") }
+	d.adobe = -1
+	return nil
+}
+
+// Discard stray bytes and restart markers between segments. A stuffed
+// zero immediately following 0xff also occurs after entropy data.
+func nextMarker(src &mut io.Reader, tmp &mut []byte) (int, error) {
+	code := 0
+	for code == 0 || (code >= rst0 && code <= rst7) {
+		v, err := readByte(src, tmp)
+		if err != nil { return 0, err }
+		for v != 255 {
+			ch, bad := readByte(src, tmp)
+			if bad != nil { return 0, bad }
+			v = ch
+		}
+		fill := 0
+		for v == 255 {
+			ch, bad := readByte(src, tmp)
+			if bad != nil { return 0, bad }
+			v = ch
+			fill++
+		}
+		if fill > 1 && v == 0 { return 0, errors.New("invalid JPEG format: unknown marker") }
+		code = v
+	}
+	return code, nil
+}
+
+func length(src &mut io.Reader, tmp &mut []byte) (int, error) {
+	err := exact(src, &mut tmp[:2])
+	if err != nil { return 0, err }
+	n := int(binary.BigEndian.Uint16(tmp))-2
+	if n < 0 { return 0, errors.New("invalid JPEG format: short segment length") }
+	return n, nil
+}
+
+func skip(src &mut io.Reader, tmp &mut []byte, n int) error {
+	for n > 0 {
+		k := n
+		if k > len(tmp) { k = len(tmp) }
+		err := exact(src, &mut tmp[:k])
+		if err != nil { return err }
+		n -= k
+	}
+	return nil
+}
+
+func processSOF(d &mut decoder, code int, seg &[]byte) error {
+	if d.count != 0 { return errors.New("invalid JPEG format: multiple SOF markers") }
+	n := len(seg)
+	if n != 9 && n != 15 && n != 18 { return errors.New("unsupported JPEG feature: number of components") }
+	if seg[0] != 8 { return errors.New("unsupported JPEG feature: precision") }
+	count := (n-6)/3
+	if seg[5] != count { return errors.New("invalid JPEG format: SOF has wrong length") }
+	d.frame = code
+	d.height = int(binary.BigEndian.Uint16(seg[1:]))
+	d.width = int(binary.BigEndian.Uint16(seg[3:]))
+	d.count = count
+	info := make([]int, 4*count)
+	for i := 0; i < count; i++ {
+		id := seg[6+3*i]
+		hv := seg[7+3*i]
+		tq := seg[8+3*i]
+		for j := 0; j < i; j++ {
+			if id == info[4*j] { return errors.New("invalid JPEG format: repeated component identifier") }
+		}
+		if tq > 3 { return errors.New("invalid JPEG format: bad Tq value") }
+		h := hv>>4
+		v := hv&15
+		if h < 1 || h > 4 || v < 1 || v > 4 {
+			return errors.New("invalid JPEG format: luma/chroma subsampling ratio")
+		}
+		if h == 3 || v == 3 { return errors.New("unsupported JPEG feature: luma/chroma subsampling ratio") }
+		if count == 1 { h = 1; v = 1 }
+		if count == 4 {
+			if (i == 0 && hv != 17 && hv != 34) || ((i == 1 || i == 2) && hv != 17) ||
+				(i == 3 && (info[1] != h || info[2] != v)) {
+				return errors.New("unsupported JPEG feature: luma/chroma subsampling ratio")
+			}
+		}
+		if d.maxH < h { d.maxH = h }
+		if d.maxV < v { d.maxV = v }
+		info[4*i] = id
+		info[4*i+1] = h
+		info[4*i+2] = v
+		info[4*i+3] = tq
+	}
+	for i := 0; i < count; i++ {
+		if d.maxH%info[4*i+1] != 0 || d.maxV%info[4*i+2] != 0 {
+			return errors.New("unsupported JPEG feature: luma/chroma subsampling ratio")
+		}
+	}
+	d.info = info
+	return nil
+}
+
+func metadata(d &mut decoder, src &mut io.Reader, tmp &mut []byte, code, n int) error {
+	if code >= sof0 && code <= sof2 {
+		if n > 18 { return errors.New("unsupported JPEG feature: number of components") }
+		err := exact(src, &mut tmp[:n])
+		if err != nil { return err }
+		return processSOF(d, code, tmp[:n])
+	}
+	if code == app0 && n >= 5 {
+		err := exact(src, &mut tmp[:5])
+		if err != nil { return err }
+		n -= 5
+		d.jfif = 0
+		if tmp[0] == 74 && tmp[1] == 70 && tmp[2] == 73 && tmp[3] == 70 && tmp[4] == 0 { d.jfif = 1 }
+	} else if code == app14 && n >= 12 {
+		err := exact(src, &mut tmp[:12])
+		if err != nil { return err }
+		n -= 12
+		if tmp[0] == 65 && tmp[1] == 100 && tmp[2] == 111 && tmp[3] == 98 && tmp[4] == 101 {
+			d.adobe = tmp[11]
+		}
+	} else if (code < app0 || code > app15) && code != comment &&
+		code != dqt && code != dht && code != dri {
+		if code < sof0 { return errors.New("invalid JPEG format: unknown marker") }
+		return errors.New("unsupported JPEG feature: unknown marker")
+	}
+	return skip(src, tmp, n)
+}
+
+func isRGB(d &decoder) bool {
+	if d.jfif != 0 { return false }
+	if d.adobe == 0 { return true }
+	info := &d.info
+	return info[0] == 82 && info[4] == 71 && info[8] == 66
+}
+
+func config(d &decoder) (image.Config, error) {
+	if d.count == 0 { return image.Config{}, errors.New("invalid JPEG format: missing SOF marker") }
+	name := "YCbCr"
+	if d.count == 1 { name = "Gray" } else if d.count == 4 { name = "CMYK" } else if isRGB(d) { name = "RGBA" }
+	return image.Config{Width: d.width, Height: d.height, ColorModel: name}, nil
+}
+
+func decodeConfig(src &mut io.Reader) (image.Config, error) {
+	var d decoder
+	tmp := make([]byte, 512)
+	err := start(&mut d, src, &mut tmp)
+	if err != nil { return image.Config{}, err }
+	for {
+		code, bad := nextMarker(src, &mut tmp)
+		if bad != nil { return image.Config{}, bad }
+		if code == eoi { return image.Config{}, errors.New("invalid JPEG format: missing SOS marker") }
+		n, problem := length(src, &mut tmp)
+		if problem != nil { return image.Config{}, problem }
+		if code == sos { break }
+		err = metadata(&mut d, src, &mut tmp, code, n)
+		if err != nil { return image.Config{}, err }
+		if d.jfif != 0 && code >= sof0 && code <= sof2 { break }
+	}
+	return config(d)
+}
+
+func DecodeConfig(src &mut io.Reader) (image.Config, error) {
+	r := bufio.NewReader(src)
+	return decodeConfig(&mut r)
+}
