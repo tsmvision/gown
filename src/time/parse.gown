@@ -66,34 +66,33 @@ func explicitFraction(layout &string, at int) bool {
 	return false
 }
 
-func numericZone(value &string, at, kind, width int) (int, int) {
-	if len(value)-at < width || (value[at] != 43 && value[at] != 45) { return 0, -1 }
+func numericZone(value &string, at, kind, width int) (int, int, int) {
+	if len(value)-at < width { return 0, -1, badOffset }
+	if hasColon(kind) && value[at+3] != 58 { return 0, -1, badOffset }
+	if hasColon(kind) && hasSeconds(kind) && value[at+6] != 58 { return 0, -1, badOffset }
 	hour, next := getnum(value, at+1, 2, 2)
-	if hour < 0 || hour > 24 { return 0, -1 }
+	if hour < 0 { return 0, -1, badOffset }
 	minute := 0
 	second := 0
-	if hasColon(kind) {
-		if value[next] != 58 { return 0, -1 }
-		next++
-	}
+	if hasColon(kind) { next++ }
 	if kind != shortZone && kind != isoShort {
 		m, end := getnum(value, next, 2, 2)
-		if m < 0 || m > 60 { return 0, -1 }
 		minute = m
 		next = end
 	}
-	if hasSeconds(kind) {
-		if hasColon(kind) {
-			if value[next] != 58 { return 0, -1 }
-			next++
-		}
+	if hasSeconds(kind) && minute >= 0 {
+		if hasColon(kind) { next++ }
 		s, _ := getnum(value, next, 2, 2)
-		if s < 0 || s > 60 { return 0, -1 }
 		second = s
 	}
+	// The final out-of-range component has priority over a malformed sign.
+	if second > 60 { return 0, at+width, offsetSecondRange }
+	if minute > 60 { return 0, at+width, offsetMinuteRange }
+	if hour > 24 { return 0, at+width, offsetHourRange }
+	if minute < 0 || second < 0 || (value[at] != 43 && value[at] != 45) { return 0, -1, badOffset }
 	offset := (hour*60+minute)*60+second
 	if value[at] == 45 { offset = -offset }
-	return offset, at+width
+	return offset, at+width, 0
 }
 
 func namedZone(value &string, at int) (int, int, int) {
@@ -187,15 +186,16 @@ func finishTime(t Time, offset, zone int, numeric bool, local Location) Time {
 }
 
 func Parse(layout, value &string) (Time, error) {
-	return parseIn(layout, value, buildLocation(0, 0), buildLocation(0, -1))
+	t, _, _, _, _, err := parseIn(layout, value, buildLocation(0, 0), buildLocation(0, -1))
+	return t, err
 }
 
 func ParseInLocation(layout, value &string, loc Location) (Time, error) {
-	return parseIn(layout, value, loc, loc)
+	t, _, _, _, _, err := parseIn(layout, value, loc, loc)
+	return t, err
 }
 
-func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
-	var zero Time
+func parseIn(layout, value &string, defaultLoc, local Location) (Time, int, int, int, int, error) {
 	year := 0
 	month := -1
 	day := -1
@@ -213,20 +213,37 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 	pos := 0
 	i := 0
 	for i < len(layout) {
+		// Go reports the full literal prefix, even after matching part of it.
+		start := i
 		kind, width := token(layout, i)
+		if kind == plain {
+			for i < len(layout) {
+				code, _ := token(layout, i)
+				if code != plain { break }
+				i++
+			}
+			for j := start; j < i; j++ {
+				if layout[j] == 32 {
+					if pos < len(value) && value[pos] != 32 {
+						return parseFailure(start, i, pos, layoutMismatch)
+					}
+					for pos < len(value) && value[pos] == 32 { pos++ }
+					for j+1 < i && layout[j+1] == 32 { j++ }
+				} else {
+					if pos >= len(value) || value[pos] != layout[j] {
+						return parseFailure(start, i, pos, layoutMismatch)
+					}
+					pos++
+				}
+			}
+			continue
+		}
+		hold := pos
 		i = i + width
 		switch kind {
-		case plain:
-			c := layout[i-1]
-			if pos >= len(value) || value[pos] != c { return zero, errors.New("time: cannot match layout") }
-			pos++
-			if c == 32 {
-				for i < len(layout) && layout[i] == 32 { i++ }
-				for pos < len(value) && value[pos] == 32 { pos++ }
-			}
 		case shortYear, longYear:
 			y, next := getnum(value, pos, width, width)
-			if y < 0 { return zero, errors.New("time: invalid year") }
+			if y < 0 { return parseFailure(start, i, hold, badYear) }
 			pos = next
 			year = y
 			if kind == shortYear {
@@ -234,7 +251,7 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 			}
 		case shortMonth, longMonth, shortWeekday, longWeekday:
 			word, next := lookup(value, pos, kind)
-			if word < 0 { return zero, errors.New("time: invalid month or weekday") }
+			if word < 0 { return parseFailure(start, i, hold, badWord) }
 			pos = next
 			if word <= 12 { month = word }
 		case upperPM, lowerPM:
@@ -242,12 +259,12 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 				pm = true
 			} else if kind == upperPM && starts(value, pos, "AM") || kind == lowerPM && starts(value, pos, "am") {
 				am = true
-			} else { return zero, errors.New("time: invalid AM or PM") }
+			} else { return parseFailure(start, i, hold, badPeriod) }
 			pos = pos + 2
 		case zoneName:
 			name, next, east := namedZone(value, pos)
 			if !numeric { offset = east }
-			if next < 0 { return zero, errors.New("time: invalid time zone") }
+			if next < 0 { return parseFailure(start, i, hold, badZoneName) }
 			if name == 0 { utc = true }
 			zone = name
 			pos = next
@@ -256,8 +273,9 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 				utc = true
 				pos++
 			} else {
-				east, next := numericZone(value, pos, kind, width)
-				if next < 0 { return zero, errors.New("time: invalid zone offset") }
+				east, next, reason := numericZone(value, pos, kind, width)
+				if next < 0 { return parseFailure(start, i, hold, badOffset) }
+				if reason != 0 { return parseFailure(start, i, next, reason) }
 				// The pinned layout parser reserves -1 as the unset offset.
 				numeric = east != -1
 				offset = east
@@ -266,7 +284,7 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 			}
 		case zeroFraction:
 			part, next := parseNanoseconds(value, pos, width)
-			if part < 0 { return zero, errors.New("time: fractional second out of range") }
+			if part < 0 { return parseFailure(start, i, hold, badFraction) }
 			ns = part
 			pos = next
 		case trimFraction:
@@ -282,7 +300,7 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 				for j := 0; j < 2 && starts(value, pos, " "); j++ { pos++ }
 			}
 			ordinal, next := getnum(value, pos, need, 3)
-			if ordinal < 1 { return zero, errors.New("time: day-of-year out of range") }
+			if ordinal < 0 { return parseFailure(start, i, hold, badDigits) }
 			yday = ordinal
 			pos = next
 		default:
@@ -290,44 +308,43 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 			if kind == zeroMonth || kind == zeroDay || kind == zeroHour || kind == zeroMinute || kind == zeroSecond { need = 2 }
 			if kind == underDay && starts(value, pos, " ") { pos++ }
 			n, next := getnum(value, pos, need, 2)
-			if n < 0 { return zero, errors.New("time: missing digits") }
+			if n < 0 { return parseFailure(start, i, hold, badDigits) }
 			pos = next
 			switch kind {
 			case numMonth, zeroMonth:
-				if n < 1 || n > 12 { return zero, errors.New("time: month out of range") }
+				if n < 1 || n > 12 { return parseFailure(start, i, pos, monthRange) }
 				month = n
 			case numDay, zeroDay, underDay:
-				if n > 31 { return zero, errors.New("time: day out of range") }
 				day = n
 			case hour24, hour12, zeroHour:
-				if n >= 24 || kind != hour24 && n > 12 { return zero, errors.New("time: hour out of range") }
+				if n >= 24 || kind != hour24 && n > 12 { return parseFailure(start, i, pos, hourRange) }
 				hour = n
 			case numMinute, zeroMinute:
-				if n >= 60 { return zero, errors.New("time: minute out of range") }
+				if n >= 60 { return parseFailure(start, i, pos, minuteRange) }
 				minute = n
 			case numSecond, zeroSecond:
-				if n >= 60 { return zero, errors.New("time: second out of range") }
+				if n >= 60 { return parseFailure(start, i, pos, secondRange) }
 				second = n
 				if fractionStart(value, pos) && !explicitFraction(layout, i) {
 					part, end := parseNanoseconds(value, pos, 0)
-					if part < 0 { return zero, errors.New("time: fractional second out of range") }
+					if part < 0 { return parseFailure(start, i, hold, badFraction) }
 					ns = part
 					pos = end
 				}
 			}
 		}
 	}
-	if pos != len(value) { return zero, errors.New("time: extra text") }
+	if pos != len(value) { return parseFailure(i, i, pos, extraInput) }
 	if pm && hour < 12 { hour = hour + 12 } else if am && hour == 12 { hour = 0 }
 	if yday != -1 {
-		if yday > 366 || (yday == 366 && !leap(year)) {
-			return zero, errors.New("time: day-of-year out of range")
+		if yday == 0 || yday > 366 || (yday == 366 && !leap(year)) {
+			return parseFailure(i, i, pos, ordinalRange)
 		}
 		m := 1
 		for m < 12 && yday > daysBefore(year, m+1) { m++ }
 		d := yday-daysBefore(year, m)
-		if month != -1 && month != m { return zero, errors.New("time: day-of-year does not match month") }
-		if day != -1 && day != d { return zero, errors.New("time: day-of-year does not match day") }
+		if month != -1 && month != m { return parseFailure(i, i, pos, ordinalMonth) }
+		if day != -1 && day != d { return parseFailure(i, i, pos, ordinalDay) }
 		month = m
 		day = d
 	}
@@ -335,11 +352,11 @@ func parseIn(layout, value &string, defaultLoc, local Location) (Time, error) {
 	if day == -1 { day = 1 }
 	last := 31
 	if month < 12 { last = daysBefore(year, month+1)-daysBefore(year, month) }
-	if day < 1 || day > last { return zero, errors.New("time: day out of range") }
-	if utc { return calendar(year, month, day, hour, minute, second, ns, 0, 0), nil }
+	if day < 1 || day > last { return parseFailure(i, i, pos, dayRange) }
+	if utc { return calendar(year, month, day, hour, minute, second, ns, 0, 0), 0, 0, 0, 0, nil }
 	if !numeric && zone == 0 {
-		return Date(year, month, day, hour, minute, second, ns, defaultLoc), nil
+		return Date(year, month, day, hour, minute, second, ns, defaultLoc), 0, 0, 0, 0, nil
 	}
 	t := calendar(year, month, day, hour, minute, second, ns, 0, 0)
-	return finishTime(t, offset, zone, numeric, local), nil
+	return finishTime(t, offset, zone, numeric, local), 0, 0, 0, 0, nil
 }

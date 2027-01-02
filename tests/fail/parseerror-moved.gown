@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	var issue time.ParseError
+	copy := issue
+	println(issue.Error())
+}

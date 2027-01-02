@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	var issue time.ParseError
+	text := &issue.Value
+	issue.Value = "changed"
+	println(len(text))
+}

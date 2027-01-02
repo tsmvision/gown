@@ -333,6 +333,12 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Timestamp parse failure checks
+
+Run the [detailed error comparison](standard-library.md#reproduce-the-parse-error-comparison) and the ordinary layout, location and wire comparisons. The [desktop fixture](../tests/pass/go-parseerror.gown) retains the result after replacing both inputs and uses 65 allocations, 65 releases and 44 resizes. The [compiler tests](../compiler/gownc/tests/parseerror.rs) verify two package orders, alias handling, nested ParseError records and a single parser body. Ten rejected programs cover fields, arity, wrong results, visibility, moves and a live field borrow.
+
+For the separate record support audit, `type Entry struct { When time.Time }` currently fails with E102. Keep it separate from public-name measurements. Time is a compiler-defined six-word value and the nested type check currently expects ordinary records.
+
 ## Duration arithmetic checks
 
 Run the [calculation comparison](standard-library.md#reproduce-the-duration-calculation-comparison) under UTC, New York and Seoul. The [native fixture](../tests/pass/go-timecalc.gown) uses 15 allocations, 15 releases and 19 resizes. The [compiler tests](../compiler/gownc/tests/timecalc.rs) cover aliases, result lifetime and profiles. Eight negative programs check arity, argument and result types, a private helper and an exclusive borrow conflict before code generation.

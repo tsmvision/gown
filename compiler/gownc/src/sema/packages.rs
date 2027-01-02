@@ -182,6 +182,7 @@ impl Table {
                         "time/zone.gown",
                         "time/layout.gown",
                         "time/parse.gown",
+                        "time/fault.gown",
                         "time/format.gown",
                     )
                 }

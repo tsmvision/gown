@@ -4117,6 +4117,25 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Inspecting timestamp parse errors
+
+`time.Parse` and `time.ParseInLocation` keep their two results, a timestamp and a copyable error. Use `time.ParseDetailed(layout, value)` or `time.ParseInLocationDetailed(layout, value, loc)` when the failure must retain text. They return `(time.Time, time.ParseError, error)`. Check the last result first.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    _, detail, err := time.ParseDetailed(time.DateOnly, "2024-13-11")
+    if err != nil { println(detail.Error()) }
+}
+```
+
+This prints `parsing time "2024-13-11": month out of range`. The error record owns `Layout`, `Value`, `LayoutElem`, `ValueElem` and `Message`. Here the layout element is `01` and the remaining value is `-11`. A field that fails to match keeps the input from before the attempt. When Message is empty, Error describes both mismatched elements. The method borrows the record and returns an owned string.
+
+Success gives an empty detail record. Failure gives the zero timestamp. Moving a detail record transfers its strings. The inputs can be reassigned immediately. A bare error has no reference back to the record.
+
 ### Duration arithmetic and calendar names
 
 A duration counts signed nanoseconds. Use `time.DurationRound(d, m)` to round to the nearest multiple of m, with ties away from zero. `time.DurationTruncate(d, m)` rounds toward zero. Both return d when m is nonpositive. Round saturates at either signed limit. `time.DurationAbs(d)` maps the smallest duration to the largest.

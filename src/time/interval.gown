@@ -72,7 +72,7 @@ func FormatWeekday(d int) string {
 	return unknownName("%!Weekday(", d)
 }
 
-func quoteZone(out []byte, name &string) []byte {
+func quoteText(out []byte, name &string) []byte {
 	hex := "0123456789abcdef"
 	out = append(out, 34)
 	for i := 0; i < len(name); i++ {
@@ -114,7 +114,7 @@ func TimeGoString(t &Time) string {
 	default:
 		out = writeText(out, "Location(", 9)
 		loc := zoneText(zone)
-		out = quoteZone(out, loc)
+		out = quoteText(out, loc)
 		out = append(out, 41)
 	}
 	out = append(out, 41)

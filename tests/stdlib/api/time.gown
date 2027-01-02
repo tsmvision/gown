@@ -17,6 +17,9 @@ import "time"
 
 func main() {
 	var stamp time.Time
+	var fault time.ParseError
+	fault.Error()
+	if len(fault.Layout)+len(fault.Value)+len(fault.LayoutElem)+len(fault.ValueElem)+len(fault.Message) != 0 { println("details") }
 	var loc time.Location
 	var span time.Duration = time.Nanosecond
 	var month time.Month = time.January

@@ -1,0 +1,33 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format.go.
+// See src/slices/LICENSE and PATENTS.
+package time
+
+// The record belongs to the package graph so all importers share one
+// nominal type. Its five strings move independently of the copyable error.
+type ParseError struct {
+	Layout string
+	Value string
+	LayoutElem string
+	ValueElem string
+	Message string
+}
+
+func (p &ParseError) Error() string {
+	return formatParseError(p.Layout, p.Value, p.LayoutElem, p.ValueElem, p.Message)
+}
+
+func parseDetailedIn(layout, value &string, loc Location, specified bool) (Time, ParseError, error) {
+	t, l, v, le, ve, m, err := parseWithFields(layout, value, loc, specified)
+	return t, ParseError{Layout: l, Value: v, LayoutElem: le, ValueElem: ve, Message: m}, err
+}
+
+func ParseDetailed(layout, value &string) (Time, ParseError, error) {
+	var utc Location
+	return parseDetailedIn(layout, value, utc, false)
+}
+
+func ParseInLocationDetailed(layout, value &string, loc Location) (Time, ParseError, error) {
+	return parseDetailedIn(layout, value, loc, true)
+}

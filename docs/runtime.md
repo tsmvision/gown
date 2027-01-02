@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Timestamp parse diagnostics
+
+The [parser](../src/time/parse.gown) records the layout interval, the value offset and a reason on failure. The ordinary path keeps only a copyable status. The [detail path](../src/time/fault.gown) copies strings while the inputs are borrowed. An ordinary mismatch uses the pre-token offset, a range failure uses the first byte after the consumed token and a failed literal retains the complete layout prefix. Calendar checks run after the last token.
+
+The [ParseError record](../src/time/parseerror.gown) has the same nominal identity in every importer. Its fields have ordinary Gown string ownership and the Error method only reads the record. If two non-ASCII literals share the first byte of a rune and differ later, the Gown suffix starts at the rune boundary to preserve UTF-8. Go may retain a suffix starting inside that rune.
+
 ## Duration arithmetic and debug strings
 
 [Duration calculations](../src/time/interval.gown) use signed nanoseconds. A positive scale makes remainder safe at the smallest signed value. Compare distances to the adjacent multiples before adding or subtracting. Check the limit before rounding outward. The fractional conversions divide the whole part first and convert the remainder separately.

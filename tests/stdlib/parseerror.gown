@@ -1,0 +1,40 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"os"
+	"time"
+)
+
+func main() {
+	p, bad := os.ReadFile("target/stdlib-research/parseerror/input.txt")
+	if bad != nil { println("input"); return }
+	r := bytes.NewReader(p)
+	s := bufio.NewScanner(&mut r)
+	for s.Scan() {
+		layout := s.Text()
+		if !s.Scan() { println("short"); return }
+		value := s.Text()
+		t, detail, err := time.ParseDetailed(layout, value)
+		u, local, other := time.ParseInLocationDetailed(layout, value, time.UTC)
+		if err != nil {
+			if !t.IsZero() || !u.IsZero() || other == nil { println("partial time") }
+			if local.Error() != detail.Error() || local.Layout != detail.Layout || local.Value != detail.Value || local.LayoutElem != detail.LayoutElem || local.ValueElem != detail.ValueElem || local.Message != detail.Message { println("location mismatch") }
+			println(detail.Layout)
+			println(detail.Value)
+			println(detail.LayoutElem)
+			println(detail.ValueElem)
+			println(detail.Message)
+			println(detail.Error())
+		} else {
+			if other != nil || !t.Equal(u) || detail.Layout != "" || detail.Value != "" || detail.LayoutElem != "" || detail.ValueElem != "" || detail.Message != "" { println("success mismatch") }
+			println("ok")
+		}
+	}
+	if s.Err() != nil { println("scan") }
+}

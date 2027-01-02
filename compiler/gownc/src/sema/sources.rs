@@ -111,6 +111,10 @@ fn qualify(functions: &mut [Function], table: &mut Table, prefix: &str) -> Expor
             *name = "fs.FileMode".into();
         } else if names.contains(name) {
             *name = format!("{prefix}.{name}");
+        } else if prefix == "time"
+            && matches!(name.as_str(), "parseWithFields" | "formatParseError")
+        {
+            *name = format!("time.{name}");
         } else if prefix == "strings" && name == "builderText" {
             *name = "internal.decodedText".into();
         } else if matches!(
@@ -324,11 +328,11 @@ fn order(
             } else if let Some((import_path, Some(source))) =
                 crate::stdlib::source_for(path, profile)
             {
-                if path == "hash/maphash" && profile != Profile::Std {
+                if matches!(path, "hash/maphash" | "time") && profile != Profile::Std {
                     return Err(parent(
                         import
                             .at
-                            .error("E302", "hash/maphash requires the std profile"),
+                            .error("E302", format!("{path} requires the std profile")),
                     ));
                 }
                 if profile == Profile::Core {
@@ -501,9 +505,9 @@ pub(crate) fn lower(
             .retain(|name, _| name.starts_with("method."));
         for import in &module.imports {
             if let Some(&child) = paths.get(import.path.as_str()) {
-                // strings combines nominal record exports with the built-in
-                // reader. Resolve both in the same namespace, even via aliases.
-                if child != PackageId::Bundled("strings") {
+                // These packages combine nominal record exports with compiler
+                // services. Keep both in the same namespace, even via aliases.
+                if !matches!(child, PackageId::Bundled("strings" | "time")) {
                     table
                         .local_imports
                         .insert(import.path.clone(), child.symbol());
@@ -575,6 +579,31 @@ pub(crate) fn lower(
             && options.profile == Profile::Std
         {
             table.register("checkWidth", &[(Mode::Value, Ty::Bool)], &[]);
+        }
+        if id == Some(PackageId::Bundled("time")) {
+            // Only the bundled time record can call the private parse bridges.
+            table.types.insert("Time".into(), Ty::Instant);
+            table.types.insert("Location".into(), Ty::Location);
+            let text = (Mode::Shared, Ty::String);
+            table.register("formatParseError", &[text; 5], &[Ty::String]);
+            table.register(
+                "parseWithFields",
+                &[
+                    text,
+                    text,
+                    (Mode::Value, Ty::Location),
+                    (Mode::Value, Ty::Bool),
+                ],
+                &[
+                    Ty::Instant,
+                    Ty::String,
+                    Ty::String,
+                    Ty::String,
+                    Ty::String,
+                    Ty::String,
+                    Ty::Error,
+                ],
+            );
         }
         if id == Some(PackageId::Bundled("strings")) {
             table.register("checkString", &[(Mode::Value, Ty::Bool)], &[]);

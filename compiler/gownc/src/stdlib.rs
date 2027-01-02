@@ -301,7 +301,7 @@ const PACKAGES: &[Entry] = &[
             "text/template/parse/lex.gown"
         ),
     ),
-    ("time", None),
+    ("time", source!("time/parseerror.gown")),
     ("unicode", None),
     ("unicode/utf16", source!("unicode/utf16/utf16.gown")),
     ("unicode/utf8", None),

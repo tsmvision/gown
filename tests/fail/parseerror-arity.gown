@@ -1,0 +1,8 @@
+package main
+
+import "time"
+
+func main() {
+	var issue time.ParseError
+	time.ParseDetailed("2006")
+}

@@ -1,0 +1,120 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format.go.
+// See src/slices/LICENSE and PATENTS.
+
+func formatParseError(layout, value, layoutElem, valueElem, message &string) string {
+	var out []byte
+	out = writeText(out, "parsing time ", 13)
+	out = quoteText(out, value)
+	if len(message) == 0 {
+		out = writeText(out, " as ", 4)
+		out = quoteText(out, layout)
+		out = writeText(out, ": cannot parse ", 15)
+		out = quoteText(out, valueElem)
+		out = writeText(out, " as ", 4)
+		out = quoteText(out, layoutElem)
+	} else {
+		out = writeText(out, message, len(message))
+	}
+	return decodedText(out)
+}
+
+// The parser returns byte offsets and a reason. Copy text only for
+// detailed calls that failed, while both input borrows remain live.
+const (
+	layoutMismatch = iota
+	badYear
+	badWord
+	badPeriod
+	badZoneName
+	badOffset
+	badFraction
+	badDigits
+	monthRange
+	hourRange
+	minuteRange
+	secondRange
+	offsetHourRange
+	offsetMinuteRange
+	offsetSecondRange
+	ordinalRange
+	ordinalMonth
+	ordinalDay
+	dayRange
+	extraInput
+)
+
+func parseFailure(start, end, offset, reason int) (Time, int, int, int, int, error) {
+	var zero Time
+	return zero, start, end, offset, reason, parseStatus(reason)
+}
+
+func parseStatus(reason int) error {
+	switch reason {
+	case badYear: return errors.New("time: invalid year")
+	case badWord: return errors.New("time: invalid month or weekday")
+	case badPeriod: return errors.New("time: invalid AM or PM")
+	case badZoneName: return errors.New("time: invalid time zone")
+	case badOffset: return errors.New("time: invalid zone offset")
+	case badFraction: return errors.New("time: fractional second out of range")
+	case badDigits: return errors.New("time: missing digits")
+	case monthRange: return errors.New("time: month out of range")
+	case hourRange: return errors.New("time: hour out of range")
+	case minuteRange: return errors.New("time: minute out of range")
+	case secondRange: return errors.New("time: second out of range")
+	case offsetHourRange: return errors.New("time: time zone offset hour out of range")
+	case offsetMinuteRange: return errors.New("time: time zone offset minute out of range")
+	case offsetSecondRange: return errors.New("time: time zone offset second out of range")
+	case ordinalRange: return errors.New("time: day-of-year out of range")
+	case ordinalMonth: return errors.New("time: day-of-year does not match month")
+	case ordinalDay: return errors.New("time: day-of-year does not match day")
+	case dayRange: return errors.New("time: day out of range")
+	case extraInput: return errors.New("time: extra text")
+	}
+	return errors.New("time: cannot match layout")
+}
+
+func parseMessage(reason int, tail &string) string {
+	switch reason {
+	case monthRange: return ": month out of range"
+	case hourRange: return ": hour out of range"
+	case minuteRange: return ": minute out of range"
+	case secondRange: return ": second out of range"
+	case offsetHourRange: return ": time zone offset hour out of range"
+	case offsetMinuteRange: return ": time zone offset minute out of range"
+	case offsetSecondRange: return ": time zone offset second out of range"
+	case ordinalRange: return ": day-of-year out of range"
+	case ordinalMonth: return ": day-of-year does not match month"
+	case ordinalDay: return ": day-of-year does not match day"
+	case dayRange: return ": day out of range"
+	case extraInput:
+		var out []byte
+		out = writeText(out, ": extra text: ", 14)
+		out = quoteText(out, tail)
+		return decodedText(out)
+	}
+	return ""
+}
+
+func parseFragment(text &string, start, end int) string {
+	// A literal mismatch can occur within a UTF-8 code point. Keep its
+	// first byte so the owned field still starts on a string boundary.
+	for start > 0 && start < end && text[start]&192 == 128 { start-- }
+	var out []byte
+	for i := start; i < end; i++ { out = append(out, text[i]) }
+	return decodedText(out)
+}
+
+func parseWithFields(layout, value &string, loc Location, specified bool) (Time, string, string, string, string, string, error) {
+	local := loc
+	if !specified { local = buildLocation(0, -1) }
+	t, start, end, offset, reason, err := parseIn(layout, value, loc, local)
+	if err == nil { return t, "", "", "", "", "", nil }
+	l := parseFragment(layout, 0, len(layout))
+	v := parseFragment(value, 0, len(value))
+	le := parseFragment(layout, start, end)
+	ve := parseFragment(value, offset, len(value))
+	m := parseMessage(reason, ve)
+	return t, l, v, le, ve, m, err
+}

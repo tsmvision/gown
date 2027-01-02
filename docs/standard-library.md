@@ -50,7 +50,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers), [duration arithmetic, month and weekday names and GoString](language.md#duration-arithmetic-and-calendar-names) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration, Month and Weekday use package functions in place of methods on integer aliases. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers), [duration arithmetic, month and weekday names and GoString](language.md#duration-arithmetic-and-calendar-names), [ParseError and detailed parsing](language.md#inspecting-timestamp-parse-errors) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration, Month and Weekday use package functions in place of methods on integer aliases. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. A time.Time field in a user record currently produces E102. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -166,6 +166,29 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the parse error comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go oracle](../tests/stdlib/parseerror-oracle.go) mutates tagged layouts at each input position and records all five fields of each ParseError and the complete Error output. The [Gown driver](../tests/stdlib/parseerror.gown) checks both detailed entry points, empty details on success and zero timestamps on failure.
+
+```sh
+export TZ=UTC
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/parseerror
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/parseerror-oracle.go)"
+go run tests/stdlib/parseerror-oracle.go
+"$GOWN" emit-llvm tests/stdlib/parseerror.gown > "$base/parseerror.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/parseerror.ll" -o "$base/parseerror-$level"
+    "$base/parseerror-$level" > "$base/result-$level.txt"
+    cmp "$base/want.txt" "$base/result-$level.txt"
+    wc -c "$base/result-$level.txt"
+done
+```
+
+Expect 26,616 input pairs with 19,240 valid timestamps and 7,376 failures. Compare all 1,252,695 output bytes at each level. The [ordinary calls](#reproduce-the-calendar-layout-comparison) retain their two-result interface. The copyable status alone cannot reconstruct a ParseError via errors.AsType. Request the details at the original call.
 
 ## Reproduce the duration calculation comparison
 
