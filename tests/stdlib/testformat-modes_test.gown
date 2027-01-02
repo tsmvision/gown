@@ -1,0 +1,35 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func fatal(t &mut testing.TB) {
+	t.Helper()
+	t.Fatalf("sample=fatal %08b", 9)
+	println("unreachable")
+}
+
+func TestLog(t &mut testing.T) {
+	t.Logf("sample=ok 100%%")
+	t.Logf("sample=pad %04d", 8)
+}
+
+func TestSkip(t &mut testing.T) {
+	t.Skipf("sample=absent %#x", 127)
+	t.Fail()
+}
+
+func TestError(t &mut testing.T) {
+	t.Logf("sample=before %+d", 4)
+	t.Errorf("sample=error %d", -9)
+	t.Logf("sample=after %v", 3)
+}
+
+func TestFatal(t &mut testing.T) {
+	defer println("cleanup")
+	fatal(t)
+	println("unreachable")
+}

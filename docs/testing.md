@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Formatted test message checks
+
+Run the [formatting comparisons](standard-library.md#reproduce-the-formatted-test-message-comparison), [compiler tests](../compiler/gownc/tests/testformat.rs) and [test driver checks](../tests/tooling.py). Verify direct and interface calls, skipped and failed messages, deferred cleanup, helper attribution and the first error after quiet logging. The [fixture](../tests/pass/go-testformat.gown) releases 18 allocations and resizes 14 times. Reject [mixed arguments](../tests/fail/testformat-mix.gown), [reuse after expansion](../tests/fail/testformat-move.gown) and [non-integer inputs](../tests/fail/testformat-type.gown).
+
 ## Test termination checks
 
 Run the [termination comparisons](standard-library.md#reproduce-the-test-termination-comparison), [compiler tests](../compiler/gownc/tests/testexit.rs) and [driver checks](../tests/tooling.py). Check the caller location, a quiet skip, a prior failure and isolation of the following test. Expect four releases for the [recursive fixture](../tests/pass/go-testexit.gown). Reject a [read-only receiver](../tests/fail/testexit-alias.gown), [forged locations](../tests/fail/testexit-fatal.gown) and [a result across a stopping helper](../tests/fail/testexit-forward.gown).

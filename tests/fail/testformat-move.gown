@@ -1,0 +1,10 @@
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	var a []int
+	t.Logf("val=%d", a...)
+	println(len(a))
+}

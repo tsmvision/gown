@@ -1,0 +1,25 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func note(t &mut testing.TB, args []int) {
+	t.Logf("id=%#x n=%+d", args...)
+	t.Logf("done 100%%")
+}
+
+func main() {
+	var t testing.T
+	var args []int
+	args = append(args, 255)
+	args = append(args, -10)
+	note(&mut t, args)
+	t.Logf("bytes=%08b", 9)
+	if t.Failed() || t.Skipped() { println("unexpected"); return }
+	defer println("ok")
+	t.Skipf("not enabled for %d", 42)
+	println("unreachable")
+}

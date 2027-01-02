@@ -5358,6 +5358,32 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
 
+### Formatting test messages
+
+`t.Logf`, `t.Errorf`, `t.Fatalf` and `t.Skipf` format a string with the integer verbs of `fmt.Sprintf`. Logf records a message. Errorf also fails the test and continues. Fatalf fails and stops the test. Skipf records the reason and skips the rest of the test.
+
+```gown
+package main
+
+import "testing"
+
+func checkCount(t &mut testing.TB, n int) {
+	t.Helper()
+	t.Logf("count=%04d", n)
+	if n < 0 { t.Fatalf("negative count %d", n) }
+}
+
+func main() {
+	var state testing.T
+	defer println("ok")
+	checkCount(&mut state, 3)
+	state.Skipf("input %d is optional", 3)
+	println("unexpected")
+}
+```
+
+This program prints `ok`. Run tests with `gown test -v` to see successful and skipped test logs. Separate integer arguments are packed in order. A single `values...` argument transfers its `[]int` buffer. Mixing an expanded slice with individual arguments is an error. Other argument types are outside this first port.
+
 ### Stopping a test
 
 Use `t.FailNow()` to fail and return through the current test's helpers. `t.Fatal("message")` also records a message. Use `t.SkipNow()` or `t.Skip("reason")` when the test cannot run. An earlier failure still wins. `t.Skipped()` reports whether the state was marked skipped. The driver prints SKIP in verbose mode and continues to the next test.

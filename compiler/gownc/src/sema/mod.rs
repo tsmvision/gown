@@ -3509,6 +3509,7 @@ impl Builder<'_> {
         let mut imported_receiver = None;
         let mut test_method = false;
         let mut stop_method = false;
+        let mut test_format = false;
         let mut finish_owner = None;
         let mut temporary_strings = Vec::new();
         let mut operands = vec![];
@@ -3647,8 +3648,45 @@ impl Builder<'_> {
             };
             let testing = self.table.testing == receiver_ty || self.table.testing_tb == receiver_ty;
             test_method = testing;
-            stop_method =
-                testing && matches!(name.as_str(), "FailNow" | "Fatal" | "Skip" | "SkipNow");
+            stop_method = testing
+                && matches!(
+                    name.as_str(),
+                    "FailNow" | "Fatal" | "Fatalf" | "Skip" | "Skipf" | "SkipNow"
+                );
+            test_format =
+                testing && matches!(name.as_str(), "Errorf" | "Fatalf" | "Logf" | "Skipf");
+            if test_format {
+                if args.is_empty()
+                    || matches!(
+                        args[0].kind,
+                        Value::Spread(_) | Value::Int(_) | Value::Bool(_)
+                    )
+                {
+                    return Err(at.error(
+                        "E102",
+                        format!("{test_receiver}.{name} needs a format string"),
+                    ));
+                }
+                if let Some(extra) = args
+                    .iter()
+                    .skip(1)
+                    .find(|e| matches!(e.kind, Value::Spread(_)))
+                {
+                    if args.len() != 2 {
+                        return Err(extra.at.error("E102",format!("{test_receiver}.{name} expects a format string and one expanded integer slice")));
+                    }
+                }
+                if matches!(name.as_str(), "Errorf" | "Fatalf") {
+                    // Keep the variadic argument pack last in the checked signature.
+                    args.splice(
+                        ..0,
+                        [at.line, at.column].map(|value| Expr {
+                            at,
+                            kind: Value::Int(value as i64),
+                        }),
+                    );
+                }
+            }
             if testing && name == "Helper" {
                 self.table.track_helpers.set(true);
             }
@@ -4077,7 +4115,7 @@ impl Builder<'_> {
         // expanded slice moves directly. Pack other arguments only when
         // their turn comes, after evaluating the fixed parameters.
         let mut convert_sql = false;
-        if self.table.variadic.contains(&name) {
+        if test_format || self.table.variadic.contains(&name) {
             let fixed = sig.args.len() - 1;
             let display = imported_name.as_deref().unwrap_or(&name);
             if let Some(Expr {

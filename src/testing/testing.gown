@@ -6,6 +6,7 @@
 // See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
 package testing
 
+import "fmt"
 import "strconv"
 import "unicode"
 import "unicode/utf8"
@@ -14,19 +15,23 @@ import "unicode/utf8"
 func runningTestName() string { return "" }
 
 // Only the harness and bundled test types can implement this interface.
-// Gown supplies the last two arguments to Attr, Error, Fail, FailNow and Fatal at the call site.
+// Gown supplies failure locations. Formatted methods receive packed integers.
 type TB interface {
     mut Attr(key, value &string, line int, column int)
     mut Error(message &string, line int, column int)
+    mut Errorf(line int, column int, format &string, args []int)
     mut Fail(line int, column int)
     mut FailNow(line int, column int)
     Failed() bool
     mut Fatal(message &string, line int, column int)
+    mut Fatalf(line int, column int, format &string, args []int)
     mut Helper()
     mut Log(message &string)
+    mut Logf(format &string, args []int)
     Name() string
     mut Skip(message &string)
     mut SkipNow()
+    mut Skipf(format &string, args []int)
     Skipped() bool
 }
 
@@ -135,3 +140,24 @@ func (t &mut T) SkipNow() {
 
 func (t &T) Skipped() bool { return t.skipped != 0 }
 func testStopped(t &T) bool { return t.stopped != 0 }
+
+// Match Go's formatted test operations with the integer verbs of Gown fmt.
+func (t &mut T) Logf(format &string, args []int) {
+    message := fmt.Sprintf(format, args...)
+    t.Log(&message)
+}
+
+func (t &mut T) Errorf(line int, column int, format &string, args []int) {
+    message := fmt.Sprintf(format, args...)
+    t.Error(&message, line, column)
+}
+
+func (t &mut T) Fatalf(line int, column int, format &string, args []int) {
+    message := fmt.Sprintf(format, args...)
+    t.Fatal(&message, line, column)
+}
+
+func (t &mut T) Skipf(format &string, args []int) {
+    message := fmt.Sprintf(format, args...)
+    t.Skip(&message)
+}

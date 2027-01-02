@@ -1,0 +1,9 @@
+package main
+
+import "testing"
+
+func main() {
+	var t testing.T
+	var a []int
+	t.Errorf("%d", 1, a...)
+}

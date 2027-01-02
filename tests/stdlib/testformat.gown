@@ -1,0 +1,20 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "testing"
+
+func record(t &mut testing.TB, i int) {
+	t.Errorf("sample=%+07d hex=%#x bits=%08b rate=100%%", i, i, i)
+	var a []int
+	a = append(a, i)
+	a = append(a, -i)
+	t.Logf("spread=% d %v", a...)
+}
+
+func main() {
+	var t testing.T
+	for i := -512; i < 512; i++ { record(&mut t, i) }
+}

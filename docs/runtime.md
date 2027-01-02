@@ -539,6 +539,10 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Formatting test diagnostics
+
+The compiler recognizes the bundled T and TB receiver types, supplies the failure position to Errorf and Fatalf and packs arguments with the existing variadic call rules. The [methods](../src/testing/testing.gown) transfer the argument buffer to fmt.Sprintf. Each method borrows the rendered string for the corresponding ordinary operation, then releases it. The normal log buffer, helper attribution and termination paths handle both kinds of message. User methods with the same names keep their declared signatures.
+
 ## Returning from stopped tests
 
 [FailNow, Fatal, Skip and SkipNow](../src/testing/testing.gown) record a stop request in the exclusively borrowed state. Failure and skip are independent flags. The [compiler](../compiler/gownc/src/sema/test_exit.rs) checks the state after the request and after direct helpers with a mutable test argument. The exit edge runs deferred calls and ordinary releases. TB borrows refer to the same concrete state. A function that could return a missing result through these calls fails with E205, including indirect calls.

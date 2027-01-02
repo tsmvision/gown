@@ -172,7 +172,25 @@ def test_exit(cli):
         assert_test_pass(quiet.stdout, "command-line-arguments")
 
 
+def test_format(cli):
+    sample = ROOT / "tests/stdlib/testformat-modes_test.gown"
+    out = call(cli, "test", "-v", sample, reject=True)
+    assert not out.stderr and "unreachable" not in out.stdout, out
+    assert re.findall(r"^--- (\w+): (\w+) ", out.stdout, re.M) == [
+        ("PASS", "TestLog"), ("SKIP", "TestSkip"), ("FAIL", "TestError"), ("FAIL", "TestFatal")
+    ], out
+    assert "sample=ok 100%\nsample=pad 0008\n" in out.stdout, out
+    assert "sample=absent 0x7f\n" in out.stdout, out
+    assert "sample=fatal 00001001\ncleanup\n" in out.stdout, out
+    assert f"{sample}:33:2: assertion failed" in out.stdout, out
+    quiet = call(cli, "test", "-run", "TestError", sample, reject=True)
+    assert quiet.stdout.startswith("sample=before +4\nsample=error -9\nsample=after 3\n"), quiet
+    assert f"{sample}:27:2: assertion failed" in quiet.stdout, quiet
+    assert_test_pass(call(cli, "test", "-run", "TestLog", sample).stdout, "command-line-arguments")
+
+
 def run(cli, work):
+    test_format(cli)
     test_exit(cli)
     helper_positions(cli, work)
     testing_attributes(cli)
