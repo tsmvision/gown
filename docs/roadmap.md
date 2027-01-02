@@ -567,7 +567,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 Follow the [standard library work list](standard-library.md#implementation-order) and [CLI rules](cli.md). Verify the exact tested revision with each platform and the Homebrew tap. Keep the [prior port log](go1-port-log.md) as historical evidence.
 
-Step 09 covers compression, archives, [color and palettes](language.md#converting-colors-and-choosing-a-palette), [geometry and nine packed pixel formats](language.md#images-pixels-and-rectangles) and [drawing, uniform and indexed images](language.md#drawing-masks-and-indexed-pixels). [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) cover the six chroma layouts. Next, implement PNG header and palette decoding, then pixel decoding and encoding. Continue with GIF and JPEG. Keep remaining APIs visible in the [library plan](standard-library.md#implementation-order).
+Step 09 covers compression, archives, [color and palettes](language.md#converting-colors-and-choosing-a-palette), [geometry and nine packed pixel formats](language.md#images-pixels-and-rectangles) and [drawing, uniform and indexed images](language.md#drawing-masks-and-indexed-pixels). [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) cover the six chroma layouts. [PNG configuration](language.md#reading-a-png-header) checks header dimensions, metadata and indexed transparency. Next, port pixel decoding, interlacing and encoding. Continue with GIF and JPEG. Keep remaining APIs visible in the [library plan](standard-library.md#implementation-order).
 
 ## API case priorities
 

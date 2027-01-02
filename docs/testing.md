@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## PNG configuration checks
+
+[The header fixture](../tests/pass/go-png.gown) checks reads up to IDAT, premultiplied palette entries, palette extension, invalid order, checksums, truncation and zero results on error. [Compiler cases](../compiler/gownc/tests/png.rs) guard package identity, visibility, profiles, moves and 14 rejected programs. [The comparison](standard-library.md#reproduce-the-png-header-comparison) includes the pinned PNG test corpus and generated boundaries. The allocation test checks all 52 acquisitions are released.
+
 ## Planar image checks
 
 Run the [layout comparison](standard-library.md#reproduce-the-planar-image-comparison) for YCbCr and NYCbCrA changes. [The native fixture](../tests/pass/go-ycbcr.gown) checks nonoverlapping storage, malformed strides, zero area, alpha, negative coordinates and rounding close to the largest integer. [Compiler tests](../compiler/gownc/tests/ycbcr.rs) exercise import aliases, simultaneous loans, rejection of nested image transfers to workers and 17 negative programs. [The external allocator](../tests/memory.py) also checks four invalid plane layouts, including two whose individual plane sizes fit but whose sums overflow.

@@ -342,6 +342,10 @@ Step 09 adds [image/draw, uniform and indexed images](language.md#drawing-masks-
 
 Step 09 adds [planar images](language.md#ycbcr-and-alpha-planes) within the 78 development imports. All 560 comparison cases matched Go at O0 and O2, totaling 2,463,048 bytes per build. The fixture balanced all 28 acquisitions. Nine bad dimension cases trapped before allocation. Focused compiler, sanitizer, installed library, lint, manual, 17 four-command rejection cases and native tests passed. The worker regression now checks E303 for the unsupported nested image layout. Independent planes allow disjoint writes. Continue with image.Config, PNG decoding and encoding, GIF and JPEG. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 308](https://github.com/tsmvision/gown/actions/runs/53261578615) at `54ab2ba` started Windows and Ubuntu development checks for YCbCr. macOS is queued. [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) remains the latest full desktop pass with 73 imports.
+
+Step 09 adds [image.Config and image/png.DecodeConfig](language.md#reading-a-png-header) for 79 development imports. Go and Gown matched 44,828 bytes at O0 and O2 across 412 headers including the 48 upstream PNG files. The fixture balanced 52 acquisitions. Focused Rust, native, sanitizer, lint, installed source, manual and 14 four-command rejection checks passed. Continue with IDAT processing, row filters, interlacing and PNG writing before GIF and JPEG. Homebrew remains at `44d0b33` with 45 imports.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

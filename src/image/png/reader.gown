@@ -1,0 +1,207 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/reader.go.
+// See src/slices/LICENSE and PATENTS.
+package png
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"io"
+)
+
+const (
+	ihdr = 1229472850
+	plte = 1347179589
+	trns = 1951551059
+	idat = 1229209940
+	iend = 1229278788
+
+	start = 0
+	header = 1
+	palette = 2
+	transparency = 3
+	data = 4
+	end = 5
+
+	gray = 0
+	trueColor = 2
+	indexed = 3
+	grayAlpha = 4
+	trueAlpha = 6
+)
+
+type decoder struct {
+	stage int
+	width int
+	height int
+	depth int
+	kind int
+	interlace int
+	table []byte
+	tr []byte
+}
+
+func exact(r &mut io.Reader, buf &mut []byte) error {
+	_, err := io.ReadFull(r, buf)
+	if errors.Is(err, io.EOF) { return io.ErrUnexpectedEOF }
+	return err
+}
+
+func checkHeader(r &mut io.Reader, buf &mut []byte) error {
+	err := exact(r, &mut buf[:8])
+	if err != nil { return err }
+	if buf[0] != 137 || buf[1] != 80 || buf[2] != 78 || buf[3] != 71 ||
+		buf[4] != 13 || buf[5] != 10 || buf[6] != 26 || buf[7] != 10 {
+		return errors.New("png: invalid format: not a PNG file")
+	}
+	return nil
+}
+
+func verifyChecksum(r &mut io.Reader, buf &mut []byte, sum uint32) error {
+	err := exact(r, &mut buf[:4])
+	if err != nil { return err }
+	if binary.BigEndian.Uint32(buf) != sum { return errors.New("png: invalid format: invalid checksum") }
+	return nil
+}
+
+func order() error { return errors.New("png: invalid format: chunk out of order") }
+
+func supported(depth, kind int) bool {
+	if depth == 1 || depth == 2 || depth == 4 { return kind == gray || kind == indexed }
+	if depth != 8 && depth != 16 { return false }
+	if kind == indexed { return depth == 8 }
+	return kind == gray || kind == trueColor || kind == grayAlpha || kind == trueAlpha
+}
+
+func parseIHDR(d &mut decoder, buf &[]byte) error {
+	if buf[10] != 0 { return errors.New("png: unsupported feature: compression method") }
+	if buf[11] != 0 { return errors.New("png: unsupported feature: filter method") }
+	if buf[12] > 1 { return errors.New("png: invalid format: invalid interlace method") }
+	w := int(binary.BigEndian.Uint32(buf))
+	h := int(binary.BigEndian.Uint32(buf[4:]))
+	if w == 0 || h == 0 || w > 2147483647 || h > 2147483647 {
+		return errors.New("png: invalid format: non-positive dimension")
+	}
+	if w*h > 1152921504606846975 { return errors.New("png: unsupported feature: dimension overflow") }
+	if !supported(buf[8], buf[9]) { return errors.New("png: unsupported feature: bit depth or color type") }
+	d.width = w
+	d.height = h
+	d.depth = buf[8]
+	d.kind = buf[9]
+	d.interlace = buf[12]
+	return nil
+}
+
+func validate(d &decoder, tag, n int) error {
+	if tag == ihdr {
+		if d.stage != start { return order() }
+		if n != 13 { return errors.New("png: invalid format: bad IHDR length") }
+	} else if tag == plte {
+		if d.stage != header { return order() }
+		if n == 0 || n > 768 || n%3 != 0 || n/3 > 1<<d.depth { return errors.New("png: invalid format: bad PLTE length") }
+		if d.kind == gray || d.kind == grayAlpha { return errors.New("png: invalid format: PLTE, color type mismatch") }
+	} else if tag == trns {
+		if d.stage < header || d.stage > palette || (d.kind == indexed && d.stage != palette) { return order() }
+		if d.kind == grayAlpha || d.kind == trueAlpha { return errors.New("png: invalid format: tRNS, color type mismatch") }
+		if (d.kind == indexed && n > 256) || (d.kind == gray && n != 2) || (d.kind == trueColor && n != 6) {
+			return errors.New("png: invalid format: bad tRNS length")
+		}
+	} else if tag == idat {
+		if d.stage < header || d.stage > data || (d.kind == indexed && d.stage == header) { return order() }
+	} else if tag == iend {
+		if d.stage != data { return order() }
+		if n != 0 { return errors.New("png: invalid format: bad IEND length") }
+	} else if n > 2147483647 { return errors.New("png: invalid format: bad chunk length") }
+	return nil
+}
+
+// DecodeConfig stops before reading IDAT. Unknown chunks are skipped
+// through a bounded buffer and their CRC still counts.
+func parseChunk(d &mut decoder, r &mut io.Reader, buf &mut []byte) error {
+	err := exact(r, &mut buf[:8])
+	if err != nil { return err }
+	n := int(binary.BigEndian.Uint32(buf))
+	tag := int(binary.BigEndian.Uint32(buf[4:8]))
+	err = validate(d, tag, n)
+	if err != nil { return err }
+	if tag == idat { d.stage = data; return nil }
+	crc := crc32.NewIEEE()
+	crc.Write(buf[4:8])
+	if tag == ihdr || tag == plte || tag == trns {
+		err = exact(r, &mut buf[:n])
+		if err != nil { return err }
+		crc.Write(buf[:n])
+		if tag == ihdr {
+			err = parseIHDR(d, buf)
+			if err != nil { return err }
+			d.stage = header
+		} else if tag == plte {
+			d.table = bytes.Clone(buf[:n])
+			d.stage = palette
+		} else {
+			d.tr = bytes.Clone(buf[:n])
+			d.stage = transparency
+		}
+	} else {
+		for n > 0 {
+			take := n
+			if take > len(buf) { take = len(buf) }
+			err = exact(r, &mut buf[:take])
+			if err != nil { return err }
+			crc.Write(buf[:take])
+			n -= take
+		}
+	}
+	return verifyChecksum(r, buf, crc.Sum32())
+}
+
+func model(d &decoder) string {
+	if d.kind == indexed { return "Palette" }
+	if d.depth == 16 {
+		if d.kind == gray { return "Gray16" }
+		if d.kind == trueColor { return "RGBA64" }
+		return "NRGBA64"
+	}
+	if d.kind == gray { return "Gray" }
+	if d.kind == trueColor { return "RGBA" }
+	return "NRGBA"
+}
+
+func paletteAt(table, tr &[]byte, i int) color.NRGBA {
+	c := color.NRGBA{A: 255}
+	if 3*i+2 < len(table) {
+		c.R = uint8(table[3*i])
+		c.G = uint8(table[3*i+1])
+		c.B = uint8(table[3*i+2])
+	}
+	if i < len(tr) { c.A = uint8(tr[i]) }
+	return c
+}
+
+func config(d &decoder) image.Config {
+	n := len(d.table)/3
+	if n < len(d.tr) { n = len(d.tr) }
+	p := color.NewPalette(n)
+	for i := 0; i < n; i++ {
+		c := paletteAt(d.table, d.tr, i)
+		p.Set(i, c)
+	}
+	return image.Config{Width: d.width, Height: d.height, ColorModel: model(d), Palette: p}
+}
+
+func DecodeConfig(r &mut io.Reader) (image.Config, error) {
+	var d decoder
+	buf := make([]byte, 4096)
+	err := checkHeader(r, &mut buf)
+	if err != nil { return image.Config{}, err }
+	for d.stage < header || (d.kind == indexed && d.stage < transparency) {
+		err = parseChunk(&mut d, r, &mut buf)
+		if err != nil { return image.Config{}, err }
+	}
+	return config(d), nil
+}

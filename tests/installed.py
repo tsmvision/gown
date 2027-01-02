@@ -194,6 +194,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-image.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-draw.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-ycbcr.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-png.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -227,7 +228,7 @@ func main() {
         assert run("run", probe) == "7\n"
         packages = run("list", "std").splitlines()
         assert {"embed", "math", "math/bits", "io/fs", "io/ioutil", "iter", "log", "sort", "hash/crc32", "hash/crc64",
-                "image", "image/color", "image/color/palette", "image/draw", "archive/tar", "archive/zip", "compress/bzip2", "compress/flate", "compress/gzip", "compress/lzw", "compress/zlib", "encoding", "encoding/csv", "encoding/gob", "encoding/xml", "encoding/json/jsontext", "encoding/json/v2", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
+                "image", "image/color", "image/color/palette", "image/draw", "image/png", "archive/tar", "archive/zip", "compress/bzip2", "compress/flate", "compress/gzip", "compress/lzw", "compress/zlib", "encoding", "encoding/csv", "encoding/gob", "encoding/xml", "encoding/json/jsontext", "encoding/json/v2", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
         for path in packages:
             probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
             assert not run("check", probe)
@@ -459,6 +460,8 @@ def verify():
         "src/image/names.gown",
         "src/image/paletted.gown",
         "src/image/ycbcr.gown",
+        "src/image/config.gown",
+        "src/image/png/reader.gown",
         "src/image/draw/draw.gown",
         "src/image/draw/floyd.gown",
         "src/image/color/color.gown",

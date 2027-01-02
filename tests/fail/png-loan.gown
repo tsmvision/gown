@@ -1,0 +1,16 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/png"
+)
+
+func main() {
+	data := []byte{137, 80}
+	r := bytes.NewReader(data)
+	cfg, err := png.DecodeConfig(&mut r)
+	v := &cfg
+	cfg.Height = 100
+	println(v.Width)
+}

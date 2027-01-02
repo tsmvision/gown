@@ -1857,6 +1857,31 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Reading a PNG header
+
+Use `png.DecodeConfig(&mut r)` with an io.Reader. The call consumes the header and returns an owned image.Config and an error. Check the error before using the dimensions.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/hex"
+    "image/png"
+)
+
+func main() {
+    wire, bad := hex.DecodeString("89504e470d0a1a0a0000000d494844520000000c0000002208060000006bd338a1")
+    if bad != nil { return }
+    r := bytes.NewReader(wire)
+    cfg, err := png.DecodeConfig(&mut r)
+    if err != nil { return }
+    println(cfg.Width)
+}
+```
+
+This prints `12`. The example contains just a header. For direct colors, reading stops after IHDR. For indexed colors, reading stops after the transparency table or the first IDAT header. Start again at byte zero to decode the pixels. ColorModel is the name Gray, Gray16, RGBA, RGBA64, NRGBA, NRGBA64 or Palette. For Palette, use `p := &cfg.Palette` and `c, ok := p.At(i)` to read an entry with premultiplied channels. The configuration can outlive the reader. The header check leaves later pixel data and the end marker unchecked.
+
 ### YCbCr and alpha planes
 
 Use `image.NewYCbCr(r, ratio)` or `image.NewNYCbCrA(r, ratio)`. Choose image.YCbCrSubsampleRatio444, 422, 420, 440, 411 or 410 with the same prefix. Each constructor owns separate Y, Cb and Cr byte buffers. The second also owns A and stores the first three planes in the embedded YCbCr field.

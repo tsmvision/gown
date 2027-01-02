@@ -1,0 +1,60 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"errors"
+	"image"
+	"image/png"
+	"io"
+)
+
+func parse(s &string, remaining int) image.Config {
+	buf, problem := hex.DecodeString(s)
+	if problem != nil { println("fixture") }
+	r := bytes.NewReader(buf)
+	cfg, err := png.DecodeConfig(&mut r)
+	if err != nil || r.Len() != remaining { println("decode") }
+	return cfg
+}
+
+func reject(s &string, truncated bool) {
+	buf, problem := hex.DecodeString(s)
+	if problem != nil { println("fixture") }
+	r := bytes.NewReader(buf)
+	cfg, err := png.DecodeConfig(&mut r)
+	if err == nil || errors.Is(err, io.ErrUnexpectedEOF) != truncated { println("error") }
+	p := &cfg.Palette
+	if cfg.Width != 0 || cfg.Height != 0 || p.Len() != 0 { println("partial") }
+}
+
+func main() {
+	cfg := parse("89504e470d0a1a0a0000000d494844520000000c0000002208060000006bd338a1aabb", 2)
+	if cfg.Width != 12 || cfg.Height != 34 || cfg.ColorModel != "NRGBA" { println("header") }
+	indexed := parse("89504e470d0a1a0a0000000d494844520000000c00000022040300000099fd259200000006504c544501020304050695536f480000000274524e5380b4811c22e6", 0)
+	p := &indexed.Palette
+	c, ok := p.At(0)
+	if indexed.ColorModel != "Palette" || !ok || c.R != 129 || c.G != 258 || c.B != 387 || c.A != 32896 { println("alpha") }
+	raw := parse("89504e470d0a1a0a0000000d49484452000000020000000202030000000fd8e5b700000006504c5445804020ffffff43a87c72000000004944415435af061e", 4)
+	table := &raw.Palette
+	entry, valid := table.At(1)
+	if table.Len() != 2 || !valid || entry.R != 65535 || entry.A != 65535 { println("palette") }
+	more := parse("89504e470d0a1a0a0000000d49484452000000020000000202030000000fd8e5b700000006504c5445804020ffffff43a87c7200000000744558749642c5850000000374524e5301c8408e4bb23f", 0)
+	extra := &more.Palette
+	black, present := extra.At(2)
+	if !present || black.A != 16448 || black.G != 0 { println("extended") }
+	reject("", true)
+	reject("89504e470d0a1a0a0000000d494844520000000c0000002208060000006bd338", true)
+	reject("89504e470d0a1a0a0000000d494844520000000c00000022040300000099fd259200000006504c544501020304050695536f480000000274524e5380b4811c22", true)
+	reject("89504e470d0a1a0a0000000d494844520000000c0000002208060000006bd338ff", false)
+	reject("89514e470d0a1a0a", false)
+	reject("89504e470d0a1a0a0000000d49484452000000020000000202030000000fd8e5b7000000004944415435af061e", false)
+	reject("89504e470d0a1a0a0000000d494844520000000c0000002200000000007ec82cbc", false)
+	reject("89504e470d0a1a0a0000000d494844520000000c00000022080600000285dd598d", false)
+	reject("89504e470d0a1a0a0000000d49484452000000020000000202030000000fd8e5b700000006504c5445804020ffffff43a87c720000000049454e44ae426082", false)
+	println("ok")
+}

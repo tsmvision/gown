@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## PNG metadata
+
+[DecodeConfig](../src/image/png/reader.gown) borrows the stream exclusively. A 4 KiB buffer handles metadata and skipped chunks. The decoder checks header dimensions using the eight-byte pixel bound, validates checksums and reads at most 768 palette bytes and 256 alpha entries. [Config](../src/image/config.gown) owns the model name and its converted table. There is no pixel allocation during this operation. Errors release temporary buffers and return an empty configuration.
+
 ## Planar image storage
 
 [YCbCr](../src/image/ycbcr.gown) gives Y, Cb and Cr distinct allocations. NYCbCrA embeds that owner and adds a full-resolution alpha plane. The constructors check the combined size before allocating. Bad dimensions use the allocation trap. Coordinates are divided before subtracting the scaled minimum, including for negative bounds. Pixel reads check the actual buffer lengths and strides. The offset methods return unchecked indices. Opaque ignores padding in alpha rows.

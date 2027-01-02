@@ -1,0 +1,12 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/image.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Config stores a color model name and, for indexed images, an owned table.
+type Config struct {
+	ColorModel string
+	Width int
+	Height int
+	Palette color.Palette
+}
