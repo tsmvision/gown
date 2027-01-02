@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## ZIP writer lifetimes
+
+A [ZIP writer](language.md#writing-zip-and-zip64-archives) holds an exclusive destination loan. The returned entry holds a second exclusive loan on the writer until the last entry use. This applies through an io.Writer adapter or another stream layered on the entry. A name or comment loan ends at the call. A moved FileHeader keeps its owned fields until the member is finalized or abandoned.
+
+Only the active member needs compression state. The default DEFLATE level is five. The writer processes at most 65,535 input bytes per step and stores directory records in a growing buffer until Close. It retains the first output failure and checks partial writes. The caller closes the archive explicitly or registers a deferred Close. Releasing an unfinished writer frees its buffers and header fields without additional I/O.
+
 ## ZIP member lifetimes
 
 [NewReader](language.md#reading-zip-and-zip64-archives) borrows ReaderAt only while validating the archive and saving compressed bytes. The directory count must fit the available region before reading entries. Each allocation for a variable-size body grows from actual input in chunks of at most 32 KiB. Claimed uncompressed sizes never drive allocation. The directory, compressed data and temporary storage still consume memory proportional to actual input. The file convenience function also reads the complete host file.

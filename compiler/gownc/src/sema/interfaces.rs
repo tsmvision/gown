@@ -175,6 +175,8 @@ impl Builder<'_> {
                     | Ty::TabWriter
                     | Ty::TarReader
                     | Ty::TarWriter
+                    | Ty::ZipWriter
+                    | Ty::ZipEntry
                     | Ty::LzwReader
                     | Ty::Bzip2Reader
                     | Ty::FlateReader(_)

@@ -381,6 +381,7 @@ impl Table {
                 | Ty::TabWriter
                 | Ty::TarReader
                 | Ty::TarWriter
+                | Ty::ZipWriter
                 | Ty::LzwReader
                 | Ty::LzwWriter
                 | Ty::FlateReader(_)

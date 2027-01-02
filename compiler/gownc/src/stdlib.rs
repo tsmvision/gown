@@ -94,6 +94,9 @@ const PACKAGES: &[Entry] = &[
             "archive/zip/reader.gown",
             "archive/zip/zip64.gown",
             "archive/zip/member.gown",
+            "archive/zip/fields.gown",
+            "archive/zip/directory.gown",
+            "archive/zip/writer.gown",
         ),
     ),
     ("bufio", None),
@@ -272,6 +275,9 @@ pub(crate) fn source_for(path: &str, profile: crate::Profile) -> Option<Entry> {
                 "archive/zip/reader.gown",
                 "archive/zip/zip64.gown",
                 "archive/zip/member.gown",
+                "archive/zip/fields.gown",
+                "archive/zip/directory.gown",
+                "archive/zip/writer.gown",
             ),
         ));
     }

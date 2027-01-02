@@ -1,0 +1,10 @@
+package main
+import (
+	"archive/zip"
+	"bytes"
+)
+func main() {
+	var dst bytes.Buffer
+	var x zip.Writer
+	x.Close()
+}

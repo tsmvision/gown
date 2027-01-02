@@ -1,0 +1,83 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+func centralHeader(h &FileHeader, offset, compressed, size int, check uint32) ([]byte, error) {
+	// Include exactly the fields that need the sentinel. Unlike local
+	// records, central headers carry final counts and CRCs.
+	extra := 0
+	if size >= max32 { extra += 8 }
+	if compressed >= max32 { extra += 8 }
+	if offset >= max32 { extra += 8 }
+	version := h.ReaderVersion
+	if extra != 0 {
+		extra += 4
+		if version < 45 { version = 45 }
+	}
+	if extra+len(h.Extra) > max16 {
+		var empty []byte
+		return empty, errors.New("zip: FileHeader.Extra too long")
+	}
+	p := make([]byte, directoryHeaderLen+len(h.Name)+len(h.Extra)+extra+len(h.Comment))
+	put32(&mut p, 0, directoryHeaderSignature)
+	put16(&mut p, 4, h.CreatorVersion)
+	put16(&mut p, 6, version)
+	put16(&mut p, 8, h.Flags)
+	put16(&mut p, 10, h.Method)
+	put16(&mut p, 12, h.ModifiedTime)
+	put16(&mut p, 14, h.ModifiedDate)
+	put32(&mut p, 16, int(check))
+	put32(&mut p, 20, narrow(compressed))
+	put32(&mut p, 24, narrow(size))
+	put16(&mut p, 28, len(h.Name))
+	put16(&mut p, 30, len(h.Extra)+extra)
+	put16(&mut p, 32, len(h.Comment))
+	put32(&mut p, 38, int(h.ExternalAttrs))
+	put32(&mut p, 42, narrow(offset))
+	pos := directoryHeaderLen
+	copy(&mut p[pos:], h.Name)
+	pos += len(h.Name)
+	copy(&mut p[pos:], h.Extra)
+	pos += len(h.Extra)
+	if extra != 0 {
+		put16(&mut p, pos, 1)
+		put16(&mut p, pos+2, extra-4)
+		pos += 4
+		if size >= max32 { put64(&mut p, pos, size); pos += 8 }
+		if compressed >= max32 { put64(&mut p, pos, compressed); pos += 8 }
+		if offset >= max32 { put64(&mut p, pos, offset); pos += 8 }
+	}
+	copy(&mut p[pos:], h.Comment)
+	return p, nil
+}
+
+func endRecords(start, size, records, zip64 int, comment &string) []byte {
+	off := 0
+	if zip64 != 0 || start >= max32 || size >= max32 || records >= max16 {
+		off = directory64EndLen+directory64LocLen
+	}
+	p := make([]byte, off+directoryEndLen+len(comment))
+	if off != 0 {
+		put32(&mut p, 0, directory64EndSignature)
+		put64(&mut p, 4, directory64EndLen-12)
+		put16(&mut p, 12, 45)
+		put16(&mut p, 14, 45)
+		put64(&mut p, 24, records)
+		put64(&mut p, 32, records)
+		put64(&mut p, 40, size)
+		put64(&mut p, 48, start)
+		put32(&mut p, 56, directory64LocSignature)
+		put64(&mut p, 64, start+size)
+		put32(&mut p, 72, 1)
+	}
+	if records > max16 { records = max16 }
+	put32(&mut p, off, directoryEndSignature)
+	put16(&mut p, off+8, records)
+	put16(&mut p, off+10, records)
+	put32(&mut p, off+12, narrow(size))
+	put32(&mut p, off+16, narrow(start))
+	put16(&mut p, off+20, len(comment))
+	copy(&mut p[off+directoryEndLen:], comment)
+	return p
+}

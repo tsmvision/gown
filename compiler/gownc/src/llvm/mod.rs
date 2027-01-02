@@ -94,6 +94,8 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
+        Ty::ZipWriter => "%zip.writer".into(),
+        Ty::ZipEntry => "%zip.entry".into(),
         Ty::TarReader
         | Ty::TarWriter
         | Ty::Bzip2Reader
@@ -322,6 +324,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::BufferedReader {
         return format!("%storage{id} = extractvalue %bufio.reader {value}, 0\n  call void @buf.drop(%buf %storage{id})");
+    }
+    if kind == Ty::ZipWriter {
+        return format!("call void @zip.release(%zip.writer {value})");
     }
     if kind == Ty::CsvReader {
         return format!("%storage{id} = extractvalue %csv.reader {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})\n  %positions{id} = extractvalue %csv.reader {value}, 8\n  call void @buf.drop(%buf %positions{id})");
@@ -1243,6 +1248,22 @@ done:
         || calls("tar.NewWriter");
     if tar || bzip || lzw || flate || deflate || zlib || gzip {
         header.push_str("%compressed.stream = type { ptr, %buf, %buf, %error, %error }\n");
+    }
+    if uses(Ty::ZipWriter) || uses(Ty::ZipEntry) || calls("zip.NewWriter") {
+        // Resolve both nominal layouts from the bundled Gown signatures.
+        let init = fs
+            .iter()
+            .find(|f| f.name == "zip.initWriter")
+            .expect("bundled zip.initWriter");
+        let create = fs
+            .iter()
+            .find(|f| f.name == "zip.createHeader")
+            .expect("bundled zip.createHeader");
+        header.push_str(
+            &include_str!("zip-writer.ll")
+                .replace("WRITER_STATE", &result_type(&init.ret))
+                .replace("FILE_HEADER", &ty(create.locals[3].ty)),
+        );
     }
     if tar {
         // The record number depends on the full import graph.

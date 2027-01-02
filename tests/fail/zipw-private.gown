@@ -1,0 +1,9 @@
+package main
+import (
+	"archive/zip"
+	"bytes"
+)
+func main() {
+	var dst bytes.Buffer
+	zip.initWriter()
+}

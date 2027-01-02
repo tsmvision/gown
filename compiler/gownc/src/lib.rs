@@ -133,6 +133,8 @@ pub(crate) enum Ty {
     Bzip2Reader,
     TarReader,
     TarWriter,
+    ZipWriter,
+    ZipEntry,
     LzwReader,
     FlateReader(Framing),
     FlateWriter(Framing),
@@ -495,6 +497,7 @@ impl Ty {
                 | Self::Bzip2Reader
                 | Self::TarReader
                 | Self::TarWriter
+                | Self::ZipWriter
                 | Self::LzwReader
                 | Self::FlateReader(_)
                 | Self::FlateWriter(_)

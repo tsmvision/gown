@@ -1,0 +1,149 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/writer_test.go and reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+	"strings"
+)
+
+func fill(w &mut zip.Writer) {
+	if w.SetComment("bundle π") != nil { println("comment") }
+	dir, issue := w.Create("folder/")
+	if issue != nil { println("directory") }
+	var zero []byte
+	n, empty := dir.Write(zero)
+	k, reject := io.WriteString(&mut dir, "x")
+	if n != 0 || empty != nil || k != 0 || reject == nil { println("directory data") }
+	name := strings.Clone("folder/π.txt")
+	item, problem := w.Create(name)
+	name = "other"
+	if problem != nil || name != "other" { println("create") }
+	p := make([]byte, 130000)
+	for i := 0; i < len(p); i++ { p[i] = i%121 }
+	a, one := item.Write(p[:10])
+	b, two := item.Write(p[10:])
+	if a != 10 || one != nil || b != len(p)-10 || two != nil { println("compress") }
+	if w.Flush() != nil { println("flush") }
+	extra := []byte{65, 66, 1, 0, 23}
+	header := zip.FileHeader{Name: "stored", Method: zip.Store, Comment: "entry", Extra: extra, ModifiedDate: 14903, ModifiedTime: 12, ExternalAttrs: 3}
+	stored, err := w.CreateHeader(header)
+	src := strings.NewReader("test data")
+	count, copyErr := io.Copy(&mut stored, &mut src)
+	if err != nil || count != 9 || copyErr != nil { println("store") }
+}
+
+func roundTrip() {
+	var dst bytes.Buffer
+	io.WriteString(&mut dst, "start")
+	w := zip.NewWriter(&mut dst)
+	if w.SetOffset(5) != nil || w.SetOffset(17) == nil { println("offset") }
+	fill(&mut w)
+	if w.Close() != nil || w.Close() == nil || w.Flush() == nil || w.SetComment("closed") == nil { println("closed") }
+	_, bad := w.Create("late")
+	if bad == nil { println("after close") }
+	src := bytes.NewReader(dst.Bytes())
+	r, issue := zip.NewReader(src, int64(dst.Len()))
+	if issue != nil || r.Comment != "bundle π" || len(r.File) != 3 { println("directory header"); return }
+	files := &r.File
+	d := &files[0]
+	dir := &d.FileHeader
+	if dir.Name != "folder/" || dir.Method != zip.Store || dir.Flags != 0 { println("directory header flags") }
+	entry := &files[1]
+	file := &entry.FileHeader
+	if file.Name != "folder/π.txt" || file.Method != zip.Deflate || file.Flags != 2056 || file.CRC32 != 864434270 { println("deflate metadata") }
+	m, open := entry.Open()
+	body, read := io.ReadAll(&mut m)
+	if open != nil || read != nil || len(body) != 130000 { println("member data"); return }
+	for i := 0; i < len(body); i++ { if body[i] != i%121 { println("content"); return } }
+	stored := &files[2]
+	last := &stored.FileHeader
+	if last.Method != zip.Store || last.Name != "stored" || last.Comment != "entry" || last.ModifiedDate != 14903 || last.ModifiedTime != 12 || last.ExternalAttrs != 3 { println("metadata") }
+	extra := &last.Extra
+	if len(extra) != 5 || extra[4] != 23 { println("extra") }
+	stream, err := stored.OpenRaw()
+	raw, fail := io.ReadAll(&mut stream)
+	if err != nil || fail != nil || len(raw) != 9 || raw[8] != 97 { println("raw") }
+}
+
+func checks() {
+	var dst bytes.Buffer
+	w := zip.NewWriter(&mut dst)
+	if w.SetOffset(-1) == nil { println("negative") }
+	s := strings.Repeat("a", 65536)
+	if w.SetComment(s) == nil { println("large comment") }
+	_, longName := w.Create(s)
+	_, longComment := w.CreateHeader(zip.FileHeader{Name: "x", Comment: strings.Clone(s)})
+	_, longExtra := w.CreateHeader(zip.FileHeader{Name: "x", Extra: make([]byte, 65536)})
+	if longName == nil || longComment == nil || longExtra == nil { println("oversize") }
+	bad, unsupported := w.CreateHeader(zip.FileHeader{Name: "x", Method: 42})
+	n, err := io.WriteString(&mut bad, "x")
+	if !errors.Is(unsupported, zip.ErrAlgorithm) || n != 0 || err != unsupported { println("unsupported") }
+	_, encrypted := w.CreateHeader(zip.FileHeader{Name: "x", Flags: 1})
+	_, invalid := w.CreateHeader(zip.FileHeader{Name: "x", ModifiedDate: -1})
+	if encrypted != zip.ErrAlgorithm || invalid != zip.ErrFormat { println("flags") }
+	if w.SetComment(strings.Repeat("b", 65535)) != nil || w.Close() != nil || dst.Len() != 65557 { println("max comment") }
+}
+
+type Short struct { count int }
+func (s &mut Short) Write(p &[]byte) (int, error) {
+	s.count++
+	if s.count == 1 { return len(p), nil }
+	return 1, nil
+}
+
+func short() {
+	var dst Short
+	w := zip.NewWriter(&mut dst)
+	x, err := w.CreateHeader(zip.FileHeader{Name: "x", Method: zip.Store})
+	n, bad := io.WriteString(&mut x, "xyz")
+	if err != nil || n != 1 || bad != io.ErrShortWrite || w.Close() != bad || w.Flush() != bad || dst.count != 2 { println("short write") }
+}
+
+func deferred(dst &mut bytes.Buffer) {
+	w := zip.NewWriter(dst)
+	defer w.Close()
+	w.Create("a")
+	w.Create("a")
+}
+
+func wide() {
+	var dst bytes.Buffer
+	w := zip.NewWriter(&mut dst)
+	if w.SetOffset(4294967295) != nil { println("wide") }
+	_, bad := w.Create("d/")
+	if bad != nil || w.Close() != nil { println("ZIP64"); return }
+	p := dst.Bytes()
+	at := len(p)-98
+	if at != 92 || binary.LittleEndian.Uint32(p[at:]) != 101075792 || binary.LittleEndian.Uint64(p[at+48:]) != 4294967327 { println("end") }
+	if binary.LittleEndian.Uint32(p[74:]) != 4294967295 || binary.LittleEndian.Uint64(p[84:]) != 4294967295 { println("wide entry") }
+}
+
+func abandon() {
+	var dst bytes.Buffer
+	w := zip.NewWriter(&mut dst)
+	w.SetComment("unfinished")
+	w.Create("first")
+	m, _ := w.Create("second")
+	io.WriteString(&mut m, "not finalized")
+}
+
+func main() {
+	roundTrip()
+	checks()
+	short()
+	wide()
+	abandon()
+	var dst bytes.Buffer
+	deferred(&mut dst)
+	src := bytes.NewReader(dst.Bytes())
+	r, err := zip.NewReader(src, int64(dst.Len()))
+	if err != nil || len(r.File) != 2 { println("defer") }
+	println("ok")
+}

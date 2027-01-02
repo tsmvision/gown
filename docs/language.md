@@ -1869,6 +1869,32 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Writing ZIP and ZIP64 archives
+
+`zip.NewWriter(&mut dst)` borrows its destination exclusively in the alloc and std profiles. `Create(name)` copies the name and defaults to DEFLATE. `CreateHeader(header)` consumes a `zip.FileHeader` with `zip.Store` or `zip.Deflate`. A trailing slash creates an empty directory. Give each member a relative path with forward slashes.
+
+```gown
+package main
+
+import (
+    "archive/zip"
+    "bytes"
+    "io"
+)
+
+func main() {
+    var buf bytes.Buffer
+    w := zip.NewWriter(&mut buf)
+    entry, err := w.Create("note.txt")
+    if err != nil { return }
+    n, issue := io.WriteString(&mut entry, "hello")
+    if issue != nil || w.Close() != nil { return }
+    println(n)
+}
+```
+
+The example prints `5`. Finish using the entry before creating another one, calling `Flush` or closing the archive. The compiler rejects overlapping writes. `SetComment` copies up to 65,535 bytes. `SetOffset` takes the length of a prefix already written to the destination. It returns an error for a negative or late offset. `Flush` synchronizes any active compressor. `Close` finishes the last member and writes the central directory, switching to ZIP64 when required. It leaves the destination open. Check its error to detect incomplete output. Automatic cleanup releases memory without writing a missing directory.
+
 ## Reading ZIP and ZIP64 archives
 
 `zip.NewReader(src, size)` reads from a shared `io.ReaderAt` in the alloc or std profile. The returned Reader owns its central directory and the compressed member bytes. The input loan ends at construction. In the std profile, `zip.OpenReader(path)` reads a file and closes the host handle before returning. Close its ReadCloser to release the archive. Independently opened members stay valid.

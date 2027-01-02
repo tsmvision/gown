@@ -1,0 +1,10 @@
+package main
+import (
+	"archive/zip"
+	"bytes"
+)
+func main() {
+	var dst bytes.Buffer
+	w := zip.NewWriter(&mut dst)
+	m := w.Create("a")
+}

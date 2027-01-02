@@ -1,0 +1,12 @@
+package main
+import (
+	"archive/zip"
+	"bytes"
+)
+func main() {
+	var dst bytes.Buffer
+	w := zip.NewWriter(&mut dst)
+	h := zip.FileHeader{Name: "x"}
+	w.CreateHeader(h)
+	println(h.Name)
+}

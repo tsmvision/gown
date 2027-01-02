@@ -567,7 +567,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 Follow the [standard library work list](standard-library.md#implementation-order) and [CLI rules](cli.md). Verify the exact tested revision with each platform and the Homebrew tap. Keep the [prior port log](go1-port-log.md) as historical evidence.
 
-Step 09 now covers [USTAR](language.md#reading-and-writing-ustar-archives) and [ZIP and ZIP64 reads](language.md#reading-zip-and-zip64-archives). Next, implement ZIP writes and check that Go can read archives produced by Gown. Continue with image, color and drawing packages. Keep unsupported archive formats visible in the [API audit](standard-library.md#implementation-order).
+Step 09 now covers [USTAR](language.md#reading-and-writing-ustar-archives), [ZIP and ZIP64 reads](language.md#reading-zip-and-zip64-archives) and [writes](language.md#writing-zip-and-zip64-archives). Next, start image support with the color models and conversion tests from Go, then implement geometry, pixel buffers and drawing. Keep unsupported archive formats and extension APIs visible in the [API audit](standard-library.md#implementation-order).
 
 ## API case priorities
 

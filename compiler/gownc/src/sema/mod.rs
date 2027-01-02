@@ -133,7 +133,7 @@ impl Table {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
             }
-            Type::Named(n) if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::TarReader | Ty::TarWriter | Ty::FlateReader(_) | Ty::FlateWriter(_))) => {
+            Type::Named(n) if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::TarReader | Ty::TarWriter | Ty::ZipWriter | Ty::FlateReader(_) | Ty::FlateWriter(_))) => {
                 Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
                     .help("bind the stream locally and pass it by exclusive reference"))
             }
@@ -299,6 +299,8 @@ impl Table {
             Ty::TabWriter => Some("tabwriter.Writer"),
             Ty::TarReader => Some("tar.Reader"),
             Ty::TarWriter => Some("tar.Writer"),
+            Ty::ZipWriter => Some("zip.Writer"),
+            Ty::ZipEntry => Some("zip.entry"),
             Ty::LzwWriter => Some("lzw.Writer"),
             Ty::Bzip2Reader => Some("bzip2.reader"),
             Ty::LzwReader => Some("lzw.Reader"),
@@ -1125,6 +1127,8 @@ impl Builder<'_> {
             Ty::TabWriter => "tabwriter.Writer".into(),
             Ty::TarReader => "tar.Reader".into(),
             Ty::TarWriter => "tar.Writer".into(),
+            Ty::ZipWriter => "zip.Writer".into(),
+            Ty::ZipEntry => "ZIP entry writer".into(),
             Ty::LzwWriter => "lzw.Writer".into(),
             Ty::Bzip2Reader => "bzip2 reader".into(),
             Ty::LzwReader => "lzw.Reader".into(),
@@ -1573,6 +1577,14 @@ impl Builder<'_> {
                     let outputs = match self.call(recv, name, args, expr.at)? {
                         CallResult::Many(values) => values,
                         CallResult::BorrowedMany { values, .. }
+                            if matches!(values.first(), Some((_, Ty::ZipEntry))) =>
+                        {
+                            return Err(expr
+                                .at
+                                .error("E205", "a ZIP entry cannot outlive its archive writer")
+                                .help("write the entry in this scope and return the error"));
+                        }
+                        CallResult::BorrowedMany { values, .. }
                             if matches!(
                                 values.first(),
                                 Some((_, Ty::FlateWriter(_) | Ty::FlateReader(_)))
@@ -1886,11 +1898,15 @@ impl Builder<'_> {
         let mut discarded = Vec::new();
         for (name, (t, ty)) in names.into_iter().zip(values) {
             // A fallible stream constructor returns its handle and an error.
-            // A retained handle owns its workspace and borrows the first
-            // argument. A discarded handle releases only its own storage.
-            if let (Some(source), Ty::FlateWriter(_) | Ty::FlateReader(_)) = (origin, ty) {
+            // Handles borrow the first argument. ZIP entries have no storage
+            // to release when discarded, unlike compression streams.
+            if let (Some(source), Ty::ZipEntry | Ty::FlateWriter(_) | Ty::FlateReader(_)) =
+                (origin, ty)
+            {
                 if name == "_" {
-                    discarded.push((t, ty));
+                    if ty.needs_release() {
+                        discarded.push((t, ty));
+                    }
                 } else {
                     let slot = self.declare(name, ty, Mode::Value, at)?;
                     self.emit(at, Action::StreamBorrow(slot, vec![source], t));
@@ -2700,6 +2716,14 @@ impl Builder<'_> {
                             ),
                         )
                         .help("pass &mut io.ReadCloser"));
+                }
+                if matches!(ty, Ty::ZipWriter | Ty::ZipEntry) {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a ZIP writer cannot move away from its borrowed destination",
+                        )
+                        .help("pass &mut zip.Writer or borrow the entry as &mut io.Writer"));
                 }
                 if matches!(ty, Ty::TarWriter | Ty::TarReader) {
                     return Err(at
@@ -4099,6 +4123,7 @@ impl Builder<'_> {
                 | Ty::Bzip2Reader
                 | Ty::TarReader
                 | Ty::TarWriter
+                | Ty::ZipWriter
                 | Ty::LzwReader
                 | Ty::FlateReader(_)
                 | Ty::FlateWriter(_)
@@ -4150,7 +4175,8 @@ impl Builder<'_> {
             }
             &[(t, ty)] => CallResult::Value(Operand::Temp(t), ty),
             [] => CallResult::Void,
-            many @ [(_, Ty::View(_) | Ty::FlateWriter(_) | Ty::FlateReader(_)), ..] => {
+            many
+            @ [(_, Ty::View(_) | Ty::ZipEntry | Ty::FlateWriter(_) | Ty::FlateReader(_)), ..] => {
                 let Some(Argument::Borrow(source, _, _)) = operands.first() else {
                     return Err(at.error("E205", "a borrowed result needs a receiver"));
                 };

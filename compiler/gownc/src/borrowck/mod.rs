@@ -329,6 +329,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                                 | crate::Ty::TabWriter
                                 | crate::Ty::TarReader
                                 | crate::Ty::TarWriter
+                                | crate::Ty::ZipWriter
                                 | crate::Ty::LzwReader
                                 | crate::Ty::Bzip2Reader
                                 | crate::Ty::FlateReader(_)
@@ -414,6 +415,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                         | crate::Ty::TabWriter
                         | crate::Ty::TarReader
                         | crate::Ty::TarWriter
+                        | crate::Ty::ZipWriter
                         | crate::Ty::LzwReader
                         | crate::Ty::Bzip2Reader
                         | crate::Ty::FlateReader(_)

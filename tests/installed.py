@@ -189,6 +189,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-bzip2.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-tar.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-zip.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-zip-writer.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -457,6 +458,9 @@ def verify():
         "src/archive/zip/reader.gown",
         "src/archive/zip/zip64.gown",
         "src/archive/zip/member.gown",
+        "src/archive/zip/fields.gown",
+        "src/archive/zip/directory.gown",
+        "src/archive/zip/writer.gown",
         "src/compress/bzip2/bzip2.gown",
         "src/compress/bzip2/bit_reader.gown",
         "src/compress/bzip2/move_to_front.gown",

@@ -38,6 +38,7 @@ impl Builder<'_> {
                         && !matches!(
                             ty,
                             Ty::TarWriter
+                                | Ty::ZipWriter
                                 | Ty::LzwReader
                                 | Ty::LzwWriter
                                 | Ty::FlateReader(_)
@@ -143,6 +144,18 @@ impl Builder<'_> {
         if matches!(ty, Ty::CodecWriter(_) | Ty::FlateWriter(_)) {
             return Err(at.error("E206", "finish encoding before deferred writer cleanup"));
         }
+        if ty == Ty::ZipEntry {
+            return Err(at.error(
+                "E206",
+                "finish writing the ZIP entry before deferred cleanup",
+            ));
+        }
+        if ty == Ty::ZipWriter {
+            return Err(at.error(
+                "E206",
+                "only Flush or Close can be deferred on a ZIP writer",
+            ));
+        }
         if ty == Ty::TarWriter {
             return Err(at.error(
                 "E206",
@@ -192,6 +205,8 @@ impl Builder<'_> {
                 | "tabwriter.Writer.Flush"
                 | "tar.Writer.Close"
                 | "tar.Writer.Flush"
+                | "zip.Writer.Close"
+                | "zip.Writer.Flush"
                 | "gzip.Writer.Close"
                 | "gzip.Writer.Flush"
                 | "gzip.Reader.Close"

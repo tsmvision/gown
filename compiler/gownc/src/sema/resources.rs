@@ -350,6 +350,31 @@ impl Table {
         }
     }
 
+    pub(super) fn zip_signatures(&mut self) {
+        // Only the archive retains the destination. An entry exclusively
+        // borrows that archive, while its name is copied or its header moved.
+        let writer = Ty::ZipWriter;
+        let receiver = (Mode::Unique, writer);
+        let text = (Mode::Shared, Ty::String);
+        let header = (Mode::Value, self.types["zip.FileHeader"]);
+        let entry = &[Ty::ZipEntry, Ty::Error];
+        self.types.insert("zip.Writer".into(), writer);
+        self.register("zip.NewWriter", &[(Mode::Unique, Ty::IO_WRITER)], &[writer]);
+        self.register("zip.Writer.Create", &[receiver, text], entry);
+        self.register("zip.Writer.CreateHeader", &[receiver, header], entry);
+        self.register("zip.Writer.SetComment", &[receiver, text], &[Ty::Error]);
+        self.register(
+            "zip.Writer.SetOffset",
+            &[receiver, (Mode::Value, Ty::INT)],
+            &[Ty::Error],
+        );
+        for op in ["Flush", "Close"] {
+            self.register(&format!("zip.Writer.{op}"), &[receiver], &[Ty::Error]);
+        }
+        self.functions
+            .insert("zip.entry.Write".into(), write_signature(Ty::ZipEntry));
+    }
+
     pub(super) fn tar_signatures(&mut self) {
         // Header is an ordinary record exported by the bundled package.
         // The adapters retain the endpoint, never a caller's header.

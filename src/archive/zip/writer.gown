@@ -1,0 +1,231 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+type writerState struct {
+	header FileHeader
+	comment string
+	directory []byte
+	used int
+	records int
+	position int
+	local int
+	size int
+	compressed int
+	check uint32
+	active int
+	directoryOnly int
+	finished int
+	zip64 int
+	method int
+	state []int
+	data []byte
+}
+
+func initWriter() writerState {
+	var w writerState
+	return w
+}
+
+// Take ownership to release the Gown record, including an unfinished file.
+func releaseWriter(w writerState) {}
+
+func send(dst &mut io.Writer, w &mut writerState, data &[]byte) error {
+	if len(data) == 0 { return nil }
+	if len(data) > maxOffset-w.position { return zip.ErrFormat }
+	n, err := dst.Write(data)
+	if n < 0 || n > len(data) { return io.ErrShortWrite }
+	w.position += n
+	if err != nil { return err }
+	if n != len(data) { return io.ErrShortWrite }
+	return nil
+}
+
+func commentWriter(w &mut writerState, status &mut error, value &string) error {
+	if *status != nil { return *status }
+	if w.finished != 0 { return errors.New("zip: writer closed") }
+	if len(value) > max16 { return errors.New("zip: Writer.Comment too long") }
+	w.comment = strings.Clone(value)
+	return nil
+}
+
+func offsetWriter(w &mut writerState, status &mut error, offset int64) error {
+	if *status != nil { return *status }
+	if offset < 0 || w.position != 0 || w.finished != 0 { return errors.New("zip: invalid writer offset") }
+	w.position = int(offset)
+	return nil
+}
+
+func remember(w &mut writerState, record &[]byte) error {
+	if len(record) > maxOffset-w.used { return zip.ErrFormat }
+	needed := w.used+len(record)
+	if needed > len(w.directory) {
+		width := needed
+		if w.used < maxOffset/2 && width < 2*w.used { width = 2*w.used }
+		p := make([]byte, width)
+		copy(&mut p, w.directory)
+		w.directory = p
+	}
+	storeRecord(&mut w.directory, w.used, record)
+	w.used = needed
+	w.records++
+	return nil
+}
+
+func storeRecord(p &mut []byte, at int, record &[]byte) {
+	copy(&mut p[at:], record)
+}
+
+func emitCompressed(dst &mut io.Writer, w &mut writerState, p &[]byte) error {
+	err := send(dst, w, p)
+	if err == nil { w.compressed += len(p) }
+	return err
+}
+
+// One block of compressed output is enough for a chunk. Preserve bit and
+// dictionary state across calls and count only successfully written bytes.
+func feed(dst &mut io.Writer, w &mut writerState, input &[]byte) error {
+	var stage bytes.Buffer
+	var status error
+	n, err := flate.write(&mut stage, &mut w.state, &mut w.data, &mut status, input)
+	if err != nil { return err }
+	if n != len(input) { return io.ErrShortWrite }
+	return emitCompressed(dst, w, stage.Bytes())
+}
+
+func finishCompression(dst &mut io.Writer, w &mut writerState, final int) error {
+	var stage bytes.Buffer
+	var status error
+	err := flate.finish(&mut stage, &mut w.state, &mut w.data, &mut status, final)
+	if err != nil { return err }
+	return emitCompressed(dst, w, stage.Bytes())
+}
+
+func flushWriter(dst &mut io.Writer, w &mut writerState, status &mut error) error {
+	if *status != nil { return *status }
+	if w.finished != 0 { return errors.New("zip: writer closed") }
+	if w.active != 0 && w.method == Deflate { *status = finishCompression(dst, w, 0) }
+	return *status
+}
+
+func writeMember(dst &mut io.Writer, w &mut writerState, status &mut error, initial error, p &[]byte) (int, error) {
+	if initial != nil { return 0, initial }
+	if *status != nil { return 0, *status }
+	if w.active == 0 || w.finished != 0 { return 0, errors.New("zip: write to closed file") }
+	if len(p) == 0 { return 0, nil }
+	if w.directoryOnly != 0 { return 0, errors.New("zip: write to directory") }
+	if len(p) > maxOffset-w.size { *status = zip.ErrFormat; return 0, *status }
+	table := crc32.MakeTable(crc32.IEEE)
+	w.check = crc32.Update(w.check, table, p)
+	if w.method == Store {
+		before := w.position
+		*status = emitCompressed(dst, w, p)
+		w.size += w.position-before
+		return w.position-before, *status
+	}
+	at := 0
+	for at < len(p) {
+		n := len(p)-at
+		if n > 65535 { n = 65535 }
+		*status = feed(dst, w, p[at:at+n])
+		if *status != nil { return at, *status }
+		at += n
+		w.size += n
+	}
+	return at, nil
+}
+
+func finishMember(dst &mut io.Writer, w &mut writerState) error {
+	if w.active == 0 { return nil }
+	if w.method == Deflate {
+		problem := finishCompression(dst, w, 1)
+		if problem != nil { return problem }
+		var state []int
+		var data []byte
+		w.state = state
+		w.data = data
+	}
+	if w.directoryOnly == 0 {
+		d := descriptor(w.check, w.compressed, w.size)
+		issue := send(dst, w, d)
+		if issue != nil { return issue }
+	}
+	if w.size >= max32 || w.compressed >= max32 || w.local >= max32 { w.zip64 = 1 }
+	row, err := centralHeader(w.header, w.local, w.compressed, w.size, w.check)
+	if err != nil { return err }
+	var empty FileHeader
+	w.header = empty
+	w.active = 0
+	return remember(w, row)
+}
+
+func createHeader(dst &mut io.Writer, w &mut writerState, status &mut error, h FileHeader) error {
+	if *status != nil { return *status }
+	if w.finished != 0 { return errors.New("zip: writer closed") }
+	*status = finishMember(dst, w)
+	if *status != nil { return *status }
+	if len(h.Name) > max16 { return errors.New("zip: FileHeader.Name too long") }
+	if len(h.Comment) > max16 { return errors.New("zip: FileHeader.Comment too long") }
+	if len(h.Extra) > max16 { return errors.New("zip: FileHeader.Extra too long") }
+	if h.Flags < 0 || h.Flags > max16 || (h.Flags&1) != 0 { return zip.ErrAlgorithm }
+	if h.ModifiedDate < 0 || h.ModifiedDate > max16 || h.ModifiedTime < 0 || h.ModifiedTime > max16 { return zip.ErrFormat }
+	if requireUTF8(h.Name) || requireUTF8(h.Comment) { h.Flags |= 2048 }
+	h.CreatorVersion = (h.CreatorVersion&65280)|20
+	h.ReaderVersion = 20
+	w.directoryOnly = 0
+	if strings.HasSuffix(h.Name, "/") {
+		h.Flags &= 65527
+		h.Method = Store
+		w.directoryOnly = 1
+	} else {
+		h.Flags |= 8
+		if h.Method != Store && h.Method != Deflate { return zip.ErrAlgorithm }
+	}
+	if h.Method == Deflate {
+		var dict []byte
+		state, data, err := flate.initWriter(5, dict)
+		if err != nil { return err }
+		w.state = state
+		w.data = data
+	}
+	p := localHeader(h)
+	w.local = w.position
+	*status = send(dst, w, p)
+	if *status != nil { return *status }
+	w.method = h.Method
+	w.size = 0
+	w.compressed = 0
+	w.check = 0
+	w.header = h
+	w.active = 1
+	return nil
+}
+
+func create(dst &mut io.Writer, w &mut writerState, status &mut error, name &string) error {
+	h := FileHeader{Name: strings.Clone(name), Method: Deflate}
+	return createHeader(dst, w, status, h)
+}
+
+func sendDirectory(dst &mut io.Writer, p &[]byte, used int) error {
+	if used == 0 { return nil }
+	n, err := dst.Write(p[:used])
+	if err != nil { return err }
+	if n != used { return io.ErrShortWrite }
+	return nil
+}
+
+func closeWriter(dst &mut io.Writer, w &mut writerState, status &mut error) error {
+	if *status != nil { return *status }
+	if w.finished != 0 { return errors.New("zip: writer closed twice") }
+	*status = finishMember(dst, w)
+	if *status != nil { return *status }
+	w.finished = 1
+	if w.used > maxOffset-w.position { *status = zip.ErrFormat; return *status }
+	end := endRecords(w.position, w.used, w.records, w.zip64, w.comment)
+	*status = sendDirectory(dst, w.directory, w.used)
+	if *status != nil { return *status }
+	w.position += w.used
+	*status = send(dst, w, end)
+	return *status
+}

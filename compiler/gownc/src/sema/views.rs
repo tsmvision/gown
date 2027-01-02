@@ -56,6 +56,9 @@ impl CallResult {
             Self::StreamBorrow(Ty::BufferedWriter | Ty::CsvWriter | Ty::TabWriter, ..) => {
                 Err(at.error("E205", "bind a buffered writer to a local with :="))
             }
+            Self::StreamBorrow(Ty::ZipWriter, ..) => {
+                Err(at.error("E205", "bind a ZIP writer to a local with :="))
+            }
             Self::StreamBorrow(Ty::TarReader | Ty::TarWriter, ..) => {
                 Err(at.error("E205", "bind a tar stream to a local with :="))
             }

@@ -65,7 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [archive/zip](../src/archive/zip/struct.gown) | [NewReader, OpenReader, Reader, ReadCloser, File, FileHeader, Member, DataOffset, Open, OpenRaw, Read, Close, Store, Deflate and three errors](language.md#reading-zip-and-zip64-archives) | The directory owns compressed bytes. Each member opens an independent cursor. ZIP64 single-disk input, UTF-8 names and signed or unsigned descriptors. No encrypted files, multi-volume sets or extraction. |
+| [archive/zip](../src/archive/zip/struct.gown) | [NewReader, OpenReader, Reader, ReadCloser, File, FileHeader, Member, DataOffset, Open, OpenRaw, Read, Close, Store, Deflate and three errors](language.md#reading-zip-and-zip64-archives). [NewWriter, Writer, Create, CreateHeader, SetOffset, SetComment, Write, Flush and Close](language.md#writing-zip-and-zip64-archives) | Entries borrow the writer exclusively. The directory owns compressed bytes. Each member opens an independent cursor. ZIP64 single-disk input, UTF-8 names and signed or unsigned descriptors. No encrypted files, multi-volume sets or extraction. |
 | [archive/tar](../src/archive/tar/common.gown) | [Header, type and format constants, NewReader, Next, Read, NewWriter, WriteHeader, Write, Flush, Close and four sentinel errors](language.md#reading-and-writing-ustar-archives) | Streaming ASCII USTAR with owned metadata and a borrowed endpoint. ModTime uses whole Unix seconds. No extraction, GNU, PAX or sparse entries. |
 | [compress/zlib](../src/compress/zlib/reader.gown) | [NewReader, NewReaderDict, NewWriter, NewWriterLevel, NewWriterLevelDict, Writer, Read, Write, Flush and Close](language.md#reading-and-writing-zlib-streams). Five level constants, ErrHeader, ErrDictionary and ErrChecksum | Borrow one endpoint exclusively. Copy preset history, validate dictionary identity and verify the Adler-32 trailer at EOF. Reset remains open. |
 | [compress/bzip2](../src/compress/bzip2/bzip2.gown) | [NewReader, Read and StructuralError](language.md#reading-bzip2-streams) | Exclusive source loan, bounded block workspace, concatenated files, structural causes and both checksums. Decompression only. |
@@ -132,6 +132,31 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the ZIP writer comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). [The Gown writer](../tests/stdlib/zip-writer.gown) emits prefixed archives with 28 input lengths, two payload patterns, Store and Deflate. [The Go driver](../tests/stdlib/zip-writer-oracle.go) writes independent reference archives and opens each Gown member with archive/zip. It compares every decoded byte and the header fields, allowing different compressed sizes for valid DEFLATE blocks. Store archives and a separate 65,536-entry ZIP64 archive must match Go byte for byte.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/zip
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/zip-writer-oracle.go)"
+"$GOWN" emit-llvm tests/stdlib/zip-writer.gown > "$base/zip-writer.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/zip-writer.ll" -o "$base/zip-writer-$level"
+    : > target/zip-writer.bin
+    "$base/zip-writer-$level" > "$base/zip-writer-$level.txt"
+    cat "$base/zip-writer-$level.txt"
+    test ! -s "$base/zip-writer-$level.txt"
+    go run tests/stdlib/zip-writer-oracle.go
+    cp target/zip-writer.bin "$base/output-$level.bin"
+done
+cmp "$base/output-0.bin" "$base/output-2.bin"
+```
+
+Expect 112 archives, 56 each for Store and Deflate, plus the ZIP64 archive. Both optimization levels produced the same 8,481,689 bytes including the comparison framing.
 
 ## Reproduce the ZIP reader comparison
 

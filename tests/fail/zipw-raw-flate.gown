@@ -1,0 +1,11 @@
+package main
+import (
+	"archive/zip"
+	"bytes"
+	"compress/flate"
+)
+func main() {
+	var dst bytes.Buffer
+	p := []byte{1}
+	flate.initWriter(1, p)
+}

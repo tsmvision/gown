@@ -93,6 +93,9 @@ impl Table {
             }
             if let Some(symbol) = self.local_imports.get(&path) {
                 self.packages.insert(local, symbol.clone());
+                if path == "archive/zip" {
+                    self.zip_signatures();
+                }
                 if path == "archive/tar" {
                     self.tar_signatures();
                 }

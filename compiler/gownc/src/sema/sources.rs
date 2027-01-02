@@ -551,7 +551,17 @@ pub(crate) fn lower(
         // Only the relevant bundled package can access these primitives.
         // Local packages with a matching last path component stay isolated.
         if id == Some(PackageId::Bundled("archive/zip")) {
-            import_flate_state(&mut table, &bundled, &["flate.initReader", "flate.inflate"]);
+            import_flate_state(
+                &mut table,
+                &bundled,
+                &[
+                    "flate.initReader",
+                    "flate.inflate",
+                    "flate.initWriter",
+                    "flate.write",
+                    "flate.finish",
+                ],
+            );
         }
         if id == Some(PackageId::Bundled("hash/maphash")) {
             let word = Integer::Uint64.ty();

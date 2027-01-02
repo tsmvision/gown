@@ -1,0 +1,65 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/archive/zip/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	max16 = 65535
+	maxOffset = 9223372036854775807
+)
+
+func put16(p &mut []byte, i, value int) {
+	binary.LittleEndian.PutUint16(&mut p[i:], uint16(value))
+}
+
+func put32(p &mut []byte, i, value int) {
+	binary.LittleEndian.PutUint32(&mut p[i:], uint32(value))
+}
+
+func put64(p &mut []byte, i, value int) {
+	binary.LittleEndian.PutUint64(&mut p[i:], uint64(value))
+}
+
+func narrow(value int) int {
+	if value > max32 { return max32 }
+	return value
+}
+
+func requireUTF8(text &string) bool {
+	for i := 0; i < len(text); i++ {
+		if text[i] < 32 || text[i] > 125 || text[i] == 92 { return true }
+	}
+	return false
+}
+
+func localHeader(h &FileHeader) []byte {
+	p := make([]byte, fileHeaderLen+len(h.Name)+len(h.Extra))
+	put32(&mut p, 0, fileHeaderSignature)
+	put16(&mut p, 4, h.ReaderVersion)
+	put16(&mut p, 6, h.Flags)
+	put16(&mut p, 8, h.Method)
+	put16(&mut p, 10, h.ModifiedTime)
+	put16(&mut p, 12, h.ModifiedDate)
+	// Streaming writers leave the checksum and sizes to the descriptor.
+	put16(&mut p, 26, len(h.Name))
+	put16(&mut p, 28, len(h.Extra))
+	copy(&mut p[fileHeaderLen:], h.Name)
+	copy(&mut p[fileHeaderLen+len(h.Name):], h.Extra)
+	return p
+}
+
+func descriptor(check uint32, compressed, size int) []byte {
+	width := dataDescriptorLen
+	if compressed > max32 || size > max32 { width = 24 }
+	p := make([]byte, width)
+	put32(&mut p, 0, dataDescriptorSignature)
+	put32(&mut p, 4, int(check))
+	if width == 24 {
+		put64(&mut p, 8, compressed)
+		put64(&mut p, 16, size)
+	} else {
+		put32(&mut p, 8, compressed)
+		put32(&mut p, 12, size)
+	}
+	return p
+}

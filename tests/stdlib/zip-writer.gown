@@ -1,0 +1,87 @@
+// Emit length-prefixed archives. The Go driver independently writes
+// equivalent archives and compares the metadata and decoded payloads.
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/binary"
+	"io"
+	"os"
+	"strings"
+)
+
+func payload(size, seed int) []byte {
+	p := make([]byte, size)
+	v := seed
+	for i := 0; i < size; i++ {
+		v = (v*48271)%2147483647
+		if seed%3 == 0 { p[i] = i%17 } else { p[i] = v%256 }
+	}
+	return p
+}
+
+func word(out &mut bytes.Buffer, value int) {
+	p := make([]byte, 4)
+	binary.LittleEndian.PutUint32(&mut p, uint32(value))
+	out.Write(p)
+}
+
+func archive(out &mut bytes.Buffer, size, seed, method int) {
+	var buf bytes.Buffer
+	prefix := seed%11
+	buf.WriteString(strings.Repeat("p", prefix))
+	w := zip.NewWriter(&mut buf)
+	if w.SetOffset(int64(prefix)) != nil { println("offset") }
+	if w.SetComment("archive π") != nil { println("comment") }
+	_, dir := w.Create("sub/")
+	if dir != nil { println("directory") }
+	header := zip.FileHeader{Name: "sub/hello-世界", Comment: "entry!", Method: method, CreatorVersion: 768, ModifiedTime: 33, ModifiedDate: 14867, ExternalAttrs: 3, Extra: []byte{7, 7, 1, 0, 23}}
+	m, err := w.CreateHeader(header)
+	if err != nil { println("header"); return }
+	p := payload(size, seed)
+	at := 0
+	for at < len(p) {
+		width := (at*3+seed)%90000+1
+		if width > len(p)-at { width = len(p)-at }
+		n, issue := m.Write(p[at:at+width])
+		if issue != nil || n != width { println("body"); return }
+		at += width
+	}
+	if seed%2 == 0 && w.Flush() != nil { println("flush") }
+	other, issue := w.CreateHeader(zip.FileHeader{Name: "second.txt", Method: zip.Store})
+	n, failed := io.WriteString(&mut other, "end")
+	if n != 3 || issue != nil || failed != nil || w.Close() != nil { println("close"); return }
+	word(out, size)
+	word(out, seed)
+	word(out, method)
+	word(out, buf.Len())
+	out.Write(buf.Bytes())
+}
+
+func many(out &mut bytes.Buffer) {
+	var buf bytes.Buffer
+	w := zip.NewWriter(&mut buf)
+	for i := 0; i < 65536; i++ {
+		_, err := w.Create("folder/")
+		if err != nil { println("too many"); return }
+	}
+	if w.Close() != nil { println("end"); return }
+	word(out, buf.Len())
+	out.Write(buf.Bytes())
+}
+
+func main() {
+	var out bytes.Buffer
+	widths := []int{0, 1, 2, 3, 4, 7, 15, 16, 17, 31, 32, 33, 257, 258, 259, 4095, 4096, 16384, 32767, 32768, 32769, 65534, 65535, 65536, 65537, 131071, 131072, 196608}
+	word(&mut out, len(widths)*4)
+	for i := 0; i < len(widths); i++ {
+		for j := 0; j < 2; j++ {
+			seed := 3*i+1+2*j
+			archive(&mut out, widths[i], seed, zip.Store)
+			archive(&mut out, widths[i], seed, zip.Deflate)
+		}
+	}
+	many(&mut out)
+	if os.WriteFile("target/zip-writer.bin", out.Bytes(), 384) != nil { println("save failed") }
+}
