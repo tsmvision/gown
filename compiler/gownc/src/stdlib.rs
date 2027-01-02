@@ -94,6 +94,10 @@ const PACKAGES: &[Entry] = &[
     ("encoding/csv", None),
     ("encoding/hex", None),
     ("encoding/json", None),
+    (
+        "encoding/json/jsontext",
+        source!("encoding/json/jsontext/quote.gown", "internal/unhex.gown"),
+    ),
     ("encoding/pem", None),
     (
         "encoding/xml",

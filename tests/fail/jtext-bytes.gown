@@ -1,0 +1,7 @@
+package main
+import j "encoding/json/jsontext"
+func main() {
+	b := []byte{0}
+	src := []byte{34, 34}
+	out, e := j.AppendQuoteString(b, src)
+}

@@ -1857,6 +1857,34 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Quoting and unquoting JSON strings
+
+Import `"encoding/json/jsontext"` to append a JSON string or decode one. Use `AppendQuote` and `AppendUnquote` for a shared byte slice. Use `AppendQuoteString` and `AppendUnquoteString` for shared text. All four consume the destination and return an owned byte slice and an error. The source must remain independent of that destination.
+
+```gown
+package main
+
+import (
+    "encoding/json/jsontext"
+    "fmt"
+)
+
+func main() {
+    dst := []byte{62}
+    literal, err := jsontext.AppendQuoteString(dst, "a\nb")
+    if err != nil { return }
+    text, issue := jsontext.AppendUnquote([]byte{}, literal[1:])
+    if issue != nil { return }
+    fmt.Println(len(literal), len(text), text[1])
+}
+```
+
+This prints `7 3 10`. The encoded line feed takes two bytes. The decoded one takes a single byte.
+
+- Quoting uses minimal JSON escapes. HTML punctuation and Unicode line separators pass through unchanged. Each invalid UTF-8 byte produces U+FFFD and the function returns an error with the completed result.
+- Unquoting requires exactly one quoted value without surrounding whitespace. It combines valid UTF-16 surrogate pairs. The decoded bytes can contain NUL.
+- Check the error before using any returned prefix. Invalid sequences can leave partial output, including replacement characters. Use `errors.Is(err, io.ErrUnexpectedEOF)` to identify incomplete input. See [the executable cases](../tests/pass/go-jsontext-quote.gown).
+
 ### Template escaping functions
 
 Use the two import paths with distinct local names. Both expose the same seven helpers. They operate on explicitly selected text contexts.

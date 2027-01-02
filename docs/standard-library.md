@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 61 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 62 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -65,6 +65,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
+| [encoding/json/jsontext](../src/encoding/json/jsontext/quote.gown) | [AppendQuote and AppendUnquote](language.md#quoting-and-unquoting-json-strings) and their string forms | Destination moves, input borrows and the result owns its bytes. UTF-8 and UTF-16 decoding with recoverable errors. Options, tokens, streaming and typed syntax errors remain open. |
 | [text/template](../src/text/template/funcs.gown), [html/template](../src/html/template/escape.gown) | [HTMLEscape, HTMLEscapeString, HTMLEscaper, JSEscape, JSEscapeString, JSEscaper and URLQueryEscaper](language.md#template-escaping-functions). The text interpreter also supports the `js` action. | Explicit escaping with borrowed inputs or owned string arguments, in alloc and std. HTML context analysis and arbitrary argument types remain open. |
 | [regexp](../src/regexp/regexp.gown), [regexp/syntax](../src/regexp/syntax/prog.gown) | [QuoteMeta, IsWordChar, EmptyOpContext, Inst and its three matching methods](language.md#quoting-regular-expressions-and-matching-instructions), instruction codes, flags and empty assertions | Owned quotes, borrowed instructions, integer runes and flags. Uses strings and unicode in alloc or std. [Compile, Match, MatchString, String and NumSubexp](language.md#compiling-and-matching-regular-expressions) support a pattern subset. [Find, FindAll, Longest and Split](language.md#finding-and-splitting-regular-expression-matches) provide owned results and byte offsets. [Eight capture methods](language.md#extracting-regular-expression-captures) return owned rows, bytes and offsets. [Named groups, pattern text and replacement methods](language.md#replacing-regular-expression-matches) accept synchronous callbacks and templates. Counted repetition, inline flags, POSIX classes, Unicode properties and quoted blocks remain open. |
 | [encoding/csv](../src/encoding/csv/writer.gown) | [NewWriter, Write, Flush, Error, Comma and UseCRLF](language.md#writing-csv-records) | Borrow the destination exclusively and the record for reading. Use alloc or std. Invalid delimiters fail before writing. [NewReader, Read, FieldPos and InputOffset](language.md#reading-csv-records) return owned rows and expose raw positions. [ReadAll and WriteAll](language.md#reading-and-writing-csv-batches) transfer or borrow a `[][]string` batch. ParseError wrappers and ReuseRecord remain open. |
@@ -117,6 +118,27 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the JSON string comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). The [driver](../tests/stdlib/jsontext-quote.gown) quotes and decodes every two-byte input, every four-digit UTF-16 escape and every byte prefix of 18 boundary cases. It compares appended bytes, success, unexpected EOF and a round trip for each result. Both native builds matched 131,282 Go lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/jsontext-quote
+mkdir -p "$base"
+sed 's/\&\[/[/g;s/src\[1\] = a/src[1] = byte(a)/;s/src\[2\] = b/src[2] = byte(b)/' tests/stdlib/jsontext-quote.gown > "$base/jsontext-quote.go"
+go run "$base/jsontext-quote.go" > "$base/jsontext-quote.expected"
+test "$(wc -l < "$base/jsontext-quote.expected")" -eq 131282
+"$GOWN" emit-llvm tests/stdlib/jsontext-quote.gown > "$base/jsontext-quote.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/jsontext-quote.ll" -o "$base/jsontext-quote-$level"
+    "$base/jsontext-quote-$level" > "$base/jsontext-quote-$level.txt"
+    cmp "$base/jsontext-quote.expected" "$base/jsontext-quote-$level.txt"
+    wc -l "$base/jsontext-quote-$level.txt"
 done
 ```
 

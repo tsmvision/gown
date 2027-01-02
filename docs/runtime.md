@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## JSON string buffers
+
+[JSON string quoting](../src/encoding/json/jsontext/quote.gown) transfers the destination owner on entry, even when the operation fails. The byte source stays shared. The text wrappers copy a string into a local buffer before invoking the byte path. The decoder reads up to six bytes of lookahead per UTF-16 unit. When the second unit is malformed, it emits U+FFFD for the first and resumes at the second. A truncated but otherwise possible pair returns the replacement with `io.ErrUnexpectedEOF`. Invalid UTF-8 in a complete string produces replacement bytes and an error. Syntax errors can supersede earlier encoding errors.
+
 ## Template escape writers
 
 The [HTML and JavaScript helpers](../src/text/template/funcs.gown) hold an exclusive writer loan until the last write. Each writer borrows unchanged spans directly. HTML entities use five bytes of scratch space. JavaScript rune escapes use up to eight bytes for a backslash, u and four to six uppercase hexadecimal digits. ASCII control characters emit the prefix and each hex digit in separate calls. Even an empty trailing span reaches the writer. The functions ignore short writes and errors. Applications that need to check delivery can escape to an owned string and check the subsequent write.

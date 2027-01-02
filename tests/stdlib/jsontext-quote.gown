@@ -1,0 +1,50 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/internal/jsonwire/{encode,decode}_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"errors"
+	"fmt"
+	"io"
+)
+
+func inspect(raw, literal &[]byte) {
+	q, e := jsontext.AppendQuote([]byte{33}, raw)
+	u, err := jsontext.AppendUnquote([]byte{35}, literal)
+	round, bad := jsontext.AppendUnquote([]byte{95}, q[1:])
+	fmt.Println(hex.EncodeToString(q), e == nil, hex.EncodeToString(u), err == nil, errors.Is(err, io.ErrUnexpectedEOF), hex.EncodeToString(round), bad == nil)
+}
+
+func main() {
+	for a := 0; a < 256; a++ {
+		for b := 0; b < 256; b++ {
+			src := make([]byte, 4)
+			src[0] = 34
+			src[1] = a
+			src[2] = b
+			src[3] = 34
+			inspect(src[1:3], src)
+		}
+	}
+	hexDigits := "0123456789aBcDeF"
+	for u := 0; u < 65536; u++ {
+		src := []byte{34, 92, 117, 0, 0, 0, 0, 34}
+		for i := 0; i < 4; i++ {
+			src[6-i] = hexDigits[(u>>(4*i))&15]
+		}
+		inspect(src, src)
+	}
+	quotes := []string{"", "null", "\"", "\"\\", "\"a\"z", "\"\\q\"", "\"\\b\\f\\n\\r\\t\\/\\\\\\\"\"", "\"\\uDC00\\uDD00\"", "\"\\ud800\\uDC00\"", "\"\\ud800\\u0000a\"", "\"\\uDBFF\\uDfff\"", "\"\\uDaBC\\uDFFFz\"", "\"\\ud800\\udcxy\"", "\"\\ud800\\uD800\\uDC00\"", "\"\\ud800 \\ud800\"", "\"\\uD800\\u12xx\"", "\"a😀한日πλ\"", "\"<>& /\""}
+	for _, s := range quotes {
+		b := bytes.NewBufferString(s)
+		p := b.Bytes()
+		for i := 0; i <= len(s); i++ {
+			inspect(p[:i], p[:i])
+		}
+	}
+}

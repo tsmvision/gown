@@ -1,0 +1,9 @@
+package main
+import j "encoding/json/jsontext"
+func main() {
+	b := []byte{0}
+	src := []byte{34, 34}
+	w := &mut src
+	out, e := j.AppendUnquote(b, src)
+	println(len(w))
+}

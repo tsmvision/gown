@@ -1,0 +1,65 @@
+// Copyright 2023 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/encoding/json/internal/jsonwire/{encode,decode}_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"errors"
+	"io"
+)
+
+func check(raw &[]byte, literal &string) {
+	want := bytes.NewBufferString(literal)
+	pre := []byte{65}
+	q, e := jsontext.AppendQuote(pre, raw)
+	if e != nil || q[0] != 65 || !bytes.Equal(q[1:], want.Bytes()) { println("quote"); return }
+	back, err := jsontext.AppendUnquote([]byte{90}, q[1:])
+	if err != nil || back[0] != 90 || !bytes.Equal(back[1:], raw) { println("unquote") }
+	text, bad := jsontext.AppendUnquoteString([]byte{}, literal)
+	if bad != nil || !bytes.Equal(text, raw) { println("text") }
+}
+
+func malformed() {
+	raw := []byte{97, 255, 192, 128, 98}
+	result, err := jsontext.AppendQuote([]byte{}, raw)
+	want := bytes.NewBufferString("\"a���b\"")
+	if err == nil || !bytes.Equal(result, want.Bytes()) { println("utf8") }
+	input := []byte{34, 255, 0, 34}
+	part, issue := jsontext.AppendUnquote([]byte{42}, input)
+	expected := []byte{42, 239, 191, 189}
+	if issue == nil || !bytes.Equal(part, expected) { println("partial") }
+	truncated := []byte{34, 97, 240, 159}
+	tail, short := jsontext.AppendUnquote([]byte{}, truncated)
+	if !errors.Is(short, io.ErrUnexpectedEOF) || len(tail) != 1 || tail[0] != 97 { println("short") }
+	invalid := []string{" \"x\"", "\"x\" ", "null", "\"\\uZZZZ\"", "\"\\ud800\"", "\"\\udc00\"", "\"\\xFF\"", "\"\\a\""}
+	for _, s := range invalid {
+		_, bad := jsontext.AppendUnquoteString([]byte{}, s)
+		if bad == nil || errors.Is(bad, io.ErrUnexpectedEOF) { println("accepted") }
+	}
+	incomplete := []string{"", "\"", "\"abc", "\"\\", "\"\\u", "\"\\u1F", "\"\\ud800\\uD", "\"\\ud800\\uDC0"}
+	for _, s := range incomplete {
+		_, bad := jsontext.AppendUnquoteString([]byte{}, s)
+		if !errors.Is(bad, io.ErrUnexpectedEOF) { println("truncated") }
+	}
+}
+
+func main() {
+	empty := []byte{}
+	check(empty, "\"\"")
+	b := []byte{0, 8, 9, 10, 12, 13, 31, 34, 47, 92}
+	check(b, "\"\\u0000\\b\\t\\n\\f\\r\\u001f\\\"/\\\\\"")
+	utf := bytes.NewBufferString("한😀<>&")
+	check(utf.Bytes(), "\"한😀<>&\"")
+	out, e := jsontext.AppendQuoteString([]byte{}, "한😀<>&")
+	if e != nil || len(out) != 12 { println("string") }
+	u, err := jsontext.AppendUnquoteString([]byte{}, "\"\\uD55C\\ud83d\\uDE00<>&\"")
+	if err != nil || !bytes.Equal(u, utf.Bytes()) { println("pair") }
+	bad, issue := jsontext.AppendUnquoteString([]byte{}, "\"\\ud800\\u0061\"")
+	w := bytes.NewBufferString("�a")
+	if issue == nil || !bytes.Equal(bad, w.Bytes()) { println("resume") }
+	malformed()
+	println("ok")
+}
