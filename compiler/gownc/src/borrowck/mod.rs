@@ -324,7 +324,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                     separate_storage: cursor
                         || matches!(
                             f.locals[*dst].ty,
-                            crate::Ty::CsvReader | crate::Ty::CsvWriter
+                            crate::Ty::CsvReader | crate::Ty::CsvWriter | crate::Ty::TabWriter
                         ),
                     bounds: None,
                     unique: !cursor,
@@ -402,6 +402,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                         | crate::Ty::BufferedWriter
                         | crate::Ty::CsvReader
                         | crate::Ty::CsvWriter
+                        | crate::Ty::TabWriter
                 )
             {
                 for (&r, &last) in &live[i] {

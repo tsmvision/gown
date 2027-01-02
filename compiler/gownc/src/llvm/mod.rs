@@ -93,6 +93,7 @@ fn ty(t: Ty) -> String {
         Ty::BufferedWriter => "%bufio.writer".into(),
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
+        Ty::TabWriter => "%tabwriter.writer".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
         Ty::CodecWriter(crate::Codec::Hex) | Ty::CodecReader(crate::Codec::Hex) => {
@@ -316,6 +317,9 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if kind == Ty::CsvReader {
         return format!("%storage{id} = extractvalue %csv.reader {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})\n  %positions{id} = extractvalue %csv.reader {value}, 8\n  call void @buf.drop(%buf %positions{id})");
+    }
+    if kind == Ty::TabWriter {
+        return format!("%storage{id} = extractvalue %tabwriter.writer {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})");
     }
     if kind == Ty::CsvWriter {
         return format!("%storage{id} = extractvalue %csv.writer {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})");
@@ -1187,6 +1191,9 @@ done:
     }
     if csv_writer {
         header.push_str(include_str!("csv-writer.ll"));
+    }
+    if uses(Ty::TabWriter) || calls("tabwriter.NewWriter") {
+        header.push_str(include_str!("tabwriter.ll"));
     }
     if uses(Ty::Logger) || calls("log.New") {
         header.push_str(include_str!("logger.ll"));

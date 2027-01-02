@@ -1,0 +1,231 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/tabwriter/tabwriter.go.
+// See src/slices/LICENSE and PATENTS.
+package tabwriter
+
+import (
+	"bytes"
+	"io"
+	"unicode/utf8"
+)
+
+const (
+	FilterHTML = 1
+	StripEscape = 2
+	AlignRight = 4
+	DiscardEmptyColumns = 8
+	TabIndent = 16
+	Debug = 32
+	Escape = 255
+)
+
+// Each cell records byte boundaries in the cleaned text, its rune width,
+// the ending delimiter, the block leader and two block properties.
+const stride = 7
+
+func addCell(cells []int, first, end, width, sep int) []int {
+	cells = append(cells, first)
+	cells = append(cells, end)
+	cells = append(cells, width)
+	cells = append(cells, sep)
+	cells = append(cells, 0)
+	cells = append(cells, 0)
+	return append(cells, 0)
+}
+
+func closing(c, flags int) int {
+	if c == Escape { return Escape }
+	if flags & FilterHTML != 0 {
+		if c == 60 { return 62 }
+		if c == 38 { return 59 }
+	}
+	return 0
+}
+
+func split(raw &[]byte, flags int) ([]byte, []int) {
+	var text []byte
+	var cells []int
+	first := 0
+	width := 0
+	for i := 0; i < len(raw); {
+		c := raw[i]
+		if c == 9 || c == 11 || c == 10 || c == 12 {
+			cells = addCell(cells, first, len(text), width, c)
+			first = len(text)
+			width = 0
+			i++
+			continue
+		}
+		stop := closing(c, flags)
+		if stop != 0 {
+			start := i+1
+			end := start
+			for end < len(raw) && raw[end] != stop { end++ }
+			after := end
+			if end < len(raw) { after++ }
+			if stop == Escape {
+				width += utf8.RuneCount(raw[start:end])
+			} else if stop == 59 {
+				width++
+			}
+			until := after
+			if stop == Escape && flags & StripEscape != 0 {
+				i = start
+				until = end
+			}
+			for i < until {
+				text = append(text, raw[i])
+				i++
+			}
+			i = after
+			continue
+		}
+		_, n := utf8.DecodeRune(raw[i:])
+		width++
+		for j := 0; j < n; j++ {
+			text = append(text, raw[i])
+			i++
+		}
+	}
+	if len(text) > first { cells = addCell(cells, first, len(text), width, 0) }
+	return text, cells
+}
+
+// A tab-terminated column spans consecutive rows that all have a following
+// cell. Link each such cell to the same column in the preceding row. This
+// implements the recursive blocks in Go's format without recursive calls.
+func measure(cells &mut []int, cfg &[]int) {
+	row := 0
+	previous := 0
+	for k := 0; k < len(cells); k += stride {
+		c := cells[k+3]
+		if c == 10 || c == 12 || c == 0 || k+stride == len(cells) {
+			previous = row
+			row = k+stride
+			cells[k+4] = -1
+			continue
+		}
+		above := previous+(k-row)
+		leader := k
+		if above+stride < row {
+			leader = cells[above+4]
+		} else {
+			cells[k+5] = cfg[0]
+		}
+		cells[k+4] = leader
+		w := cells[k+2]+cfg[2]
+		if w > cells[leader+5] { cells[leader+5] = w }
+		if cells[k+2] > 0 || c == 9 { cells[leader+6] = 1 }
+	}
+}
+
+func output(w &mut io.Writer, data &[]byte) error {
+	n, err := w.Write(data)
+	if err != nil { return err }
+	if n != len(data) { return io.ErrShortWrite }
+	return nil
+}
+
+func repeat(w &mut io.Writer, pad &[]byte, n int) error {
+	left := n
+	for left > len(pad) {
+		if err := output(w, pad); err != nil { return err }
+		left -= len(pad)
+	}
+	return output(w, pad[:left])
+}
+
+func padding(w &mut io.Writer, cfg &[]int, tabs, pad &[]byte, text, cell int, indent bool) error {
+	if cfg[3] == 9 || indent {
+		step := cfg[1]
+		if step == 0 { return nil }
+		stops := (cell+step-1)/step
+		return repeat(w, tabs, stops-text/step)
+	}
+	return repeat(w, pad, cell-text)
+}
+
+func format(w &mut io.Writer, data &[]byte, cfg &[]int) error {
+	flags := cfg[4]
+	right := flags & AlignRight != 0 && cfg[3] != 9
+	text, cells := split(data, flags)
+	measure(&mut cells, cfg)
+	tabs := []byte{9, 9, 9, 9, 9, 9, 9, 9}
+	pad := make([]byte, 8)
+	for i := 0; i < 8; i++ { pad[i] = cfg[3] }
+	bar := []byte{124}
+	newline := []byte{10}
+	first := true
+	indent := flags & TabIndent != 0
+	for k := 0; k < len(cells); k += stride {
+		if !first && flags & Debug != 0 {
+			if err := output(w, bar); err != nil { return err }
+		}
+		first = false
+		lo := cells[k]
+		hi := cells[k+1]
+		if lo < hi {
+			indent = false
+			if !right {
+				if err := output(w, text[lo:hi]); err != nil { return err }
+			}
+		}
+		leader := cells[k+4]
+		if leader >= 0 {
+			width := cells[leader+5]
+			if cells[leader+6] == 0 && flags & DiscardEmptyColumns != 0 { width = 0 }
+			if err := padding(w, cfg, tabs, pad, cells[k+2], width, indent); err != nil { return err }
+		}
+		if lo < hi && right {
+			if err := output(w, text[lo:hi]); err != nil { return err }
+		}
+		if cells[k+3] == 10 || cells[k+3] == 12 {
+			if err := output(w, newline); err != nil { return err }
+			first = true
+			indent = flags & TabIndent != 0
+		}
+	}
+	// The final line ends with the outstanding cell, possibly empty.
+	return output(w, text[len(text):])
+}
+
+// cfg[0:5] holds minwidth, tabwidth, padding, padchar and flags. Two more
+// slots retain the closing byte and whether this row contains a tab.
+func flush(w &mut io.Writer, raw &mut bytes.Buffer, cfg &mut []int) error {
+	err := format(w, raw.Bytes(), cfg)
+	raw.Reset()
+	cfg[5] = 0
+	cfg[6] = 0
+	return err
+}
+
+func write(w &mut io.Writer, raw &mut bytes.Buffer, cfg &mut []int, p &[]byte) (int, error) {
+	start := 0
+	for i, c := range p {
+		if cfg[5] != 0 {
+			if c == cfg[5] { cfg[5] = 0 }
+			continue
+		}
+		if c == 9 || c == 11 {
+			cfg[6] = 1
+		} else if c == 10 || c == 12 {
+			force := c == 12 || cfg[6] == 0
+			cfg[6] = 0
+			if force {
+				raw.Write(p[start:i+1])
+				start = i+1
+				if err := format(w, raw.Bytes(), cfg); err != nil { return start, err }
+				raw.Reset()
+				if c == 12 && cfg[4] & Debug != 0 {
+					bar := []byte{45, 45, 45, 10}
+					if err := output(w, bar); err != nil { return start, err }
+				}
+			}
+		} else {
+			cfg[5] = closing(c, cfg[4])
+		}
+	}
+	if start < len(p) { raw.Write(p[start:]) }
+	return len(p), nil
+}

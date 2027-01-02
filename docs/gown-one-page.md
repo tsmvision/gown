@@ -1857,6 +1857,42 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Aligning text columns with tabs
+
+Import `"text/tabwriter"`. Create a writer with `tabwriter.NewWriter(&mut output, minwidth, tabwidth, padding, padchar, flags)`. It borrows the destination exclusively until the last use. The output must implement `io.Writer`.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "text/tabwriter"
+)
+
+func main() {
+    var dst bytes.Buffer
+    w := tabwriter.NewWriter(&mut dst, 0, 8, 1, 32, 0)
+    src := bytes.NewBufferString("a\t1\nlong\t2")
+    n, err := w.Write(src.Bytes())
+    if err != nil || n != src.Len() { return }
+    if w.Flush() != nil { return }
+    println(dst.String())
+}
+```
+
+The output is `a    1` and `long 2` on separate lines. Horizontal tabs end hard columns. Vertical tabs end soft columns. Newlines finish rows. A form feed ends the alignment block and starts a new one. Each Unicode code point counts as one column. Widths can differ from a terminal's visual cell widths.
+
+| Option | Effect |
+|---|---|
+| `FilterHTML` | Count tags as zero width and entities as one code point. |
+| `StripEscape` | Remove the `tabwriter.Escape` bytes that bracket literal input. |
+| `AlignRight` | Pad before nonempty cells. Tab padding forces left alignment. |
+| `DiscardEmptyColumns` | Drop padding for entirely empty soft columns. |
+| `TabIndent` | Use tabs for leading empty cells. |
+| `Debug` | Mark column and section boundaries with visible separators. |
+
+Combine flags with bitwise OR. Widths and padding must be nonnegative and fit the buffer size limit. A pad byte must lie between 0 and 255. Flags must be nonnegative. An invalid constant fails with `E105`. A dynamic value outside these limits traps before allocation. Zero tab width disables tab padding. `Write` reports the byte count consumed and any error. `Flush` writes outstanding data and returns an error. A short write without an error produces `io.ErrShortWrite`. The caller owns the destination. Flush explicitly to check delivery. An optional `defer w.Flush()` extends the loan through scope exit and discards the result. See [the writer tests](../tests/pass/go-tabwriter.gown).
+
 ### Canonical JSON and floating point numbers
 
 Use the std profile for `jsontext.Value.Canonicalize` and `jsontext.AppendFloat`. Quoting and the other [value methods](#owning-and-formatting-json-values) also work with alloc.
@@ -4523,7 +4559,7 @@ The compiler reports the first error from the first failing stage as `file:line:
 - `E102` — Invalid expression, target type, argument count, borrow form or direct call to `main`.
 - `E103` — Missing or mismatched return, unreachable statement or misplaced `break` or `continue`.
 - `E104` — Provably invalid index or excess array initializers.
-- `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status, map hash seed, JSON float width or narrowing conversion.
+- `E105` — Invalid buffer length, capacity, growth, byte value, HTTP status, map hash seed, JSON float width, tab writer options or narrowing conversion.
 - `E106` — An integer constant overflows its type or a floating-point constant becomes nonfinite.
 - `E107` — The divisor of `/` or `%` is known to be zero.
 - `E108` — A shift count is known to be negative.

@@ -298,6 +298,24 @@ impl Table {
         }
     }
 
+    pub(super) fn tabwriter_signatures(&mut self) {
+        let ty = Ty::TabWriter;
+        let int = (Mode::Value, Ty::INT);
+        self.types.insert("tabwriter.Writer".into(), ty);
+        self.register(
+            "tabwriter.NewWriter",
+            &[(Mode::Unique, Ty::IO_WRITER), int, int, int, int, int],
+            &[ty],
+        );
+        self.functions
+            .insert("tabwriter.Writer.Write".into(), io_method(ty, "Write"));
+        self.register(
+            "tabwriter.Writer.Flush",
+            &[(Mode::Unique, ty)],
+            &[Ty::Error],
+        );
+    }
+
     pub(super) fn csv_signatures(&mut self) {
         let row = Ty::Owners(crate::OwnedItem::Text, None);
         let records = Ty::Owners(crate::OwnedItem::StringSlice, None);

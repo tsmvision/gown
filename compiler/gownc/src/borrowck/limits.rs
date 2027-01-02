@@ -3007,6 +3007,23 @@ impl State {
                     }
                 }
             }
+            Action::Call(_, ref name, ref args) if name == "tabwriter.NewWriter" => {
+                for (arg, (label, max)) in args.iter().skip(1).zip([
+                    ("minimum width", MAX_CAP),
+                    ("tab width", MAX_CAP),
+                    ("padding", MAX_CAP),
+                    ("padding byte", 255),
+                    ("flags", i64::MAX),
+                ]) {
+                    if let Argument::Value(value, _, pos) = arg {
+                        if matches!(self.number(*value), Some(n) if n < 0 || n > max) {
+                            return Err(pos
+                                .error("E105", format!("invalid tabwriter {label}"))
+                                .help(format!("use a {label} from 0 through {max}")));
+                        }
+                    }
+                }
+            }
             Action::Call(_, ref name, ref args) if name == "jsontext.AppendFloat" => {
                 if let [_, _, Argument::Value(width, _, pos)] = args.as_slice() {
                     if matches!(self.number(*width), Some(n) if n != 32 && n != 64) {

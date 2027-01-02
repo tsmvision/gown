@@ -131,6 +131,12 @@ impl Table {
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
             }
             Type::Named(n)
+                if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::TabWriter) =>
+            {
+                Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
+                    .help("use tabwriter.NewWriter or borrow &mut tabwriter.Writer"))
+            }
+            Type::Named(n)
                 if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::BufferedWriter) =>
             {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
@@ -271,6 +277,7 @@ impl Table {
             Ty::BufferedWriter => Some("bufio.Writer"),
             Ty::CsvReader => Some("csv.Reader"),
             Ty::CsvWriter => Some("csv.Writer"),
+            Ty::TabWriter => Some("tabwriter.Writer"),
             Ty::Logger => Some("log.Logger"),
             Ty::NopReader(false) if name == "WriteTo" => {
                 return Err(at
@@ -1043,6 +1050,7 @@ impl Builder<'_> {
             Ty::BufferedWriter => "bufio.Writer".into(),
             Ty::CsvReader => "csv.Reader".into(),
             Ty::CsvWriter => "csv.Writer".into(),
+            Ty::TabWriter => "tabwriter.Writer".into(),
             Ty::Logger => "log.Logger".into(),
             Ty::BytesReader => "bytes.Reader".into(),
             Ty::StringReader => "strings.Reader".into(),
@@ -2545,6 +2553,14 @@ impl Builder<'_> {
                         )
                         .help("flush it in its declaring scope or pass &mut csv.Writer"));
                 }
+                if ty == Ty::TabWriter {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a tab writer cannot move away from its borrowed target",
+                        )
+                        .help("flush it in its declaring scope or pass &mut tabwriter.Writer"));
+                }
                 if ty == Ty::BufferedWriter {
                     return Err(at
                         .error(
@@ -3902,6 +3918,7 @@ impl Builder<'_> {
                 | Ty::BufferedWriter
                 | Ty::CsvReader
                 | Ty::CsvWriter
+                | Ty::TabWriter
                 | Ty::HexDumper
                 | Ty::CodecReader(_)
                 | Ty::CodecWriter(_)

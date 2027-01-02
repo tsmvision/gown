@@ -1,0 +1,67 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/tabwriter/tabwriter_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
+	"text/tabwriter"
+)
+
+func render(input &[]byte, minwidth, tabwidth, padding, padchar, flags, step int) {
+	before := 0
+	for pass := 0; pass < 2; pass++ {
+		var dst bytes.Buffer
+		w := tabwriter.NewWriter(&mut dst, minwidth, tabwidth, padding, padchar, flags)
+		for i := 0; i < len(input); i += step {
+			end := i+step
+			if end > len(input) { end = len(input) }
+			n, issue := w.Write(input[i:end])
+			if n != end-i || issue != nil { println("write"); return }
+		}
+		if pass == 1 {
+			status := w.Flush()
+			fmt.Println(before, status == nil, hex.EncodeToString(dst.Bytes()))
+		} else {
+			before = dst.Len()
+		}
+	}
+}
+
+func exercise(raw &[]byte) {
+	for f := 0; f < 64; f++ {
+		for i := 0; i < 2; i++ {
+			step := len(raw)+1
+			if i == 1 { step = 1 }
+			render(raw, 0, 0, 0, 46, f, step)
+			render(raw, 0, 8, 1, 32, f, step)
+			render(raw, 12, 4, 3, 46, f, step)
+			render(raw, 8, 8, 1, 9, f, step)
+			render(raw, 0, 0, 2, 9, f, step)
+			render(raw, 2, 3, 1, 127, f, step)
+		}
+	}
+}
+
+func main() {
+	inputs := []string{"", "plain", "foo\n", "\t", "\t\t", "\ta\t", "a\tb\nabc\tyz", "a\tb\tc\na\tbb\nbbb\tc\td\n", "\t\t\na\t\tb\n\t\t", "a\tb\n\nc\td\n", "z\t日\nπλ\t🎁\tβ\n", "a\tc\td\n\tb\n\t\tf\n", "<b>foo</b>\tX\n&amp;\tZ\n", "<a b='x\ty'>x</a>\ty\n", "abc&amp;\txy\nabc &a\nb;\tX", "before\t<open", "word\t&one", "abc\r\txv\r\n\r\n", "a\tb\nlonger\t1\nfoo\nz\tb\n", "a\tb\tc\td\ne\tf\ng\th\ti\n", "  \t  \t\n    \tbar\t"}
+	for _, s := range inputs {
+		b := bytes.NewBufferString(s)
+		exercise(b.Bytes())
+	}
+	a := []byte{97, 11, 11, 99, 10, 11, 11, 100, 10}
+	b := []byte{97, 9, 98, 12, 99, 9, 102, 10, 12}
+	c := []byte{255, 97, 9, 10, 255, 9, 99, 10, 120, 9, 121, 10}
+	d := []byte{255, 255, 11, 97, 10, 255, 98, 9, 10}
+	e := []byte{0, 128, 9, 192, 191, 10, 255, 9, 255, 9, 0}
+	f := []byte{60, 255, 9, 62, 9, 38, 255, 59, 9, 99, 10}
+	exercise(a)
+	exercise(b)
+	exercise(c)
+	exercise(d)
+	exercise(e)
+	exercise(f)
+}

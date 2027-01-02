@@ -144,7 +144,7 @@ impl Builder<'_> {
         if ty == Ty::CsvReader {
             return Err(at.error("E206", "finish reading CSV records before deferred cleanup"));
         }
-        if matches!(ty, Ty::BufferedWriter | Ty::CsvWriter) {
+        if matches!(ty, Ty::BufferedWriter | Ty::CsvWriter | Ty::TabWriter) {
             return Err(at.error("E206", "flush the buffered writer before deferred cleanup"));
         }
         if ty == Ty::Logger {
@@ -165,7 +165,10 @@ impl Builder<'_> {
         // The writer is pinned in its original slot. A deferred Flush uses
         // that slot at exit, keeping the sink loan live while allowing writes.
         // Nested registrations still pass through the queued-call checks.
-        if !matches!(name.as_str(), "bufio.Writer.Flush" | "csv.Writer.Flush") {
+        if !matches!(
+            name.as_str(),
+            "bufio.Writer.Flush" | "csv.Writer.Flush" | "tabwriter.Writer.Flush"
+        ) {
             for arg in &mut args {
                 if let Argument::Borrow(place, write, pos) = arg {
                     *place = self.defer_borrow(*place, *write, *pos)?;

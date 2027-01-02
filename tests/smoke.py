@@ -252,6 +252,7 @@ PASS = {
     "tests/pass/go-jsontext-quote.gown": "ok\n",
     "tests/pass/go-jsontext-value.gown": "ok\n",
     "tests/pass/go-jsontext-canonical.gown": "ok\n",
+    "tests/pass/go-tabwriter.gown": "ok\n",
     "tests/pass/go-byte-split.gown": "ok\n",
     "tests/pass/go-byte-search.gown": "ok\n",
     "tests/pass/go-replace.gown": "ok\n",
@@ -1110,6 +1111,29 @@ FAIL = {"channel-direction": (4, "E102"), "channel-closed": (7, "E208"),
         "jcanon-sum": (7, "E105"),
         "jcanon-type": (6, "E102"),
         "jcanon-zero": (6, "E105"),
+        "tabw-access": (10, "E203"),
+        "tabw-alias": (7, "E201"),
+        "tabw-arity": (6, "E102"),
+        "tabw-badarg": (7, "E102"),
+        "tabw-declare": (6, "E205"),
+        "tabw-defer": (8, "E201"),
+        "tabw-double": (7, "E201"),
+        "tabw-escape": (7, "E205"),
+        "tabw-exclusive": (6, "E102"),
+        "tabw-field": (7, "E102"),
+        "tabw-flags": (6, "E105"),
+        "tabw-flush": (7, "E102"),
+        "tabw-hidden": (6, "E101"),
+        "tabw-limit": (6, "E105"),
+        "tabw-move": (7, "E205"),
+        "tabw-negative": (6, "E105"),
+        "tabw-padbyte": (6, "E105"),
+        "tabw-padding": (6, "E105"),
+        "tabw-share": (8, "E201"),
+        "tabw-source": (7, "E201"),
+        "tabw-store": (7, "E205"),
+        "tabw-tab": (6, "E105"),
+        "tabw-writer": (6, "E102"),
         "list-alias": (8, "E201"),
         "list-moved": (10, "E204"),
         "list-shared": (6, "E203"),
@@ -1584,6 +1608,9 @@ def main():
                 assert "@gown.jsontext.AppendFloat(" in ir
                 assert "@gown.jsontext.reorder(" in ir
                 assert "@gown.sort.Sort(" in ir
+            elif path == "tests/pass/go-tabwriter.gown":
+                assert "@gown.tabwriter.Writer.Write(" in ir
+                assert "@gown.tabwriter.measure(" in ir
             elif path == "tests/pass/go-byte-split.gown":
                 assert "@gown.bytes.SplitAfterN(" in ir and "@gown.bytes.Join(" in ir
             elif path == "tests/pass/go-byte-search.gown":
@@ -1725,7 +1752,7 @@ def main():
             ll.write_text(ir,encoding="utf8")
             invoke(clang,"-O0","-Wno-override-module",ll,"-o",exe)
             assert invoke(exe).stdout == stdout,path
-            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-jsontext-canonical.gown", "tests/pass/go-jsontext-value.gown", "tests/pass/go-jsontext-quote.gown", "tests/pass/go-template-escape.gown", "tests/pass/go-regexp-replace.gown", "tests/pass/go-regexp-captures.gown", "tests/pass/go-regexp-find.gown", "tests/pass/go-regexp-match.gown", "tests/pass/go-regexp.gown", "tests/pass/go-csv-batch.gown", "tests/pass/go-csv-reader.gown", "tests/pass/go-csv-writer.gown", "tests/pass/go-json-indent.gown", "tests/pass/go-json-valid.gown", "tests/pass/go-record-slice.gown", "tests/pass/go-xml-tokens.gown", "tests/pass/go-xml-escape.gown", "tests/pass/go-expand.gown", "tests/pass/go-fs-walk.gown", "tests/pass/go-fs-stat.gown", "tests/pass/go-fs-glob.gown", "tests/pass/go-embed-open.gown", "tests/pass/go-embed-dir.gown", "tests/pass/go-embedded.gown", "tests/pass/go-environment.gown", "tests/pass/go-reader-owned.gown", "tests/pass/go-reader-windows.gown", "tests/pass/go-buffered-reader.gown", "tests/pass/go-stream-errors.gown", "tests/pass/go-buffered-writer.gown", "tests/pass/go-scanner-buffer.gown", "tests/pass/go-scanner-split.gown", "tests/pass/go-split-funcs.gown", "tests/pass/go-discard.gown", "tests/pass/go-offset.gown", "tests/pass/go-nop-closer.gown", "tests/pass/go-io-writers.gown", "tests/pass/go-local-path.gown", "tests/pass/go-fs.gown", "tests/pass/go-default-log.gown", "tests/pass/go-logger.gown", "tests/pass/go-flag-numbers.gown", "tests/pass/go-fmt-output.gown", "tests/pass/go-quotes.gown", "tests/pass/go-append-numbers.gown", "tests/pass/go-error-inspection.gown", "tests/pass/go-iter-entries.gown", "tests/pass/go-iter-pull.gown", "tests/pass/go-cmp-or.gown", "tests/pass/go-special-case.gown", "tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
+            if path in INTERFACE_PROGRAMS or path in RECORD_PROGRAMS or path in MAP_PROGRAMS or path in OWNER_PROGRAMS or path in ("tests/pass/go-tabwriter.gown", "tests/pass/go-jsontext-canonical.gown", "tests/pass/go-jsontext-value.gown", "tests/pass/go-jsontext-quote.gown", "tests/pass/go-template-escape.gown", "tests/pass/go-regexp-replace.gown", "tests/pass/go-regexp-captures.gown", "tests/pass/go-regexp-find.gown", "tests/pass/go-regexp-match.gown", "tests/pass/go-regexp.gown", "tests/pass/go-csv-batch.gown", "tests/pass/go-csv-reader.gown", "tests/pass/go-csv-writer.gown", "tests/pass/go-json-indent.gown", "tests/pass/go-json-valid.gown", "tests/pass/go-record-slice.gown", "tests/pass/go-xml-tokens.gown", "tests/pass/go-xml-escape.gown", "tests/pass/go-expand.gown", "tests/pass/go-fs-walk.gown", "tests/pass/go-fs-stat.gown", "tests/pass/go-fs-glob.gown", "tests/pass/go-embed-open.gown", "tests/pass/go-embed-dir.gown", "tests/pass/go-embedded.gown", "tests/pass/go-environment.gown", "tests/pass/go-reader-owned.gown", "tests/pass/go-reader-windows.gown", "tests/pass/go-buffered-reader.gown", "tests/pass/go-stream-errors.gown", "tests/pass/go-buffered-writer.gown", "tests/pass/go-scanner-buffer.gown", "tests/pass/go-scanner-split.gown", "tests/pass/go-split-funcs.gown", "tests/pass/go-discard.gown", "tests/pass/go-offset.gown", "tests/pass/go-nop-closer.gown", "tests/pass/go-io-writers.gown", "tests/pass/go-local-path.gown", "tests/pass/go-fs.gown", "tests/pass/go-default-log.gown", "tests/pass/go-logger.gown", "tests/pass/go-flag-numbers.gown", "tests/pass/go-fmt-output.gown", "tests/pass/go-quotes.gown", "tests/pass/go-append-numbers.gown", "tests/pass/go-error-inspection.gown", "tests/pass/go-iter-entries.gown", "tests/pass/go-iter-pull.gown", "tests/pass/go-cmp-or.gown", "tests/pass/go-special-case.gown", "tests/pass/go-builder.gown", "tests/pass/go-cuts.gown", "tests/pass/generic-method.gown", "examples/bits.gown", "examples/widths.gown", "examples/packets.gown",
                         "examples/floats.gown", "examples/decimal.gown", "tests/pass/go-decimals.gown", "tests/pass/go-formats.gown", "tests/pass/float-owner.gown"):
                 invoke(clang,"-O2","-Wno-override-module",ll,"-o",exe)
                 assert invoke(exe).stdout == stdout,path

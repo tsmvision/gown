@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Tab writer storage
+
+The [adapter](../compiler/gownc/src/llvm/tabwriter.ll) stores a bytes.Buffer, a destination reference and seven integers inline. It checks numeric options before constructing the writer. Each call borrows the integer array for its duration. The [formatter](../src/text/tabwriter/tabwriter.gown) groups consecutive tab-terminated cells in adjacent rows, counts code points and emits padding in chunks. Its temporary text and cell tables belong to the call. Flush clears the pending block even on error. Dropping the writer releases its buffer without writing.
+
 ## Canonical JSON storage
 
 [Canonicalize](../src/encoding/json/jsontext/canonical.gown) validates the complete input and builds a temporary result. Decimal conversion uses the std services. Two explicit stacks store object boundaries and member positions. When an object closes, sort indices by the decoded UTF-16 key bytes. Objects already in order skip the final copy. A reordered object occupies the same byte range, so outer offsets remain valid. Assign the completed result only after success. Repeated sorting of nested objects can copy a value once per enclosing object.

@@ -1,0 +1,11 @@
+package main
+import ("bytes"; tw "text/tabwriter")
+func main() {
+	var dst bytes.Buffer
+	data := []byte{88}
+	w := tw.NewWriter(&mut dst, 0, 8, 1, 32, 0)
+	read(&w)
+}
+func read(q &tw.Writer) {
+	q.Flush()
+}

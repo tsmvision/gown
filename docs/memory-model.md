@@ -336,6 +336,10 @@ A [CSV batch](language.md#reading-and-writing-csv-batches) owns the outer slice,
 
 [NewReader](language.md#reading-csv-records) takes an exclusive input loan. A reader cannot be moved, copied, returned or shared with a task. Its configuration occupies separate storage and borrows of the settings retain the input loan. Read requires exclusive access to replace positions. FieldPos and InputOffset return integers, so subsequent reads cannot invalidate the returned values. Each successful or partial row owns its strings. Moving that row while a field reference remains live fails with E201.
 
+## Tab writer lifetimes
+
+[NewWriter](language.md#aligning-text-columns-with-tabs) exclusively borrows the destination through the last use of the writer. Each Write borrows its input only for that call. It copies pending bytes into the writer's buffer. A deferred Flush keeps the destination inaccessible through scope exit. The checker rejects [reads during this loan](../tests/fail/tabw-defer.gown) and [returning a writer by value](../tests/fail/tabw-escape.gown). The caller regains the destination after the last use even when Flush fails.
+
 ## CSV writer lifetimes
 
 [The writer](language.md#writing-csv-records) holds an exclusive loan on the destination until its final use, including a deferred Flush. Borrowing Comma or UseCRLF keeps the endpoint loan live. The configuration fields occupy separate local storage. Looking up a field or updating its known value uses the writer's layout, even when the destination is a record with fewer fields. A mutable borrow of one setting leaves the other available. A call that mutates the writer requires both fields to be free. Register the file close before the deferred Flush.

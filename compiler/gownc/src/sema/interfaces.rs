@@ -172,6 +172,7 @@ impl Builder<'_> {
                     | Ty::OffsetWriter
                     | Ty::BufferedReader
                     | Ty::BufferedWriter
+                    | Ty::TabWriter
                     | Ty::BytesReader
                     | Ty::StringReader
             )

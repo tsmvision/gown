@@ -367,6 +367,10 @@ impl Table {
                 "encoding/binary" => {
                     standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
                 }
+                "text/tabwriter" => {
+                    self.tabwriter_signatures();
+                    standard_source!("text/tabwriter/tabwriter.gown")
+                }
                 "encoding/csv" => {
                     self.csv_signatures();
                     standard_source!(
@@ -641,6 +645,7 @@ impl Table {
                     | "math"
                     | "math/bits"
                     | "encoding/binary"
+                    | "text/tabwriter"
             ) {
                 for (name, constant) in &package_scope.constants {
                     if sources::public(name) {

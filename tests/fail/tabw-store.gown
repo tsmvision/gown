@@ -1,0 +1,8 @@
+package main
+import ("bytes"; tw "text/tabwriter")
+func main() {
+	var dst bytes.Buffer
+	data := []byte{88}
+}
+func keep(x tw.Writer) {
+}

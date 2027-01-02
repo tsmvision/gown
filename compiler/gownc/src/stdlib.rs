@@ -186,6 +186,7 @@ const PACKAGES: &[Entry] = &[
         ),
     ),
     ("sync", None),
+    ("text/tabwriter", None),
     (
         "text/template",
         source!(

@@ -1,0 +1,87 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/tabwriter/tabwriter_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"text/tabwriter"
+)
+
+func send(w &mut io.Writer, p &[]byte) {
+	n, err := w.Write(p)
+	if err != nil || n != len(p) { println("send") }
+}
+
+func queue(w &mut tabwriter.Writer, data &[]byte) {
+	for i := 0; i < len(data); i++ {
+		send(w, data[i:i+1])
+	}
+}
+
+func check(input, expected &string, flags int) {
+	var dst bytes.Buffer
+	w := tabwriter.NewWriter(&mut dst, 0, 4, 1, 46, flags)
+	src := bytes.NewBufferString(input)
+	queue(&mut w, src.Bytes())
+	src.Reset()
+	if w.Flush() != nil || w.Flush() != nil || dst.String() != expected { println("table"); println(dst.String()) }
+}
+
+func later(dst &mut bytes.Buffer) {
+	w := tabwriter.NewWriter(dst, 0, 8, 1, 32, 0)
+	defer w.Flush()
+	src := bytes.NewBufferString("a\tb\nxxx\tc\n")
+	send(&mut w, src.Bytes())
+}
+
+type Sink struct { mode int; calls int; total int }
+
+func (s &mut Sink) Write(p &[]byte) (int, error) {
+	s.calls++
+	s.total += len(p)
+	if s.mode == 1 { return 0, errors.New("failed") }
+	if s.mode == 2 { return 0, nil }
+	return len(p), nil
+}
+
+func failures() {
+	for mode := 0; mode < 3; mode++ {
+		s := Sink{mode: mode}
+		w := tabwriter.NewWriter(&mut s, 0, 8, 1, 32, 0)
+		input := []byte{97, 9, 98, 10}
+		n, err := w.Write(input)
+		if n != 4 || err != nil { println("buffer") }
+		failure := w.Flush()
+		if (failure == nil) != (mode == 0) || errors.Is(failure, io.ErrShortWrite) != (mode == 2) { println("error") }
+		if mode == 0 {
+			if s.calls != 5 || s.total != 4 { println("calls") }
+		} else if s.calls != 1 { println("late") }
+	}
+	s := Sink{mode: 1}
+	w := tabwriter.NewWriter(&mut s, 0, 8, 1, 32, 0)
+	line := []byte{97, 10, 98}
+	n, e := w.Write(line)
+	if n != 2 || e == nil { println("consumed") }
+}
+
+func main() {
+	check("a\tb\nabc\td\n", "a...b\nabc.d\n", 0)
+	check("a\tb\nabc\td\n", "...a|b\n.abc|d\n", tabwriter.AlignRight | tabwriter.Debug)
+	check("<em>λ</em>\tA\n&amp;\tB", "<em>λ</em>.A\n&amp;.B", tabwriter.FilterHTML)
+	check("\t\tfoo\n", "\t\tfoo\n", tabwriter.TabIndent)
+	var dst bytes.Buffer
+	later(&mut dst)
+	if dst.String() != "a   b\nxxx c\n" { println("defer") }
+	dst.Reset()
+	w := tabwriter.NewWriter(&mut dst, 0, 4, 1, 32, tabwriter.StripEscape | tabwriter.Debug | tabwriter.DiscardEmptyColumns)
+	esc := tabwriter.Escape
+	raw := []byte{255, 97, 9, 255, 11, 11, 99, 12}
+	queue(&mut w, raw)
+	if w.Flush() != nil || dst.String() != "a\t ||c\n---\n" || esc != 255 { println("binary"); println(dst.String()) }
+	failures()
+	println("ok")
+}
