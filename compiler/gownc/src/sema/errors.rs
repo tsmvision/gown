@@ -26,7 +26,7 @@ impl Builder<'_> {
             match self.table.types.get(canonical.as_ref()) {
                 Some(ty @ (Ty::DecodeError | Ty::CorruptInput(_))) => *ty,
                 _ => return Err(at.error("E102", format!("unsupported errors.AsType target '{target}'"))
-                    .help("use error, json.DecodeError, hex.InvalidByteError or a codec's CorruptInputError")),
+                    .help("use error, json.DecodeError, hex.InvalidByteError bzip2.StructuralError or a codec's CorruptInputError")),
             }
         };
         if args.len() != 1 {

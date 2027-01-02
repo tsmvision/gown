@@ -333,6 +333,12 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Bzip2 checks
+
+[The native fixture](../tests/pass/go-bzip2.gown) reads concatenated files, one-byte destinations and a one-megabyte run. It distinguishes bad block and file checksums, invalid continuation headers, truncated input, no progress, invalid counts and underlying reader errors. It verifies the structured cause after wrapping. The allocation counter must report 311 acquisitions, 311 releases and nine resizes at O0 and O2.
+
+[Compiler checks](../compiler/gownc/tests/bzip2.rs) cover profile selection, last use, hidden entry points and code generation. Exercise each of the 22 `bz2-` rejection cases with check, emit-llvm, build and run. Require the same diagnostic and no IR, program output or executable. Use the [Go comparison](standard-library.md#reproduce-the-bzip2-comparison) to check every emitted byte and the final error at both optimization levels.
+
 ## Gzip checks
 
 [The gzip fixture](../tests/pass/go-gzip.gown) must print `ok` at O0 and O2 with 438 acquisitions, 438 releases and 63 resizes. Exercise all fifteen upstream inputs, a bad header CRC, truncated optional fields, the 512-byte name limit, single-byte reads, 1,024 empty members followed by data, Multistream, invalid levels and sticky output errors. Require the [bidirectional comparison](standard-library.md#reproduce-the-gzip-comparison), raw DEFLATE and zlib comparisons, the [compiler tests](../compiler/gownc/tests/gzip.rs) and all 33 rejections across four actions. Import gzip, flate and zlib together and verify they share one workspace layout and constructor helper while keeping private reset operations inaccessible.

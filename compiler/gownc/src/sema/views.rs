@@ -46,6 +46,7 @@ impl CallResult {
                 | Ty::NopReader(_)
                 | Ty::CodecReader(_)
                 | Ty::BufferedReader
+                | Ty::Bzip2Reader
                 | Ty::FlateReader(_)
                 | Ty::CsvReader
                 | Ty::SectionReader

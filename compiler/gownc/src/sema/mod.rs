@@ -298,6 +298,7 @@ impl Table {
             Ty::CsvWriter => Some("csv.Writer"),
             Ty::TabWriter => Some("tabwriter.Writer"),
             Ty::LzwWriter => Some("lzw.Writer"),
+            Ty::Bzip2Reader => Some("bzip2.reader"),
             Ty::LzwReader => Some("lzw.Reader"),
             Ty::FlateReader(framing) => Some(framing.reader()),
             Ty::FlateWriter(framing) => Some(framing.writer()),
@@ -326,6 +327,7 @@ impl Table {
             Ty::OffsetWriter => Some("io.OffsetWriter"),
             Ty::SectionReader => Some("io.SectionReader"),
             Ty::DecodeError => Some("json.DecodeError"),
+            Ty::CorruptInput(crate::Codec::Bzip2) => Some("bzip2.StructuralError"),
             Ty::CorruptInput(crate::Codec::Hex) => Some("hex.InvalidByteError"),
             Ty::Database => Some("sql.DB"),
             Ty::SqlResult => Some("sql.Result"),
@@ -1114,6 +1116,7 @@ impl Builder<'_> {
             Ty::CsvWriter => "csv.Writer".into(),
             Ty::TabWriter => "tabwriter.Writer".into(),
             Ty::LzwWriter => "lzw.Writer".into(),
+            Ty::Bzip2Reader => "bzip2 reader".into(),
             Ty::LzwReader => "lzw.Reader".into(),
             Ty::FlateReader(framing) => framing.reader().into(),
             Ty::FlateWriter(framing) => framing.writer().into(),
@@ -2538,7 +2541,9 @@ impl Builder<'_> {
             }
             Value::Convert(kind, expr) => {
                 let (input, source) = self.value(*expr)?;
-                if matches!(source, Ty::CorruptInput(_)) && kind == Integer::Int {
+                if matches!(source, Ty::CorruptInput(codec) if codec != crate::Codec::Bzip2)
+                    && kind == Integer::Int
+                {
                     return Ok((input, Ty::INT));
                 }
                 if matches!(source, Ty::Float(_)) {
@@ -2666,6 +2671,14 @@ impl Builder<'_> {
                             ),
                         )
                         .help(format!("pass &mut {}", framing.writer())));
+                }
+                if ty == Ty::Bzip2Reader {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a bzip2 reader cannot move away from its borrowed input",
+                        )
+                        .help("pass &mut io.Reader"));
                 }
                 if let Ty::FlateReader(framing) = ty {
                     return Err(at
@@ -4065,6 +4078,7 @@ impl Builder<'_> {
                 | Ty::CsvReader
                 | Ty::CsvWriter
                 | Ty::TabWriter
+                | Ty::Bzip2Reader
                 | Ty::LzwReader
                 | Ty::FlateReader(_)
                 | Ty::FlateWriter(_)

@@ -79,6 +79,7 @@ const PACKAGES: &[Entry] = &[
     ("bufio", None),
     ("bytes", None),
     ("cmp", None),
+    ("compress/bzip2", None),
     ("compress/flate", None),
     ("compress/gzip", None),
     ("compress/lzw", None),

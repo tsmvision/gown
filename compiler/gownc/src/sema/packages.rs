@@ -101,6 +101,7 @@ impl Table {
             }
             self.packages.insert(local, package.to_owned());
             let codec = match path.as_str() {
+                "compress/bzip2" => Some(crate::Codec::Bzip2),
                 "compress/flate" => Some(crate::Codec::Flate),
                 "encoding/ascii85" => Some(crate::Codec::Ascii85),
                 "encoding/base32" => Some(crate::Codec::Base32),
@@ -372,6 +373,34 @@ impl Table {
                 "encoding/binary" => {
                     standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
                 }
+                "compress/bzip2" => {
+                    self.register(
+                        "bzip2.NewReader",
+                        &[(Mode::Unique, Ty::READER)],
+                        &[Ty::Bzip2Reader],
+                    );
+                    self.register(
+                        "bzip2.reader.Read",
+                        &[
+                            (Mode::Unique, Ty::Bzip2Reader),
+                            (Mode::Unique, Ty::Buffer(Element::Byte)),
+                        ],
+                        &[Ty::INT, Ty::Error],
+                    );
+                    self.register(
+                        "bzip2.StructuralError.Error",
+                        &[(Mode::Value, Ty::CorruptInput(crate::Codec::Bzip2))],
+                        &[Ty::String],
+                    );
+                    standard_source!(
+                        "compress/bzip2/bzip2.gown",
+                        "compress/bzip2/bit_reader.gown",
+                        "compress/bzip2/move_to_front.gown",
+                        "compress/bzip2/huffman.gown",
+                        "compress/bzip2/block.gown",
+                        "compress/bzip2/reader.gown"
+                    )
+                }
                 "compress/flate" => {
                     self.flate_signatures(Framing::Raw);
                     standard_source!(
@@ -542,6 +571,18 @@ impl Table {
                 }
             }
             // Only the corresponding decoder can create a typed input error.
+            if codec == Some(crate::Codec::Bzip2) {
+                for (id, &(name, _)) in BZIP2_ERRORS.iter().enumerate().skip(1) {
+                    package_scope.constants.insert(
+                        name.into(),
+                        constants::Constant {
+                            value: id as i64,
+                            ty: Ty::INT,
+                            at,
+                        },
+                    );
+                }
+            }
             if codec == Some(crate::Codec::Hex) {
                 package_scope.types.insert(
                     "InvalidByteError".into(),

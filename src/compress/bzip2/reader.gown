@@ -1,0 +1,72 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/bzip2/bzip2.go.
+// See src/slices/LICENSE and PATENTS.
+
+func readFromBlock(s &mut []int, dst &mut []byte) int {
+	n := 0
+	check := s[blockCRC]^4294967295
+	for n < len(dst) && (s[copies] > 0 || s[used] < s[total]) {
+		c := s[last]
+		if s[copies] > 0 {
+			s[copies]--
+			if s[copies] == 0 { s[last] = -1 }
+		} else {
+			word := s[block+s[pos]]
+			s[pos] = word>>8
+			s[used]++
+			c = word&255
+			if s[same] == 3 {
+				s[copies] = c
+				s[same] = 0
+				continue
+			}
+			if c == s[last] {
+				s[same]++
+			} else {
+				s[same] = 0
+			}
+			s[last] = c
+		}
+		dst[n] = c
+		check = s[checks+((check>>24)^c)]^((check<<8)&4294967295)
+		n++
+	}
+	s[blockCRC] = check^4294967295
+	return n
+}
+
+func advance(r &mut io.Reader, s &mut []int, buf &mut []byte, pending &mut error) error {
+	if s[blockCRC] != s[wantCRC] { return corrupt(badBlockCRC) }
+	magic, err := take(r, s, buf, pending, 48)
+	if err != nil { return err }
+	if magic == blockMagic { return readBlock(r, s, buf, pending) }
+	if magic != endMagic { return corrupt(badMarker) }
+	check, problem := take(r, s, buf, pending, 32)
+	if problem != nil { return problem }
+	if check != s[fileCRC] { return corrupt(badFileCRC) }
+	// A following file, if present, starts at the next byte boundary.
+	s[bits] = 0
+	s[available] = 0
+	b, status := readByte(r, buf, pending)
+	if status != nil { return status }
+	z, bad := take(r, s, buf, pending, 8)
+	if bad != nil { return bad }
+	if b != 66 || z != 90 { return corrupt(badContinuation) }
+	return setup(r, s, buf, pending, false)
+}
+
+func read(r &mut io.Reader, s &mut []int, buf &mut []byte, status, pending &mut error, dst &mut []byte) (int, error) {
+	if *status != nil { return 0, *status }
+	if s[limit] == 0 {
+		*status = setup(r, s, buf, pending, true)
+		if *status != nil { return 0, *status }
+	}
+	for len(dst) != 0 {
+		n := readFromBlock(s, dst)
+		if n > 0 { return n, nil }
+		*status = advance(r, s, buf, pending)
+		if *status != nil { return 0, *status }
+	}
+	return 0, nil
+}

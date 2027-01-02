@@ -1,0 +1,32 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/bzip2/bit_reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+// Input bytes arrive most significant bit first. Even a 48-bit block
+// marker and seven saved bits fit in a Gown int.
+func readByte(r &mut io.Reader, buf &mut []byte, pending &mut error) (int, error) {
+	for idle := 0; idle < 100; idle++ {
+		if *pending != nil { return 0, *pending }
+		n, err := r.Read(&mut buf[:1])
+		if n < 0 || n > 1 { return 0, errors.New("invalid read result") }
+		*pending = err
+		if n == 1 { return buf[0], nil }
+		if err != nil { return 0, err }
+	}
+	return 0, io.ErrNoProgress
+}
+
+func take(r &mut io.Reader, s &mut []int, buf &mut []byte, pending &mut error, width int) (int, error) {
+	for s[available] < width {
+		b, err := readByte(r, buf, pending)
+		if errors.Is(err, io.EOF) { return 0, io.ErrUnexpectedEOF }
+		if err != nil { return 0, err }
+		s[bits] = s[bits]<<8 | b
+		s[available] += 8
+	}
+	s[available] -= width
+	value := s[bits] >> s[available]
+	s[bits] &= (1<<s[available])-1
+	return value, nil
+}

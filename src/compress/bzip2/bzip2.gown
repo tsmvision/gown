@@ -1,0 +1,93 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/bzip2/bzip2.go.
+// See src/slices/LICENSE and PATENTS.
+package bzip2
+
+import (
+	"errors"
+	"io"
+)
+
+// Keep a reusable transform array with one byte in the low bits and
+// the next row index above it. Only one decoded block is retained.
+// The final run-length stage writes directly to the caller's buffer.
+const (
+	blockMagic = 54156738319193
+	endMagic = 25779555029136
+	limit = 0
+	fileCRC = 1
+	blockCRC = 2
+	wantCRC = 3
+	total = 4
+	used = 5
+	pos = 6
+	last = 7
+	same = 8
+	copies = 9
+	bits = 10
+	available = 11
+	checks = 16
+	counts = 272
+	symbols = 528
+	order = 784
+	widths = 800
+	nextNode = 12
+	codes = 1060
+	treeBase = 1328
+	treeStride = 520
+	block = 4480
+)
+
+func initReader() ([]int, []byte) {
+	s := make([]int, block+900000)
+	// Byte zero is input scratch. Selectors use the remaining bytes.
+	buf := make([]byte, 32768)
+	for i := 0; i < 256; i++ {
+		value := i<<24
+		for j := 0; j < 8; j++ {
+			mask := 0
+			if (value&2147483648) != 0 { mask = 79764919 }
+			value = ((value<<1)&4294967295)^mask
+		}
+		s[checks+i] = value
+	}
+	return s, buf
+}
+
+func setup(r &mut io.Reader, s &mut []int, buf &mut []byte, pending &mut error, first bool) error {
+	if first {
+		magic, bad := take(r, s, buf, pending, 16)
+		if bad != nil { return bad }
+		if magic != 16986 { return corrupt(badMagic) }
+	}
+	method, err := take(r, s, buf, pending, 8)
+	if err != nil { return err }
+	if method != 104 { return corrupt(badEncoding) }
+	level, fail := take(r, s, buf, pending, 8)
+	if fail != nil { return fail }
+	if level < 49 || level > 57 { return corrupt(badLevel) }
+	s[limit] = (level-48)*100000
+	s[fileCRC] = 0
+	return nil
+}
+
+func inverse(s &mut []int, start, n int) {
+	sum := 0
+	for i := 0; i < 256; i++ {
+		size := s[counts+i]
+		s[counts+i] = sum
+		sum += size
+	}
+	for i := 0; i < n; i++ {
+		c := s[block+i]&255
+		s[block+s[counts+c]] |= i<<8
+		s[counts+c]++
+	}
+	s[pos] = s[block+start]>>8
+	s[total] = n
+	s[used] = 0
+	s[last] = -1
+	s[same] = 0
+	s[copies] = 0
+}

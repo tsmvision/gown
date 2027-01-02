@@ -1869,6 +1869,32 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Reading bzip2 streams
+
+Import `"compress/bzip2"` in the alloc or std profile. `bzip2.NewReader(&mut src)` creates a reader for a bzip2 file, including consecutive files. Its first Read validates the file header. The source stays exclusively borrowed through the reader's last use. Pass the handle to helpers as `&mut io.Reader`.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "compress/bzip2"
+    "encoding/hex"
+    "io"
+)
+
+func main() {
+    data, err := hex.DecodeString("425a6839314159265359648cbb73000000010038002000219819846177245385090648cbb730")
+    if err != nil { return }
+    src := bytes.NewReader(data)
+    r := bzip2.NewReader(&mut src)
+    out, problem := io.ReadAll(&mut r)
+    if problem == nil { println(len(out)) }
+}
+```
+
+Read through EOF to check block and file checksums. Use a bounded destination for untrusted input. A short stream reports `io.ErrUnexpectedEOF`. To inspect structural failures, declare `var cause bzip2.StructuralError`, test `errors.As(err, &mut cause)` and read `cause.Error()`. The reader owns its decoding tables and releases them automatically. The source remains open. The package provides decompression only.
+
 ## Reading and writing gzip streams
 
 Use `"compress/gzip"` in the alloc or std profile. `gzip.NewWriter(&mut dst)` returns a writer at the default level. `gzip.NewWriterLevel(&mut dst, level)` also returns an error. Levels use `gzip.NoCompression`, `gzip.HuffmanOnly`, `gzip.DefaultCompression` or the range from `gzip.BestSpeed` through `gzip.BestCompression`.

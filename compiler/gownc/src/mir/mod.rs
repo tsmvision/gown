@@ -4,6 +4,60 @@ use crate::{Element, Integer, Linkage, Mode, Op, Span, Ty};
 pub(crate) type Slot = usize;
 pub(crate) type Temp = usize;
 
+// The first entry supplies the text of a zero StructuralError.
+// The other entries are private to the pinned bzip2 reader. Each
+// structural cause has one identity, independent of its rendered text.
+pub(crate) const BZIP2_ERRORS: &[(&str, &str)] = &[
+    ("", "bzip2 data invalid: "),
+    ("badMagic", "bzip2 data invalid: bad magic value"),
+    (
+        "badEncoding",
+        "bzip2 data invalid: non-Huffman entropy encoding",
+    ),
+    ("badLevel", "bzip2 data invalid: invalid compression level"),
+    ("noSymbols", "bzip2 data invalid: no symbols in input"),
+    ("largeTreeIndex", "bzip2 data invalid: tree index too large"),
+    ("emptyTree", "bzip2 data invalid: empty Huffman tree"),
+    (
+        "equalSymbols",
+        "bzip2 data invalid: equal symbols in Huffman tree",
+    ),
+    (
+        "badWidth",
+        "bzip2 data invalid: Huffman length out of range",
+    ),
+    (
+        "randomizedData",
+        "bzip2 data invalid: deprecated randomized files",
+    ),
+    (
+        "badTreeCount",
+        "bzip2 data invalid: invalid number of Huffman trees",
+    ),
+    ("noSelectors", "bzip2 data invalid: no tree selectors given"),
+    (
+        "missingSelector",
+        "bzip2 data invalid: insufficient selector indices for number of symbols",
+    ),
+    ("largeRepeat", "bzip2 data invalid: repeat count too large"),
+    (
+        "repeatOverflow",
+        "bzip2 data invalid: repeats past end of block",
+    ),
+    (
+        "blockOverflow",
+        "bzip2 data invalid: data exceeds block size",
+    ),
+    ("badStart", "bzip2 data invalid: origPtr out of bounds"),
+    ("badBlockCRC", "bzip2 data invalid: block checksum mismatch"),
+    ("badMarker", "bzip2 data invalid: bad magic value found"),
+    ("badFileCRC", "bzip2 data invalid: file checksum mismatch"),
+    (
+        "badContinuation",
+        "bzip2 data invalid: bad magic value in continuation file",
+    ),
+];
+
 // Each sentinel has one identity, even across nested imports. Messages from
 // go1.0.1 src/pkg/io/{io,pipe}.go and src/pkg/bytes/buffer.go, and
 // go1.27.5 src/internal/strconv/atoi.go, src/io/io.go, src/bufio/{scan,bufio}.go

@@ -124,6 +124,7 @@ impl Builder<'_> {
                 | Ty::BytesReader
                 | Ty::StringReader
                 | Ty::CodecReader(_)
+                | Ty::Bzip2Reader
                 | Ty::FlateReader(_)
                 | Ty::StreamReader
                 | Ty::NopReader(_)

@@ -1,0 +1,15 @@
+package main
+
+import (
+	"bytes"
+	"compress/bzip2"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	view := b.Bytes()
+	r := bzip2.NewReader(&mut b)
+	r.Read(&mut p)
+	println(len(view))
+}

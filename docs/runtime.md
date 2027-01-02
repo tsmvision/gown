@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Bzip2 block storage
+
+[The bzip2 reader](language.md#reading-bzip2-streams) owns 904,480 integer slots and 32,768 bytes. The integer workspace holds 900,000 transform rows, six decoding trees, the symbol list, checksum table and counters. The selector buffer reserves one byte for input scratch. Every file header sets a block limit in units of 100,000 rows. A smaller advertised block still enforces that limit. The reader never stores the full expanded output unless the caller requests it with a helper such as io.ReadAll.
+
+Transform rows combine a byte with the next row index. Repeated bytes are emitted directly to the destination. Match counts and checksums survive short reads. The block CRC covers the expanded bytes, and the file checksum combines the expected CRC of each block. A valid file may be followed immediately by another. Storage is released after the reader's last use and the caller keeps the source.
+
 ## Gzip member boundaries
 
 [Gzip](language.md#reading-and-writing-gzip-streams) uses the same workspace and endpoint loans as zlib. Each member starts with an empty DEFLATE history, a zero CRC and a zero byte count. Only the low 32 count bits are stored in the trailer. The reader reuses the window for header bytes before starting a member and for the trailer after finishing one. Name and comment fields include their terminating byte in the header CRC and have a 512-byte limit each. A long extra field consumes several bounded reads.

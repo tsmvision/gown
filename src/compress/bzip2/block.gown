@@ -1,0 +1,70 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/bzip2/bzip2.go.
+// See src/slices/LICENSE and PATENTS.
+
+func readBlock(r &mut io.Reader, s &mut []int, buf &mut []byte, pending &mut error) error {
+	want, err := take(r, s, buf, pending, 32)
+	if err != nil { return err }
+	s[wantCRC] = want
+	s[blockCRC] = 0
+	s[fileCRC] = (((s[fileCRC]<<1)&4294967295) | (s[fileCRC]>>31)) ^ want
+	randomized, bad := take(r, s, buf, pending, 1)
+	if bad != nil { return bad }
+	if randomized != 0 { return corrupt(randomizedData) }
+	start, invalid := take(r, s, buf, pending, 24)
+	if invalid != nil { return invalid }
+	num, problem := alphabet(r, s, buf, pending)
+	if problem != nil { return problem }
+	trees, wrong := take(r, s, buf, pending, 3)
+	if wrong != nil { return wrong }
+	if trees < 2 || trees > 6 { return corrupt(badTreeCount) }
+	nsel, status := take(r, s, buf, pending, 15)
+	if status != nil { return status }
+	err = selectors(r, s, buf, pending, trees, nsel)
+	if err != nil { return err }
+	for i := 0; i < trees; i++ {
+		err = tree(r, s, buf, pending, treeBase+i*treeStride, num)
+		if err != nil { return err }
+	}
+	if nsel == 0 { return corrupt(noSelectors) }
+	for i := 0; i < 256; i++ { s[counts+i] = 0 }
+	index := 0
+	base := 0
+	n := 0
+	run := 0
+	power := 1
+	for decoded := 0; ; decoded++ {
+		if decoded%50 == 0 {
+			index++
+			if index > nsel { return corrupt(missingSelector) }
+			base = treeBase+buf[index]*treeStride
+		}
+		value, fail := decode(r, s, buf, pending, base)
+		if fail != nil { return fail }
+		if value < 2 {
+			run += power<<value
+			power = power<<1
+			if run > 2097152 { return corrupt(largeRepeat) }
+			continue
+		}
+		if run > 0 {
+			if run > s[limit]-n { return corrupt(repeatOverflow) }
+			b := s[symbols]
+			s[counts+b] += run
+			for j := 0; j < run; j++ { s[block+n+j] = b }
+			n += run
+			run = 0
+			power = 1
+		}
+		if value == num-1 { break }
+		if n >= s[limit] { return corrupt(blockOverflow) }
+		b := moveFront(s, symbols, value-1)
+		s[block+n] = b
+		s[counts+b]++
+		n++
+	}
+	if start >= n { return corrupt(badStart) }
+	inverse(s, start, n)
+	return nil
+}

@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 71 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 72 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -66,6 +66,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [compress/zlib](../src/compress/zlib/reader.gown) | [NewReader, NewReaderDict, NewWriter, NewWriterLevel, NewWriterLevelDict, Writer, Read, Write, Flush and Close](language.md#reading-and-writing-zlib-streams). Five level constants, ErrHeader, ErrDictionary and ErrChecksum | Borrow one endpoint exclusively. Copy preset history, validate dictionary identity and verify the Adler-32 trailer at EOF. Reset remains open. |
+| [compress/bzip2](../src/compress/bzip2/bzip2.gown) | [NewReader, Read and StructuralError](language.md#reading-bzip2-streams) | Exclusive source loan, bounded block workspace, concatenated files, structural causes and both checksums. Decompression only. |
 | [compress/flate](../src/compress/flate/inflate.gown) | [NewReader, NewReaderDict, Read, Close and CorruptInputError](language.md#reading-raw-deflate-streams), [NewWriter, NewWriterDict, Writer, Write, Flush, Close and the five level constants](language.md#writing-raw-deflate-streams) | Stored, fixed and dynamic DEFLATE blocks. Copy dictionary history and borrow the endpoint exclusively. Both alloc and std support reading and writing. Reset remains open. |
 | [compress/gzip](../src/compress/gzip/gunzip.gown) | [NewReader, Reader, Multistream, Read, NewWriter, NewWriterLevel, Writer, Write, Flush and Close](language.md#reading-and-writing-gzip-streams). Five level constants, ErrHeader and ErrChecksum | Exclusive endpoint loans, optional header checks, CRC-32 and length checks, default output headers. Header fields and Reset remain open. |
 | [compress/lzw](../src/compress/lzw/lzw.gown) | [LSB, MSB, NewWriter, NewReader, Write, Read and Close](language.md#compressing-data-with-lzw) | Exclusive endpoint loans, fixed dictionary sizes and streaming for GIF and PDF conventions in alloc and std. The order is an integer. Start another handle to change streams. Reset remains open. |
@@ -127,6 +128,29 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the bzip2 comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison) and the pinned source checkout at `target/go`. [The generator](../tests/stdlib/bzip2-input.py) reads the upstream vectors and test files with Git, then uses Python's bzip2 compressor to generate more valid inputs at all nine levels. [The Go reader](../tests/stdlib/bzip2-oracle.go) supplies the decompressed bytes and final status for every input. [The Gown reader](../tests/stdlib/bzip2.gown) checks the bytes, including those produced before a failure, and the error type and message. Run from the repository root.
+
+The 344 cases include the twelve TestReader cases, three benchmark inputs, all 52 incomplete prefixes of a short file, three data patterns at ten sizes and nine levels, six large files near block boundaries and a two-file member sequence. The Go reference produced 8,014,082 bytes with 288 successes and 56 errors.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/bzip2
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/bzip2-oracle.go)"
+python3 -B tests/stdlib/bzip2-input.py target/go > "$base/inputs.bin"
+go run tests/stdlib/bzip2-oracle.go < "$base/inputs.bin" > "$base/vectors.bin"
+"$GOWN" emit-llvm tests/stdlib/bzip2.gown > "$base/bzip2.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/bzip2.ll" -o "$base/bzip2-$level"
+    "$base/bzip2-$level" > "$base/result-$level.txt"
+    cat "$base/result-$level.txt"
+    test "$(cat "$base/result-$level.txt")" = 344
 done
 ```
 

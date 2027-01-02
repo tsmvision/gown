@@ -130,6 +130,7 @@ pub(crate) enum Ty {
     CsvWriter,
     TabWriter,
     LzwWriter,
+    Bzip2Reader,
     LzwReader,
     FlateReader(Framing),
     FlateWriter(Framing),
@@ -183,6 +184,7 @@ pub(crate) enum Codec {
     Ascii85,
     Base32,
     Base64,
+    Bzip2,
     Flate,
     Hex,
 }
@@ -194,6 +196,7 @@ impl Codec {
             Self::Ascii85 => "ascii85.CorruptInputError",
             Self::Base32 => "base32.CorruptInputError",
             Self::Base64 => "base64.CorruptInputError",
+            Self::Bzip2 => "bzip2.StructuralError",
             Self::Flate => "flate.CorruptInputError",
         }
     }
@@ -203,6 +206,7 @@ impl Codec {
             Self::Ascii85 => "ascii85",
             Self::Base32 => "base32",
             Self::Base64 => "base64",
+            Self::Bzip2 => "bzip2",
             Self::Flate => "flate",
             Self::Hex => "hex",
         }
@@ -486,6 +490,7 @@ impl Ty {
                 | Self::CsvWriter
                 | Self::TabWriter
                 | Self::LzwWriter
+                | Self::Bzip2Reader
                 | Self::LzwReader
                 | Self::FlateReader(_)
                 | Self::FlateWriter(_)

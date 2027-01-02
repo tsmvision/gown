@@ -94,9 +94,11 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
-        Ty::LzwWriter | Ty::LzwReader | Ty::FlateReader(_) | Ty::FlateWriter(_) => {
-            "%compressed.stream".into()
-        }
+        Ty::Bzip2Reader
+        | Ty::LzwWriter
+        | Ty::LzwReader
+        | Ty::FlateReader(_)
+        | Ty::FlateWriter(_) => "%compressed.stream".into(),
         Ty::GobEncoder | Ty::GobDecoder => "ptr".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
@@ -324,7 +326,7 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if matches!(
         kind,
-        Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader(_) | Ty::FlateWriter(_)
+        Ty::Bzip2Reader | Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader(_) | Ty::FlateWriter(_)
     ) {
         return format!("%dict{id} = extractvalue %compressed.stream {value}, 1\n  call void @buf.drop(%buf %dict{id})\n  %storage{id} = extractvalue %compressed.stream {value}, 2\n  call void @buf.drop(%buf %storage{id})");
     }
@@ -833,7 +835,9 @@ pub(crate) fn with_sources(fs: &[Function], options: Options, sources: &[(&str, 
             .iter()
             .flat_map(|f| &f.code)
             .any(|i| matches!(i.op, Action::NoRows(_)));
-    let strings = network || uses(Ty::DecodeError) || grouped || files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
+    let bzip_errors =
+        calls("bzip2.corrupt") || calls("errors.As.bzip2") || calls("bzip2.StructuralError.Error");
+    let strings = bzip_errors || network || uses(Ty::DecodeError) || grouped || files || sql || scanners || fs.iter().any(|f| f.ret.contains(&Ty::String)
         || f.locals.iter().any(|l| l.ty == Ty::String || matches!(l.ty, Ty::OwnedRecord(_, layout) if layout.descriptors != 0))
         || f.code.iter().any(|i| matches!(i.op,Action::OwnedText(..))
             || matches!(&i.op, Action::Call(_,_,args) if args.iter().any(|a| matches!(a,Argument::StaticString(_))))));
@@ -1224,8 +1228,12 @@ done:
         || calls("gzip.NewReader")
         || calls("gzip.NewWriter")
         || calls("gzip.NewWriterLevel");
-    if lzw || flate || deflate || zlib || gzip {
+    let bzip = uses(Ty::Bzip2Reader) || calls("bzip2.NewReader");
+    if bzip || lzw || flate || deflate || zlib || gzip {
         header.push_str("%compressed.stream = type { ptr, %buf, %buf, %error, %error }\n");
+    }
+    if bzip {
+        header.push_str(include_str!("bzip2.ll"));
     }
     if lzw {
         header.push_str(include_str!("lzw.ll"));
@@ -1429,6 +1437,23 @@ done:
             let text = text_constant(&mut header, message, &mut text_seq);
             writeln!(header, "define internal %error @gown.{name}() {{ ret %error {{ ptr {text}, ptr null, i64 0 }} }}").unwrap();
         }
+    }
+    if bzip_errors {
+        let entries = BZIP2_ERRORS
+            .iter()
+            .map(|(_, message)| {
+                let id = text_constant(&mut header, message, &mut text_seq);
+                format!("{{ ptr, i64 }} {{ ptr {id}, i64 {} }}", message.len())
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let count = BZIP2_ERRORS.len();
+        writeln!(
+            header,
+            "@bzip2.messages = private constant [{count} x {{ ptr, i64 }}] [{entries}]"
+        )
+        .unwrap();
+        header.push_str(&include_str!("bzip2-error.ll").replace("COUNT", &count.to_string()));
     }
     let mut invalid_hex = None;
     for codec in [

@@ -1,0 +1,140 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/bzip2/bzip2_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/bzip2"
+	"encoding/hex"
+	"errors"
+	"io"
+	"fmt"
+)
+
+func raw(src &string) []byte {
+	p, err := hex.DecodeString(src)
+	if err != nil { println("hex") }
+	return p
+}
+
+func consume(r &mut io.Reader, want &[]byte) {
+	data, err := io.ReadAll(r)
+	if err != nil || !bytes.Equal(data, want) { println("content") }
+}
+
+func vector(src &string, want []byte) {
+	wire := raw(src)
+	input := bytes.NewReader(wire)
+	z := bzip2.NewReader(&mut input)
+	consume(&mut z, want)
+	p := make([]byte, 1)
+	n, err := z.Read(&mut p)
+	if n != 0 || !errors.Is(err, io.EOF) || input.Len() != 0 { println("end") }
+}
+
+func textVector(src, want &string) {
+	p := make([]byte, len(want))
+	copy(&mut p, want)
+	vector(src, p)
+}
+
+func vectors() {
+	textVector("425a68393141592653594eece83600000251800010400006449080200031064c4101a7a9a580bb9431f8bb9229c28482776741b0", "hello world\n")
+	textVector("425a68393141592653594eece83600000251800010400006449080200031064c4101a7a9a580bb9431f8bb9229c28482776741b0425a68393141592653594eece83600000251800010400006449080200031064c4101a7a9a580bb9431f8bb9229c28482776741b0", "hello world\nhello world\n")
+	vector("425a6839314159265359b5aa5098000000600040000004200021008283177245385090b5aa5098", make([]byte,32))
+	vector("425a683931415926535938571ce50008084000c0040008200030cc0529a60806c4201e2ee48a70a12070ae39ca", make([]byte,1048576))
+	vector("425a6839314159265359d992d0f60000137dfe84020310091c1e280e100e042801099210094806c0110002e70806402000546034000034000000f2830000032000d3403264049270eb7a9280d308ca06ad28f6981bee1bf8160727c7364510d73a1e123083421b63f031f63993a0f40051fbf177245385090d992d0f60", raw("92d5652616ac444a4a04af1a8a3964aca0450d43d6cf233bd03233f4ba92f8719e6c2a2bd4f5f88db07ecd0da3a33b263483db9b2c158786ad6363be35d17335ba"))
+}
+
+func tiny() {
+	wire := raw("425a68393141592653594eece83600000251800010400006449080200031064c4101a7a9a580bb9431f8bb9229c28482776741b0")
+	input := bytes.NewReader(wire)
+	z := bzip2.NewReader(&mut input)
+	var empty []byte
+	a, e := z.Read(&mut empty)
+	if a != 0 || e != nil { println("zero") }
+	data := make([]byte, 1)
+	want := "hello world\n"
+	for i := 0; i < len(want); i++ {
+		n, err := z.Read(&mut data)
+		if n != 1 || err != nil || data[0] != want[i] { println("tiny"); return }
+	}
+	_, status := z.Read(&mut data)
+	if !errors.Is(status, io.EOF) || input.Len() != 0 { println("last byte") }
+}
+
+func truncated(wire &[]byte) {
+	for i := 0; i < len(wire); i++ {
+		input := bytes.NewReader(wire[:i])
+		z := bzip2.NewReader(&mut input)
+		_, problem := io.ReadAll(&mut z)
+		if !errors.Is(problem, io.ErrUnexpectedEOF) { println("truncated"); println(i); return }
+	}
+}
+
+func invalid(wire []byte, want &string) {
+	input := bytes.NewReader(wire)
+	z := bzip2.NewReader(&mut input)
+	_, err := io.ReadAll(&mut z)
+	var cause bzip2.StructuralError
+	wrapped := fmt.Errorf("decode: %w", err)
+	if !errors.As(wrapped, &mut cause) || cause.Error() != want { println("cause"); println(err); return }
+	value, ok := errors.AsType[bzip2.StructuralError](err)
+	if !ok || value.Error() != want { println("value") }
+	data := make([]byte,1)
+	n, again := z.Read(&mut data)
+	if n != 0 || !errors.Is(again, err) { println("sticky") }
+}
+
+func failures() {
+	var cause bzip2.StructuralError
+	fake := errors.New("bzip2 data invalid: bad magic value")
+	if errors.As(fake, &mut cause) || cause.Error() != "bzip2 data invalid: " { println("identity") }
+	invalid([]byte{1,2}, "bzip2 data invalid: bad magic value")
+	invalid([]byte{66,90,35}, "bzip2 data invalid: non-Huffman entropy encoding")
+	invalid([]byte{66,90,104,48}, "bzip2 data invalid: invalid compression level")
+	invalid(raw("425a683131415926535936dc55330063ffc0006000200020a40830008b0008b8bb9229c28481b6e2a998"), "bzip2 data invalid: repeats past end of block")
+	invalid(raw("425a6836314159265359b1f7404b000000400040002000217d184682ee48a70a12163ee80960"), "bzip2 data invalid: Huffman length out of range")
+	block := raw("425a68393141592653594eece83600000251800010400006449080200031064c4101a7a9a580bb9431f8bb9229c28482776741b0")
+	truncated(block)
+	block[10] = block[10]^1
+	invalid(block, "bzip2 data invalid: block checksum mismatch")
+	file := raw("425a68393141592653594eece83600000251800010400006449080200031064c4101a7a9a580bb9431f8bb9229c28482776741b0")
+	file[50] = file[50]^1
+	invalid(file, "bzip2 data invalid: file checksum mismatch")
+	invalid(raw("425a68393141592653594eece83600000251800010400006449080200031064c4101a7a9a580bb9431f8bb9229c28482776741b06162"), "bzip2 data invalid: bad magic value in continuation file")
+}
+
+type Steps struct { mode int; calls int }
+
+func (s &mut Steps) Read(p &mut []byte) (int, error) {
+	s.calls++
+	if s.mode == 0 { return 0, nil }
+	if s.mode == 1 { return -1, nil }
+	if s.calls == 1 { p[0] = 66; return 1, nil }
+	if s.mode == 2 { p[0] = 90; return 1, io.EOF }
+	return 0, io.ErrShortBuffer
+}
+
+func inputErrors() {
+	for mode := 0; mode < 4; mode++ {
+		src := Steps{mode: mode}
+		z := bzip2.NewReader(&mut src)
+		out, err := io.ReadAll(&mut z)
+		if len(out) != 0 { println("empty") }
+		if mode == 0 && (!errors.Is(err, io.ErrNoProgress) || src.calls != 100) { println("idle") }
+		if mode == 1 && err == nil { println("invalid read") }
+		if mode == 2 && (!errors.Is(err, io.ErrUnexpectedEOF) || src.calls != 2) { println("last byte") }
+		if mode == 3 && !errors.Is(err, io.ErrShortBuffer) { println("reader failure") }
+	}
+}
+
+func main() {
+	vectors()
+	tiny()
+	failures()
+	inputErrors()
+	println("ok")
+}

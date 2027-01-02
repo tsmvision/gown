@@ -1,0 +1,46 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/bzip2/move_to_front.go and bzip2.go.
+// See src/slices/LICENSE and PATENTS.
+
+func moveFront(s &mut []int, base, n int) int {
+	b := s[base+n]
+	for i := n; i > 0; i-- { s[base+i] = s[base+i-1] }
+	s[base] = b
+	return b
+}
+
+func alphabet(r &mut io.Reader, s &mut []int, buf &mut []byte, pending &mut error) (int, error) {
+	bitmap, err := take(r, s, buf, pending, 16)
+	if err != nil { return 0, err }
+	n := 0
+	for group := 0; group < 16; group++ {
+		if (bitmap&(32768>>group)) == 0 { continue }
+		part, failure := take(r, s, buf, pending, 16)
+		if failure != nil { return 0, failure }
+		for j := 0; j < 16; j++ {
+			if (part&(32768>>j)) != 0 {
+				s[symbols+n] = group*16+j
+				n++
+			}
+		}
+	}
+	if n == 0 { return 0, corrupt(noSymbols) }
+	return n+2, nil
+}
+
+func selectors(r &mut io.Reader, s &mut []int, buf &mut []byte, pending &mut error, trees, n int) error {
+	for i := 0; i < trees; i++ { s[order+i] = i }
+	for i := 1; i <= n; i++ {
+		j := 0
+		for {
+			b, err := take(r, s, buf, pending, 1)
+			if err != nil { return err }
+			if b == 0 { break }
+			j++
+			if j >= trees { return corrupt(largeTreeIndex) }
+		}
+		buf[i] = moveFront(s, order, j)
+	}
+	return nil
+}

@@ -1,0 +1,58 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/bzip2/bzip2_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/bzip2"
+	"encoding/binary"
+	"errors"
+	"io"
+	"os"
+)
+
+func check(wire, want, expected &[]byte) bool {
+	src := bytes.NewReader(wire)
+	r := bzip2.NewReader(&mut src)
+	out, err := io.ReadAll(&mut r)
+	if !bytes.Equal(out, want) { return false }
+	if len(expected) == 0 { return err == nil && src.Len() == 0 }
+	if err == nil { return false }
+	var cause bzip2.StructuralError
+	if errors.As(err, &mut cause) {
+		text := cause.Error()
+		msg := make([]byte, len(text))
+		copy(&mut msg, text)
+		return bytes.Equal(msg, expected)
+	}
+	truncated := "unexpected EOF"
+	msg := make([]byte, len(truncated))
+	copy(&mut msg, truncated)
+	return errors.Is(err, io.ErrUnexpectedEOF) && bytes.Equal(msg, expected)
+}
+
+func main() {
+	data, err := os.ReadFile("target/stdlib-research/bzip2/vectors.bin")
+	if err != nil { println("read failure"); return }
+	at := 0
+	count := 0
+	for at < len(data) {
+		n := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		wire := data[at:at+n]
+		at += n
+		k := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		want := data[at:at+k]
+		at += k
+		m := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		status := data[at:at+m]
+		at += m
+		if !check(wire, want, status) { println("case failed"); println(count); return }
+		count++
+	}
+	println(count)
+}
