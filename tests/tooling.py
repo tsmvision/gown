@@ -69,7 +69,36 @@ def bad_signatures(cli, work):
         call(cli, "test", sample, *flags, reject=2 if len(flags) == 1 else 1)
 
 
+def testing_modes(cli, work):
+    local = work / "modes"
+    local.mkdir()
+    script = local / "modes_test.gown"
+    shutil.copyfile(ROOT / "tests/stdlib/testing-modes_test.gown", script)
+    for flags, short, verbose in [
+        ((), False, False),
+        (("-short",), True, False),
+        (("-v",), False, True),
+        (("-v=true", "--short=true"), True, True),
+        (("-short", "-v", "-short=false", "-v=false"), False, False),
+    ]:
+        out = call(cli, "test", *flags, cwd=local).stdout
+        modes = [line for line in out.splitlines() if line.startswith("mode ")]
+        assert modes == ["mode short" if short else "mode full",
+                         "mode verbose" if verbose else "mode quiet"], out
+        assert ("=== RUN   TestModes" in out) == verbose, out
+    assert "invalid boolean" in call(cli, "test", "-short=x", script, reject=2).stderr
+    # Bundling testing removes its old placeholder from local source IDs.
+    deps = work / "modules"
+    deps.mkdir()
+    (deps / "helper.gown").write_text("package helper\nfunc Broken() int { return true }\n")
+    script.write_text('package modes\nimport "testing"\nimport "helper"\n'
+                      'func TestDep(t &mut testing.T) { t.Check(helper.Broken() == 1) }\n')
+    err = call(cli, "test", "-package-root", deps, script, reject=True).stderr
+    assert "helper.gown:2:28:" in err and "E103" in err, err
+
+
 def run(cli, work):
+    testing_modes(cli, work)
     formatting(cli, work)
     bad_signatures(cli, work)
     asn1 = ROOT / "src/encoding/asn1"

@@ -285,6 +285,10 @@ const PACKAGES: &[Entry] = &[
     ),
     ("sync", None),
     ("sync/atomic", None),
+    (
+        "testing",
+        source!("testing/testing.gown", "testing/flags.gown"),
+    ),
     ("text/scanner", source!("text/scanner/scanner.gown")),
     ("text/tabwriter", None),
     (
@@ -410,6 +414,6 @@ mod tests {
             assert!(!crate::is_local_package_path(path));
             assert!(!path.split('/').any(|part| part == "internal"));
         }
-        assert!(lookup("testing").is_none());
+        assert!(lookup("testing").is_some());
     }
 }

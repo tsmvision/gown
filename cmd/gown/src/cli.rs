@@ -73,7 +73,7 @@ const TOPICS: &[(&str, &str, &str)] = &[
     ("packages", "package files and directories",
      "A package argument names one .gown file or a directory. The default directory is .\nUse 'gown list std' for built-in imports. A local gown.mod names the module and\nexact dependencies. No packages are downloaded."),
     ("testflag", "testing flags",
-     "The testing flags are:\n\n\t-run name\n\t\tRun the test with this exact name.\n\t-timeout duration\n\t\tSet the per-test time limit, for example 500ms or 30s.\n\t-v\n\t\tVerbose output: log all tests as they are run."),
+     "The testing flags are:\n\n\t-run name\n\t\tRun the test with this exact name.\n\t-short\n\t\tTell tests to shorten their run time.\n\t-timeout duration\n\t\tSet the per-test time limit, for example 500ms or 30s.\n\t-v\n\t\tVerbose output: log all tests as they are run."),
 ];
 
 fn summary() -> String {
@@ -216,7 +216,7 @@ pub(super) fn arguments(
         let takes_value = match key {
             "h" | "help" => return Err(usage(cmd)),
             "check" if name == "fmt" => false,
-            "v" if name == "test" => false,
+            "v" | "short" if name == "test" => false,
             "lib" if inspect => false,
             "debug" if matches!(cmd.name, "build" | "run" | "emit-llvm") => false,
             "o" if name == "build" => true,
@@ -244,6 +244,7 @@ pub(super) fn arguments(
         } else {
             match value {
                 None | Some("true") => flags.push(flag),
+                Some("false") if name == "test" => flags.push(format!("{flag}=false")),
                 Some("false") => (),
                 _ => return Err(format!("invalid boolean value for -{key}\n{}", usage(cmd))),
             }

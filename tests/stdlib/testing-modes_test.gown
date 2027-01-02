@@ -1,0 +1,16 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go, cover.go and newcover.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package checks
+
+import "testing"
+
+func TestModes(t &mut testing.T) {
+	testing.Init()
+	t.Check(testing.Testing())
+	t.Check(testing.CoverMode() == "")
+	t.Check(testing.Coverage() == 0.0)
+	if testing.Short() { println("mode short") } else { println("mode full") }
+	if testing.Verbose() { println("mode verbose") } else { println("mode quiet") }
+}

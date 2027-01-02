@@ -331,7 +331,7 @@ fn order(
             } else if let Some((import_path, Some(source))) =
                 crate::stdlib::source_for(path, profile)
             {
-                if matches!(path, "hash/maphash" | "time") && profile != Profile::Std {
+                if matches!(path, "hash/maphash" | "time" | "testing") && profile != Profile::Std {
                     return Err(parent(
                         import
                             .at
@@ -396,6 +396,7 @@ pub(crate) fn lower(
     options: Options,
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
+    flags: Option<crate::TestFlags>,
 ) -> PackageResult<crate::mir::Program> {
     let mut paths = HashMap::new();
     for (id, package) in packages.iter().enumerate() {
@@ -478,6 +479,11 @@ pub(crate) fn lower(
     {
         let report = report_for(id, standard);
         let module_at = module.package_at;
+        if id == Some(PackageId::Bundled("testing")) {
+            if let Some(flags) = flags {
+                flags.configure(&mut module);
+            }
+        }
         table.options = Options {
             library: id.is_some() || options.library,
             ..options
@@ -518,9 +524,7 @@ pub(crate) fn lower(
                 }
                 let exported = &exports[&child];
                 table.types.extend(exported.types.iter().cloned());
-                if import.path == "testing"
-                    && matches!(child.source().and_then(|i| packages.get(i)), Some(p) if p.source==crate::testing::SOURCE)
-                {
+                if child == PackageId::Bundled("testing") {
                     table.testing = table.types.get(&format!("{}.T", child.symbol())).copied();
                 }
                 for (name, value) in &exported.constants {

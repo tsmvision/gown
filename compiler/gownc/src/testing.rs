@@ -6,7 +6,28 @@
 // See llvm/scheduler/LICENSE and PATENTS.
 use super::*;
 
-pub(crate) const SOURCE: &str = include_str!("../../../src/testing/testing.gown");
+/// Flags selected by the driver for a compiled test binary.
+#[derive(Clone, Copy, Default)]
+pub struct TestFlags {
+    pub short: bool,
+    pub verbose: bool,
+}
+
+impl TestFlags {
+    // Only called for the actual bundled package. No user constant or
+    // similarly named import alias can override the harness configuration.
+    pub(crate) fn configure(self, module: &mut frontend::Module) {
+        for c in &mut module.constants {
+            let value = match c.name.as_str() {
+                "testBinary" => true,
+                "shortTests" => self.short,
+                "verboseTests" => self.verbose,
+                _ => continue,
+            };
+            std::rc::Rc::make_mut(&mut c.init).kind = frontend::Value::Bool(value);
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct TestCase {
@@ -80,7 +101,18 @@ pub fn emit_test(
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<String> {
-    let program = lower_tests(files, Some(test), options, packages, loader)?;
+    emit_test_with_flags(files, test, options, packages, loader, TestFlags::default())
+}
+
+pub fn emit_test_with_flags(
+    files: &[&str],
+    test: &TestCase,
+    options: Options,
+    packages: &[Package<'_>],
+    loader: Option<&mut dyn PackageLoader>,
+    flags: TestFlags,
+) -> PackageResult<String> {
+    let program = lower_tests(files, Some(test), options, packages, loader, flags)?;
     Ok(llvm::module(&program, options))
 }
 
@@ -92,7 +124,7 @@ pub fn check_tests(
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
 ) -> PackageResult<()> {
-    lower_tests(files, None, options, packages, loader).map(|_| ())
+    lower_tests(files, None, options, packages, loader, TestFlags::default()).map(|_| ())
 }
 
 fn lower_tests(
@@ -101,6 +133,7 @@ fn lower_tests(
     options: Options,
     packages: &[Package<'_>],
     loader: Option<&mut dyn PackageLoader>,
+    flags: TestFlags,
 ) -> PackageResult<mir::Program> {
     validate_options(options)?;
     let mut module = frontend::parse_files(files, true)?;
@@ -135,10 +168,5 @@ fn lower_tests(
     module
         .functions
         .extend(frontend::parse(&main, false)?.functions);
-    let mut mapped = packages.to_vec();
-    mapped.push(Package {
-        path: "testing",
-        source: SOURCE,
-    });
-    sema::lower(module, options, &mapped, loader)
+    sema::lower(module, options, packages, loader, Some(flags))
 }

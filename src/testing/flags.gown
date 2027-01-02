@@ -1,0 +1,27 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/testing/testing.go, cover.go and newcover.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+
+// The compiler sets these private constants when compiling a test binary.
+const testBinary = false
+const shortTests = false
+const verboseTests = false
+
+// The driver has already set and parsed the testing flags before entry.
+func Init() {}
+func Testing() bool { return testBinary }
+func Short() bool { return shortTests }
+func Verbose() bool { return verboseTests }
+
+// Without coverage instrumentation the Go defaults are empty and zero.
+func CoverMode() string { return "" }
+func Coverage() float64 { return 0.0 }
+
+type CoverBlock struct {
+    Line0 uint32
+    Col0 uint16
+    Line1 uint32
+    Col1 uint16
+    Stmts uint16
+}

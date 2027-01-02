@@ -1,0 +1,8 @@
+package main
+
+import "testing"
+
+func main() {
+	var b testing.CoverBlock
+	b.Col1 = 65536
+}

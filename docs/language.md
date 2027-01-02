@@ -5007,7 +5007,7 @@ func TestAnswer(t &mut testing.T) {
 }
 ```
 
-A test is a free function named `Test` or starting with `Test` followed by a character other than a lowercase letter. It has one exclusive `testing.T` parameter, no type parameters and no results. The [testing package](../src/testing/testing.gown) is available to the test command. It records the first failing call. Passing `t` to a detached task fails the ordinary lifetime checks.
+A test is a free function named `Test` or starting with `Test` followed by a character other than a lowercase letter. It has one exclusive `testing.T` parameter, no type parameters and no results. The [testing package](../src/testing/testing.gown) is available to ordinary programs and to the test command. It records the first failing call. Passing `t` to a detached task fails the ordinary lifetime checks.
 
 | Call | Effect |
 |---|---|
@@ -5018,6 +5018,25 @@ A test is a free function named `Test` or starting with `Test` followed by a cha
 | `line, column := t.Result()` | Read the first failure position in the package line table. Both values are zero on success. |
 
 Each case runs in a fresh process with package initializers. A package's original `main` is checked and skipped. A failed check lets the body finish. The CLI reports the test name and original source location. A timed-out or trapped process fails that case and the next selected test can still run. An explicit package prints an `ok` or `FAIL` summary with a duration. The [verbose mode](cli.md#test-output) shows each case. Running `gown test` without a package also prints captured output and the overall result. An empty selection succeeds only after the entire package passes compilation. Test failures and compiler errors exit with status 1. Try `./target/debug/gown test examples/checks` for [channel and collection tests](../examples/checks/check_test.gown).
+
+## Detecting a test run
+
+`testing.Testing()` reports whether `gown test` built the running program. Helpers in imported packages see the same result. `testing.Short()` follows `-short` and `testing.Verbose()` follows `-v`. Use `gown test -short -v examples/checks` to set both. Short mode lets each test choose how much work to do.
+
+```gown
+package main
+
+import "testing"
+
+func main() {
+	testing.Init()
+	if !testing.Testing() && !testing.Short() && !testing.Verbose() {
+		println("ordinary")
+	}
+}
+```
+
+This program prints `ordinary` under `gown run`. The driver supplies the flags before execution. Repeating `testing.Init()` preserves them. Ordinary programs start with all three flags false. Gown does not yet collect coverage. `testing.CoverMode()` returns an empty string and `testing.Coverage()` returns zero. In `testing.CoverBlock`, the one-based lines `Line0` and `Line1` are uint32 values. The byte columns `Col0`, `Col1` and the statement count `Stmts` are uint16 values.
 
 ## Local modules
 

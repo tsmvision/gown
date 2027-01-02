@@ -1,0 +1,20 @@
+// Count the testing API in an ordinary compilation.
+package main
+
+import "testing"
+
+func main() {
+	testing.Init()
+	testing.Testing()
+	testing.Short()
+	testing.Verbose()
+	testing.CoverMode()
+	testing.Coverage()
+	var state testing.T
+	var c testing.CoverBlock
+	c.Line0 = 1
+	c.Col0 = 1
+	c.Line1 = 2
+	c.Col1 = 3
+	c.Stmts = 1
+}

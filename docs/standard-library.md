@@ -18,7 +18,7 @@ Run the [progress check](../scripts/stdlib_progress.py) with the development com
 python3 -B scripts/stdlib_progress.py --compiler "$GOWN" --json
 ```
 
-Regenerate the Go inventories for time, time/tzdata, sync, context and sync/atomic with the [comparison setup](#reproduce-the-division-comparison) and the [export reader](../scripts/stdlib_api.go). Check the pinned compiler version and compare all three target results before changing the tracked file. A host-specific API needs a target-specific count.
+Regenerate the Go inventories for time, time/tzdata, sync, context, sync/atomic and testing with the [comparison setup](#reproduce-the-division-comparison) and the [export reader](../scripts/stdlib_api.go). Check the pinned compiler version and compare all three target results before changing the tracked file. A host-specific API needs a target-specific count.
 
 ```sh
 test "$(go env GOVERSION)" = go1.27.5
@@ -27,7 +27,7 @@ mkdir -p "$base"
 go build -o "$base/names" scripts/stdlib_api.go
 for host in darwin-arm64 linux-amd64 windows-amd64
 do
-    for package in time time/tzdata sync context sync/atomic
+    for package in time time/tzdata sync context sync/atomic testing
     do
         "$base/names" "$package" "${host%-*}" "${host#*-}" > "$base/$host.json"
         cmp "upstream/go1.27.5/api/$package.json" "$base/$host.json"
@@ -37,7 +37,7 @@ done
 
 ## What ships
 
-Run `gown list std` with the compiler built from this branch. Each line names an import available in ordinary programs. The [registry](../compiler/gownc/src/stdlib.rs) is also the authority for reserved names. The test harness injects `testing` separately. Private fragments and test files stay outside the public list. The original go1.27.5 download and Homebrew revisions 1 and 2 predate the list command.
+Run `gown list std` with the compiler built from this branch. Each line names an import available in ordinary programs. The [registry](../compiler/gownc/src/stdlib.rs) is also the authority for reserved names. The [testing package](../src/testing/) is shared by ordinary builds and the test driver. Private fragments and test files stay outside the public list. The original go1.27.5 download and Homebrew revisions 1 and 2 predate the list command.
 
 The compiler embeds reviewed source from `src/<import-path>` at build time. Pure Gown packages use the same dependency traversal, type checker and borrow checker as local modules. Diamond imports share a checked body. Compiler-assisted packages use the [package tables](../compiler/gownc/src/sema/packages.rs) for built-ins, host interfaces and specialized lowering. Both loading paths preserve the [original file and line for errors](architecture.md) in library source, including nested imports. A local mapping cannot override a registered standard package. A program only loads packages it imports, including transitive dependencies. No network lookup runs during a build. The distribution includes the same sources for inspection and retains `library/gown.version` as the release stamp for existing installers.
 
@@ -49,10 +49,11 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 83 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 84 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
+| [testing](../src/testing/) | [Test discovery, first failure and error location](language.md#formatting-and-testing), [test flags and coverage defaults](language.md#detecting-a-test-run) | The [probe](../tests/stdlib/api/testing.gown) covers six functions, two types and five fields. The driver sets flags before execution. Coverage collection, the complete TB interface, subtests, benchmarks and fuzzing remain open. |
 | [sync/atomic](../compiler/gownc/src/llvm/atomic.rs) | [Bool, Int32, Int64, Uint32, Uint64, Uintptr and integer functions](language.md#sharing-atomic-counters), [Value](language.md#publishing-an-integer-value), [Pointer and pointer functions](language.md#sharing-an-atomic-pointer) | The [probe](../tests/stdlib/api/sync/atomic.gown) covers all 86 callables and eight types. Worker captures retain one shared cell. Uintptr uses uint64 on desktop hosts. Value stores an integer and reports presence explicitly. Pointer operations retain Int64 handles and reject raw addresses. |
 | [context](../compiler/gownc/src/llvm/context.ll) | [Background, CancelFunc, WithCancel, WithTimeout, Done and Err](language.md#cancellation-and-deadlines), [TODO, WithValue, Value and WithoutCancel](language.md#keeping-values-across-cancellation), [WithDeadline and Deadline](language.md#reading-a-context-deadline), [Cause, WithCancelCause, WithDeadlineCause and WithTimeoutCause](language.md#finding-the-cancellation-cause), [AfterFunc](language.md#running-a-callback-on-cancellation) | Context handles retain their parents. Value takes an integer key and returns an integer and a presence flag. WithoutCancel preserves values while suppressing inherited cancellation. Deadline retains the original time after cancellation. Cause preserves the first error while Err reports standard status. AfterFunc registers a one-shot worker and returns a boolean stop function. The [context probe](../tests/stdlib/api/context.gown) covers all 21 names. |
 | [sync](../compiler/gownc/src/llvm/group.ll) | [WaitGroup.Go and Wait](language.md#waiting-for-workers), [Add and Done](language.md#counting-work-with-add-and-done), [Mutex, RWMutex and Locker](language.md#locking-shared-work), [Once.Do](language.md#initializing-exactly-once), [OnceFunc, OnceValue and OnceValues](language.md#calling-a-function-with-a-cached-result), [NewCond, Cond.L, Wait, Signal and Broadcast](language.md#waiting-on-a-condition), [Map](language.md#sharing-an-integer-map), [Pool](language.md#reusing-byte-buffers) | Capturing a group retains its state without copying the group. Done releases only work registered through Add. Lock helpers use mutable borrows. The reader adapter and worker captures retain shared lock state. Once waits for the initializer and deferred work to finish. Stored functions capture by value and cache only copyable results. Conditions retain a concrete lock and expose L as a read-only handle. Map uses integer keys and values and visits a snapshot outside the lock. Pool caches up to 64 owned byte buffers with an optional static factory. The [sync probe](../tests/stdlib/api/sync.gown) covers all 46 names. The typed APIs have narrower inputs than Go's dynamic Map and Pool. |
@@ -173,6 +174,58 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the testing flag comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison) and an absolute path for `GOWN`. The [ordinary Go program](../tests/stdlib/testing-oracle.go) initializes and parses test flags without a test harness. The [Gown driver](../tests/stdlib/testing.gown) runs under the same default settings. Both inspect disabled coverage and 512 blocks with different line numbers, columns and statement counts.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/testing
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/testing-oracle.go)"
+go run tests/stdlib/testing-oracle.go > "$base/want.txt"
+wc -l "$base/want.txt"
+for mode in native pool
+do
+    "$GOWN" emit-llvm tests/stdlib/testing.gown --tasks "$mode" > "$base/$mode.ll"
+    set --
+    if test "$mode" = pool
+    then
+        set -- compiler/gownc/src/llvm/scheduler/runtime.c
+    fi
+    for level in 0 2
+    do
+        "${GOWN_CLANG:-clang}" -pthread -Wno-override-module -O"$level" "$base/$mode.ll" "$@" -o "$base/$mode-$level"
+        GOWN_WORKERS=1 "$base/$mode-$level" > "$base/$mode-$level.txt"
+        cmp "$base/want.txt" "$base/$mode-$level.txt"
+        wc -l "$base/$mode-$level.txt"
+    done
+done
+```
+
+Expect 2,565 identical lines per run. Next, compare the [Go test](../tests/stdlib/testing-modes_test.go) with the [Gown test](../tests/stdlib/testing-modes_test.gown) in all four flag combinations. Compare the two output markers separately from timing and driver summaries.
+
+```sh
+base=target/stdlib-research/testing
+mkdir -p "$base/checks"
+cp tests/stdlib/testing-modes_test.gown "$base/checks/modes_test.gown"
+go test -c -o "$base/reference" tests/stdlib/testing-modes_test.go
+for short in false true
+do
+    for verbose in false true
+    do
+        "$base/reference" -test.short="$short" -test.v="$verbose" > "$base/go.out"
+        (cd "$base/checks" && "$GOWN" test -short="$short" -v="$verbose") > "$base/gown.out"
+        grep '^mode ' "$base/go.out" > "$base/go.flags"
+        grep '^mode ' "$base/gown.out" > "$base/gown.flags"
+        cmp "$base/go.flags" "$base/gown.flags"
+        cat "$base/gown.flags"
+    done
+done
+```
+
+The mode checks must pass in full and short runs, with and without verbose reporting. Ordinary programs report false for Testing. Test programs report true. The [declarations](../upstream/go1.27.5/api/testing.json) list 104 public items. Promoted methods are counted at the TB declaration, so the existing failure latch alone adds no separate T methods to that list.
 
 ## Reproduce the atomic pointer comparison
 

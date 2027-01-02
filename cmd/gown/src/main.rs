@@ -262,7 +262,6 @@ fn diagnose(
     entry: &Sources,
     sources: &[(&str, &str, String)],
     root: &mut Option<PackageRoot>,
-    testing: bool,
     json: bool,
 ) -> String {
     if let Some(message) = root.as_mut().and_then(|r| r.source_error.take()) {
@@ -277,9 +276,8 @@ fn diagnose(
             diagnostics::render(sources[id].1, &error.diagnostic, None)
         }
         Some(id) if id < sources.len() => render(sources[id].1, &sources[id].2, error.diagnostic),
-        Some(id) if testing && id == sources.len() => format!("testing:{}", error.diagnostic),
         Some(id) => {
-            let files = &root.as_ref().unwrap().files[id - sources.len() - usize::from(testing)];
+            let files = &root.as_ref().unwrap().files[id - sources.len()];
             diagnostic_files(files, error.diagnostic, json)
         }
     }
@@ -313,7 +311,7 @@ fn execute(console: &mut Output) -> Result<u8, String> {
     let mut diagnostics = None;
     let mut debug = false;
     let mut timeout = None;
-    let mut verbose = false;
+    let mut test_flags = gownc::TestFlags::default();
     let mut package_root = None;
     let mut versions = BTreeMap::new();
     let (cmd, filename, output) = match a.as_slice() {
@@ -326,7 +324,10 @@ fn execute(console: &mut Output) -> Result<u8, String> {
             let mut tasks = None;
             while let Some(&flag) = iter.next() {
                 match flag {
-                    "--v" if *cmd == "test" => verbose = true,
+                    "--v" if *cmd == "test" => test_flags.verbose = true,
+                    "--short" if *cmd == "test" => test_flags.short = true,
+                    "--short=false" if *cmd == "test" => test_flags.short = false,
+                    "--v=false" if *cmd == "test" => test_flags.verbose = false,
                     "--run" | "-run" if *cmd == "test" && filter.is_none() => {
                         filter = Some(*iter.next().ok_or("expected --run NAME")?);
                     }
@@ -504,7 +505,7 @@ fn execute(console: &mut Output) -> Result<u8, String> {
         let cases =
             gownc::test_cases(&source, &selected).map_err(|d| diagnostic_files(&entry, d, json))?;
         let package = testing::package_name(path, package_root.as_ref());
-        let mut report = testing::Report::new(local_test, verbose);
+        let mut report = testing::Report::new(local_test, test_flags.verbose);
         for case in cases
             .iter()
             .filter(|test| filter.map_or(true, |n| test.name == n))
@@ -519,8 +520,9 @@ fn execute(console: &mut Output) -> Result<u8, String> {
             };
             let loader = (assets || provider.root.is_some())
                 .then_some(&mut provider as &mut dyn gownc::PackageLoader);
-            let ir = gownc::emit_test(&source, case, options, &packages, loader)
-                .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
+            let ir =
+                gownc::emit_test_with_flags(&source, case, options, &packages, loader, test_flags)
+                    .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, json))?;
             report.run(
                 console,
                 &entry,
@@ -538,7 +540,7 @@ fn execute(console: &mut Output) -> Result<u8, String> {
             let loader = (assets || provider.root.is_some())
                 .then_some(&mut provider as &mut dyn gownc::PackageLoader);
             gownc::check_tests(&source, options, &packages, loader)
-                .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, true, json))?;
+                .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, json))?;
             if cases.is_empty() && !entry.0.iter().any(|(name, _)| name.ends_with("_test.gown")) {
                 writeln!(console, "?   \t{package}\t[no test files]");
                 return Ok(0);
@@ -555,13 +557,13 @@ fn execute(console: &mut Output) -> Result<u8, String> {
         .then_some(&mut provider as &mut dyn gownc::PackageLoader);
     if cmd == "doc" {
         let doc = gownc::doc_files(&source, options, &packages, loader)
-            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
+            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, json))?;
         write!(console, "{doc}");
         return Ok(0);
     }
     if cmd == "emit-header" {
         let header = gownc::emit_header_files(&source, options, &packages, loader)
-            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
+            .map_err(|e| diagnose(e, &entry, &sources, &mut package_root, json))?;
         write!(console, "{header}");
         return Ok(0);
     }
@@ -577,7 +579,7 @@ fn execute(console: &mut Output) -> Result<u8, String> {
     } else {
         gownc::emit_llvm_files(&source, options, &packages, loader).map(Some)
     };
-    let ir = result.map_err(|e| diagnose(e, &entry, &sources, &mut package_root, false, json))?;
+    let ir = result.map_err(|e| diagnose(e, &entry, &sources, &mut package_root, json))?;
     let Some(ir) = ir else { return Ok(0) };
 
     if cmd == "emit-llvm" {

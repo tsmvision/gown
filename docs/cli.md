@@ -41,6 +41,8 @@ gown test -v -run TestWorker examples/checks
 gown test -run Missing examples/checks
 ```
 
+Use `-short` to set `testing.Short()` and `-v` to set `testing.Verbose()`. Both accept `=true` and `=false`. The last setting for each flag wins. The driver runs every selected test. Each test decides which work to shorten. See [test mode](language.md#detecting-a-test-run) and `gown help testflag`.
+
 An explicit package prints a tab-separated summary, for example `ok  ` followed by `checks` and `0.113s`. Running `gown test` inside the package also prints captured output and a final `PASS` or `FAIL` before the summary. Use the module path from the local manifest, the directory name for a standalone directory and `command-line-arguments` for a file. Timings vary.
 
 With `-v`, the second example prints lines like these. Individual times use two decimals. The package time uses three.

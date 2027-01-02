@@ -78,7 +78,8 @@ def check_cli(gown, version, work):
     assert "flag needs an argument: -o" in run("build", "-o", status=2)
     assert "flag provided but not defined: -bogus" in run("check", "-bogus", status=2)
     paths = run("list", "std").splitlines()
-    assert paths == sorted(set(paths)) and "testing" not in paths
+    assert paths == sorted(set(paths)) and "testing" in paths
+    assert "\t-short\n" in run("help", "testflag")
     assert {"encoding/base32", "encoding/binary", "net/http", "slices", "unicode/utf8"} <= set(paths)
     assert "usage: gown list" in run("list", "std", "extra", status=2)
     # Close the reader before starting the command to avoid a race with short output.
@@ -233,6 +234,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-atomic.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-atomicvalue.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-atomicptr.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-testing.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

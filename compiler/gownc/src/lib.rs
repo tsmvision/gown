@@ -18,7 +18,7 @@ mod stdlib;
 pub use stdlib::{standard_packages, StandardSource};
 mod testing;
 mod unicode;
-pub use testing::{check_tests, emit_test, test_cases, TestCase};
+pub use testing::{check_tests, emit_test, emit_test_with_flags, test_cases, TestCase, TestFlags};
 
 use std::fmt;
 
@@ -788,6 +788,7 @@ fn checked(
         options,
         packages,
         loader,
+        None,
     )
 }
 
