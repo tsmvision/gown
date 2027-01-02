@@ -1,0 +1,18 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+type Holder struct { Data color.Palette }
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	table := palette.Plan9()
+	a := Holder{Data: table}
+	b := a
+	v := &a.Data
+	v.Len()
+}

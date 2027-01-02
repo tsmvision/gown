@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Drawing and palettes
+
+[Paletted](../src/image/paletted.gown) owns a table and an index buffer. The table moves once at construction. [Uniform](../src/image/names.gown) stores four 16-bit values inline. The generic [drawing path](../src/image/draw/draw.gown) clips before reading or writing and uses integer premultiplied channels. Sources and masks are read-only. DrawWithin uses a single exclusive loan and chooses the scan direction from the relative source and destination origins. [Dithering](../src/image/draw/floyd.gown) retains two rows of errors with a guard pixel at each end. All temporaries end at the call boundary.
+
 ## Image storage
 
 [New image buffers](language.md#images-pixels-and-rectangles) allocate a single zeroed byte slice. Constructor checks cover coordinate ordering, signed subtraction, multiplication by channel width and total byte count. The checked allocator handles invalid sizes before acquiring storage. PixOffset gives an arithmetic result only. Accessors validate the coordinate, stride, column and remaining row capacity before indexing. The 16-bit formats store the high byte first. Padded rows are supported. Opaque skips padding and checks both bytes of a 16-bit alpha.

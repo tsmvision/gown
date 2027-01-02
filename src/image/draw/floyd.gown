@@ -1,0 +1,60 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/draw/draw.go.
+// See src/slices/LICENSE and PATENTS.
+
+// FloydSteinberg implements Drawer using two rows of quantization errors.
+type FloydSteinberg struct {}
+
+func corrected(channel uint16, delta int) uint16 {
+	v := int(channel)+delta/16
+	if v < 0 { return 0 }
+	if v > m { return m }
+	return uint16(v)
+}
+
+func distribute(rows &mut []int, now, next, delta int) {
+	rows[now+4] += delta*7
+	rows[next-4] += delta*3
+	rows[next] += delta*5
+	rows[next+4] += delta
+}
+
+func (f &FloydSteinberg) Draw(dst &mut Image, r image.Rectangle, src &image.Image, sp image.Point) {
+	orig := r.Min
+	box := r.Intersect(dst.Bounds())
+	box = clip(box, src.Bounds(), orig, sp)
+	if box.Empty() { return }
+	lo := box.Min
+	hi := box.Max
+	w := box.Dx()
+	// Guard both products and the extra columns before allocation.
+	if w < 1 || w > 144115188075855869 { return }
+	stride := 4*(w+2)
+	rows := make([]int, stride*2)
+	first := 0
+	second := stride
+	for y := lo.Y; y < hi.Y; y++ {
+		for x := lo.X; x < hi.X; x++ {
+			base := 4*(x-lo.X+1)
+			cur := first+base
+			next := second+base
+			s := src.RGBA64At(sp.X+x-orig.X, sp.Y+y-orig.Y)
+			v := color.RGBA64{
+				R: corrected(s.R, rows[cur]),
+				G: corrected(s.G, rows[cur+1]),
+				B: corrected(s.B, rows[cur+2]),
+				A: corrected(s.A, rows[cur+3]),
+			}
+			dst.SetRGBA64(x, y, v)
+			actual := dst.RGBA64At(x, y)
+			distribute(&mut rows, cur, next, int(v.R)-int(actual.R))
+			distribute(&mut rows, cur+1, next+1, int(v.G)-int(actual.G))
+			distribute(&mut rows, cur+2, next+2, int(v.B)-int(actual.B))
+			distribute(&mut rows, cur+3, next+3, int(v.A)-int(actual.A))
+		}
+		second = first
+		first = stride-first
+		for i := 0; i < stride; i++ { rows[second+i] = 0 }
+	}
+}

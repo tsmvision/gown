@@ -1,0 +1,128 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/draw/draw.go.
+// See src/slices/LICENSE and PATENTS.
+
+package draw
+
+import (
+	"image"
+	"image/color"
+)
+
+const (
+	Over = 0
+	Src = 1
+	m = 65535
+)
+
+// A borrowed image returns concrete premultiplied colors.
+type Image interface {
+	Bounds() image.Rectangle
+	RGBA64At(x, y int) color.RGBA64
+	mut Set(x, y int, c &color.Color)
+	mut SetRGBA64(x, y int, c color.RGBA64)
+}
+
+type RGBA64Image interface {
+	Bounds() image.Rectangle
+	RGBA64At(x, y int) color.RGBA64
+	mut Set(x, y int, c &color.Color)
+	mut SetRGBA64(x, y int, c color.RGBA64)
+}
+
+type Drawer interface {
+	Draw(dst &mut Image, r image.Rectangle, src &image.Image, sp image.Point)
+}
+
+type Op struct { Value int }
+
+func (op &Op) Draw(dst &mut Image, r image.Rectangle, src &image.Image, sp image.Point) {
+	Draw(dst, r, src, sp, op.Value)
+}
+
+// Move a source region into destination coordinates before intersecting.
+// All sample offsets below stay relative to the original destination origin.
+func clip(r, bounds image.Rectangle, origin, start image.Point) image.Rectangle {
+	return r.Intersect(bounds.Add(origin.Sub(start)))
+}
+
+func blend(dst, src uint16, a, ma uint32) uint16 {
+	term := uint32(dst)*a + uint32(src)*ma
+	return uint16(term/m)
+}
+
+func compose(dst &mut Image, x, y int, s color.RGBA64, ma uint32, op int) {
+	if op == Src && ma == m { dst.SetRGBA64(x, y, s); return }
+	var d color.RGBA64
+	var a uint32
+	if op == Over {
+		if ma == 0 { return }
+		d = dst.RGBA64At(x, y)
+		a = m-uint32(s.A)*ma/m
+	}
+	out := color.RGBA64{
+		R: blend(d.R, s.R, a, ma),
+		G: blend(d.G, s.G, a, ma),
+		B: blend(d.B, s.B, a, ma),
+		A: blend(d.A, s.A, a, ma),
+	}
+	dst.SetRGBA64(x, y, out)
+}
+
+func Draw(dst &mut Image, r image.Rectangle, src &image.Image, sp image.Point, op int) {
+	orig := r.Min
+	box := r.Intersect(dst.Bounds())
+	box = clip(box, src.Bounds(), orig, sp)
+	lo := box.Min
+	hi := box.Max
+	for y := lo.Y; y < hi.Y; y++ {
+		for x := lo.X; x < hi.X; x++ {
+			pixel := src.RGBA64At(sp.X+x-orig.X, sp.Y+y-orig.Y)
+			compose(dst, x, y, pixel, m, op)
+		}
+	}
+}
+
+func DrawMask(dst &mut Image, r image.Rectangle, src &image.Image, sp image.Point, mask &image.Image, mp image.Point, op int) {
+	orig := r.Min
+	box := r.Intersect(dst.Bounds())
+	box = clip(box, src.Bounds(), orig, sp)
+	box = clip(box, mask.Bounds(), orig, mp)
+	lo := box.Min
+	hi := box.Max
+	for y := lo.Y; y < hi.Y; y++ {
+		for x := lo.X; x < hi.X; x++ {
+			mc := mask.RGBA64At(mp.X+x-orig.X, mp.Y+y-orig.Y)
+			if mc.A == 0 {
+				if op == Src { dst.SetRGBA64(x, y, color.RGBA64{}) }
+			} else {
+				pixel := src.RGBA64At(sp.X+x-orig.X, sp.Y+y-orig.Y)
+				compose(dst, x, y, pixel, uint32(mc.A), op)
+			}
+		}
+	}
+}
+
+// One exclusive loan covers the whole operation for overlapping copies.
+// Read from bottom right first if writing forward could replace a source.
+func DrawWithin(dst &mut Image, r image.Rectangle, sp image.Point, op int) {
+	orig := r.Min
+	bounds := dst.Bounds()
+	box := r.Intersect(bounds)
+	box = clip(box, bounds, orig, sp)
+	if box.Empty() { return }
+	lo := box.Min
+	hi := box.Max
+	back := sp.Y < orig.Y || (sp.Y == orig.Y && sp.X < orig.X)
+	for j := 0; j < box.Dy(); j++ {
+		y := lo.Y+j
+		if back { y = hi.Y-1-j }
+		for i := 0; i < box.Dx(); i++ {
+			x := lo.X+i
+			if back { x = hi.X-1-i }
+			pixel := dst.RGBA64At(sp.X+x-orig.X, sp.Y+y-orig.Y)
+			compose(dst, x, y, pixel, m, op)
+		}
+	}
+}

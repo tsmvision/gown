@@ -103,6 +103,7 @@ CASES = [
     ("tests/pass/go-zip-writer.gown", "acquired=178 released=178 resized=10", False),
     ("tests/pass/go-color.gown", "acquired=4 released=4 resized=0", False),
     ("tests/pass/go-image.gown", "acquired=60 released=60 resized=15", False),
+    ("tests/pass/go-draw.gown", "acquired=9 released=9 resized=0", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),

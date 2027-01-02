@@ -28,6 +28,11 @@ impl Table {
             let (ty, size, widest) = match &field.kind {
                 frontend::FieldKind::Integer(k) => (k.ty(), k.bits() as usize / 8, *k),
                 frontend::FieldKind::Nested(name) => {
+                    if name.contains('.') {
+                        return Err(field
+                            .at
+                            .error("E301", "C layout requires a local @repr(C) record"));
+                    }
                     let Some(&child @ Ty::Record(index, _)) = self.types.get(name) else {
                         return Err(field.at.error("E301", "C layout requires an earlier @repr(C) record")
                             .help("declare the nested native type first and avoid recursive storage"));

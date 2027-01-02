@@ -1,0 +1,89 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/image.go.
+// See src/slices/LICENSE and PATENTS.
+
+type PalettedImage interface {
+	Bounds() Rectangle
+	RGBA64At(x, y int) color.RGBA64
+	ColorIndexAt(x, y int) uint8
+}
+
+type Paletted struct {
+	Pix []byte
+	Stride int
+	Rect Rectangle
+	Palette color.Palette
+}
+
+func NewPaletted(r Rectangle, table color.Palette) Paletted {
+	pixels := make([]byte, pixelBufferLength(1, r))
+	return Paletted{Pix: pixels, Stride: r.Dx(), Rect: r, Palette: table}
+}
+
+func (p &Paletted) Bounds() Rectangle { return p.Rect }
+
+func (p &Paletted) PixOffset(x, y int) int {
+	return pixOffset(p.Rect, p.Stride, 1, x, y)
+}
+
+func (p &Paletted) ColorIndexAt(x, y int) uint8 {
+	i := location(p.Rect, p.Stride, 1, len(p.Pix), x, y)
+	if i < 0 { return 0 }
+	pix := &p.Pix
+	return uint8(pix[i])
+}
+
+func (p &Paletted) RGBA64At(x, y int) color.RGBA64 {
+	index := p.ColorIndexAt(x, y)
+	table := &p.Palette
+	c, _ := table.At(int(index))
+	return c
+}
+
+func (p &Paletted) At(x, y int) color.RGBA64 { return p.RGBA64At(x, y) }
+
+func (p &mut Paletted) SetColorIndex(x, y int, index uint8) {
+	i := location(p.Rect, p.Stride, 1, len(p.Pix), x, y)
+	if i < 0 { return }
+	pix := &mut p.Pix
+	pix[i] = index
+}
+
+func (p &mut Paletted) Set(x, y int, c &color.Color) {
+	i := location(p.Rect, p.Stride, 1, len(p.Pix), x, y)
+	if i < 0 { return }
+	table := &p.Palette
+	index := table.Index(c)
+	pix := &mut p.Pix
+	pix[i] = index&255
+}
+
+func (p &mut Paletted) SetRGBA64(x, y int, c color.RGBA64) {
+	p.Set(x, y, c)
+}
+
+func (p &Paletted) Opaque() bool {
+	r := p.Rect
+	if r.Empty() { return true }
+	lo := r.Min
+	hi := r.Max
+	if location(r, p.Stride, 1, len(p.Pix), hi.X-1, hi.Y-1) < 0 { return false }
+	var seen [256]byte
+	pix := &p.Pix
+	table := &p.Palette
+	for y := lo.Y; y < hi.Y; y++ {
+		offset := (y-lo.Y)*p.Stride
+		end := offset+r.Dx()
+		for i := offset; i < end; i++ {
+			v := pix[i]
+			if seen[v] == 0 {
+				c, valid := table.At(v)
+				if !valid || c.A != 65535 { return false }
+				seen[v] = 1
+			}
+		}
+		if p.Stride == 0 { return true }
+	}
+	return true
+}

@@ -103,7 +103,7 @@ A record can own a slice of an earlier or imported owning record without files o
 
 ## Owner elements
 
-A [record](language.md#collections-of-owners) holds string and buffer descriptors in declaration order within their storage class. Field types determine permitted access. A buffer with arbitrary bytes cannot be used as a string. Nested records are stored inline. Drain nested fields in reverse order before the enclosing descriptors. Move an owner as a unit. Use a borrow for individual fields.
+A [record](language.md#collections-of-owners) holds string and buffer descriptors in declaration order within their storage class. Field types determine permitted access. A buffer with arbitrary bytes cannot be used as a string. Nested records are stored inline. Drain nested fields in reverse order before the enclosing descriptors. This includes exported fields whose types originate in another package. For example, moving an image.Paletted transfers both the pixel buffer and the palette. A live borrow of either field prevents that transfer. Move an owner as a unit. Use a borrow for individual fields.
 
 The [initialization analysis](../compiler/gownc/src/borrowck/initialized.rs) marks vacant fixed slots at declaration and after a move. A literal-index assignment clears the corresponding bit. A branch join unions all potentially vacant slots. A dynamic write cannot prove which slot it initialized. A dynamic read, shared iteration or whole-array operation requires all slots to be initialized. Unknown loop counts include the zero-trip path. A moved fixed slot is zeroed so cleanup safely skips its payload.
 

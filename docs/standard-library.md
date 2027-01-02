@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 77 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 78 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -65,7 +65,8 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base32](../src/encoding/base32/base32.gown) | Go base32.go and [adapted test vectors](../tests/pass/go-base32.gown). StdEncoding and HexEncoding support EncodedLen, DecodedLen, Encode, Decode, EncodeToString, DecodeString, AppendEncode and AppendDecode. | Source buffers are shared, destinations are exclusive and append consumes its destination. CorruptInputError preserves the offset after CR/LF removal. [NewEncoder and NewDecoder](../src/encoding/base32/stream.gown) exclusively borrow endpoints. Custom alphabets and configurable padding remain open. |
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
-| [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
+| [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
+| [image/draw](../src/image/draw/draw.gown) | [Draw, DrawMask, DrawWithin, Src, Over, Op, Drawer, Image, RGBA64Image and FloydSteinberg](language.md#drawing-masks-and-indexed-pixels) | Checked RGBA64 compositing, clipped moves and error diffusion. Quantizer, overlapping masks and specialized straight-channel copies remain open. |
 | [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
 | [image/color/palette](../src/image/color/palette/palette.gown) | [Plan9 and WebSafe](language.md#converting-colors-and-choosing-a-palette) | Each call constructs an independent table in Go palette order. |
 | [archive/zip](../src/archive/zip/struct.gown) | [NewReader, OpenReader, Reader, ReadCloser, File, FileHeader, Member, DataOffset, Open, OpenRaw, Read, Close, Store, Deflate and three errors](language.md#reading-zip-and-zip64-archives). [NewWriter, Writer, Create, CreateHeader, SetOffset, SetComment, Write, Flush and Close](language.md#writing-zip-and-zip64-archives) | Entries borrow the writer exclusively. The directory owns compressed bytes. Each member opens an independent cursor. ZIP64 single-disk input, UTF-8 names and signed or unsigned descriptors. No encrypted files, multi-volume sets or extraction. |
@@ -135,6 +136,30 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the drawing comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). [The Gown driver](../tests/stdlib/draw.gown) and [the Go driver](../tests/stdlib/draw-oracle.go) compare all pixels after 512 ordinary and masked composites and 242 overlapping operations. They also dither into Plan9, WebSafe and a two-entry palette. The last case uses the 640 by 480 checkerboard from the upstream tests.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/draw
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/draw-oracle.go)"
+go run tests/stdlib/draw-oracle.go
+"$GOWN" emit-llvm tests/stdlib/draw.gown > "$base/draw.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/draw.ll" -o "$base/draw-$level"
+    : > "$base/result.bin"
+    "$base/draw-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    cmp "$base/want.bin" "$base/result.bin"
+    wc -c "$base/result.bin"
+done
+```
+
+Expect 2,480,544 matching bytes at each optimization level. This comparison uses RGBA64 for the general composite. Optimized copies of straight channels between identical formats, including hidden color at zero alpha, need separate coverage.
 
 ## Reproduce the image comparison
 

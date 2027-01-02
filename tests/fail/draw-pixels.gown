@@ -1,0 +1,17 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewPaletted(r, palette.WebSafe())
+	v := &p.Pix
+	p.SetColorIndex(0, 0, 3)
+	println(len(v))
+}

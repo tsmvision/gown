@@ -215,6 +215,7 @@ CASES = {
     "tests/pass/go-zip-writer.gown": "ok\n",
     "tests/pass/go-color.gown": "ok\n",
     "tests/pass/go-image.gown": "ok\n",
+    "tests/pass/go-draw.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

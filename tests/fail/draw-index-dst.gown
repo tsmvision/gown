@@ -1,0 +1,15 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+func index(p &image.PalettedImage) { p.ColorIndexAt(0, 0) }
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewRGBA(r)
+	index(p)
+}

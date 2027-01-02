@@ -1,0 +1,49 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/names.go.
+// See src/slices/LICENSE and PATENTS.
+
+// A uniform image copies the color at construction.
+type Uniform struct { C color.RGBA64 }
+
+func NewUniform(c &color.Color) Uniform {
+	return Uniform{C: color.RGBA64Model(c)}
+}
+
+func Black() Uniform {
+	c := color.Black()
+	return NewUniform(c)
+}
+
+func White() Uniform {
+	c := color.White()
+	return NewUniform(c)
+}
+
+func Transparent() Uniform {
+	c := color.Transparent()
+	return NewUniform(c)
+}
+
+func Opaque() Uniform {
+	c := color.Opaque()
+	return NewUniform(c)
+}
+
+func (u &Uniform) RGBA() (uint32, uint32, uint32, uint32) {
+	c := u.C
+	return c.RGBA()
+}
+
+func (u &Uniform) Convert(c &color.Color) color.RGBA64 { return u.C }
+func (u &Uniform) At(x, y int) color.RGBA64 { return u.C }
+func (u &Uniform) RGBA64At(x, y int) color.RGBA64 { return u.C }
+
+func (u &Uniform) Bounds() Rectangle {
+	return Rect(-1000000000, -1000000000, 1000000000, 1000000000)
+}
+
+func (u &Uniform) Opaque() bool {
+	c := u.C
+	return c.A == 65535
+}

@@ -1,0 +1,16 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewRGBA(r)
+	s := image.Black()
+	draw.compose(&mut p, 1, 1, s.C, 255, 0)
+}

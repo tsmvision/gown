@@ -1,0 +1,84 @@
+// Copyright 2009, 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/draw/draw_test.go and clip_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+	"os"
+)
+
+func picture(r image.Rectangle, seed int) image.RGBA64 {
+	p := image.NewRGBA64(r)
+	lo := r.Min
+	hi := r.Max
+	v := seed
+	for y := lo.Y; y < hi.Y; y++ {
+		for x := lo.X; x < hi.X; x++ {
+			v = v*48271%2147483647
+			c := color.NRGBA64{R: uint16(v&65535), G: uint16((v>>6)&65535), B: uint16((v>>12)&65535), A: uint16((v>>15)&65535)}
+			p.Set(x, y, c)
+		}
+	}
+	return p
+}
+
+func compare(out &mut bytes.Buffer, op int) {
+	bounds := image.Rect(-3, 2, 18, 19)
+	src := picture(image.Rect(4, -3, 22, 11), 733)
+	mask := picture(image.Rect(-5, -8, 8, 13), 91)
+	for i := 0; i < 128; i++ {
+		r := image.Rect(i%13-10, i%11-4, 7+i%18, 5+i%16)
+		sp := image.Pt(i%16, i%19-9)
+		mp := image.Pt(i%17-12, i%21-15)
+		p := picture(bounds, i+1)
+		draw.Draw(&mut p, r, src, sp, op)
+		out.Write(p.Pix)
+		draw.DrawMask(&mut p, r, src, sp, mask, mp, op)
+		out.Write(p.Pix)
+	}
+	for dy := -5; dy <= 5; dy++ {
+		for dx := -5; dx <= 5; dx++ {
+			p := picture(bounds, 81)
+			sp := image.Pt(dx-3, dy+2)
+			draw.DrawWithin(&mut p, bounds, sp, op)
+			out.Write(p.Pix)
+		}
+	}
+}
+
+func palettes(out &mut bytes.Buffer) {
+	r := image.Rect(-8, -5, 112, 78)
+	src := picture(r, 67)
+	dst := image.NewPaletted(r, palette.Plan9())
+	var f draw.FloydSteinberg
+	f.Draw(&mut dst, r, src, r.Min)
+	out.Write(dst.Pix)
+	web := image.NewPaletted(r, palette.WebSafe())
+	f.Draw(&mut web, r, src, r.Min)
+	out.Write(web.Pix)
+	half := color.Gray16{Y: 32767}
+	gray := image.NewUniform(half)
+	table := color.NewPalette(2)
+	black := color.Black()
+	white := color.White()
+	table.Set(0, black)
+	table.Set(1, white)
+	board := image.Rect(0, 0, 640, 480)
+	bw := image.NewPaletted(board, table)
+	f.Draw(&mut bw, board, gray, board.Min)
+	out.Write(bw.Pix)
+}
+
+func main() {
+	var out bytes.Buffer
+	compare(&mut out, draw.Src)
+	compare(&mut out, draw.Over)
+	palettes(&mut out)
+	if os.WriteFile("target/stdlib-research/draw/result.bin", out.Bytes(), 384) != nil { println("write") }
+}

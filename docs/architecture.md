@@ -238,7 +238,7 @@ Register each enclosing literal before parsing its children. A direct `go func` 
 
 ## Named plain record fields
 
-The [record pass](../compiler/gownc/src/sema/mod.rs) resolves each child before its parent. Named plain fields use the existing inline layout, depth and storage checks. Only embedded declarations contribute promoted keys. Two fields with the same type retain distinct field indices, as in [Rectangle](../src/image/geom.gown). A record containing only copyable fields remains copyable. Adding an owning buffer makes the enclosing image move as a unit. Native records continue to use the separate C layout checks.
+The [record pass](../compiler/gownc/src/sema/mod.rs) resolves each child before its parent. Named fields use the existing inline layout, depth and storage checks. The parser distinguishes an os.File handle through the import path, including aliases. An ordinary qualified child such as zip.File or color.Palette uses the type table of its imported package. Imported records cannot be nested in a C layout. Only embedded declarations contribute promoted keys. Two fields with the same type retain distinct field indices, as in [Rectangle](../src/image/geom.gown). A record containing only copyable fields remains copyable. Adding an owning buffer makes the enclosing image move as a unit. Native records continue to use the separate C layout checks.
 
 ## Record slices in fields
 

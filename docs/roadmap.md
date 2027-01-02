@@ -567,7 +567,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 Follow the [standard library work list](standard-library.md#implementation-order) and [CLI rules](cli.md). Verify the exact tested revision with each platform and the Homebrew tap. Keep the [prior port log](go1-port-log.md) as historical evidence.
 
-Step 09 covers compression, archives, [color and palettes](language.md#converting-colors-and-choosing-a-palette), [geometry and nine pixel formats](language.md#images-pixels-and-rectangles). Next, port image/draw compositing and uniform colors with checked source and destination loans. Continue with paletted and YCbCr images and the GIF, JPEG and PNG codecs. Keep remaining APIs visible in the [library plan](standard-library.md#implementation-order).
+Step 09 covers compression, archives, [color and palettes](language.md#converting-colors-and-choosing-a-palette), [geometry and nine packed pixel formats](language.md#images-pixels-and-rectangles) and [drawing, uniform and indexed images](language.md#drawing-masks-and-indexed-pixels). Next, port YCbCr and NYCbCrA planes and all six subsampling layouts. Continue with the PNG, GIF and JPEG codecs. Keep remaining APIs visible in the [library plan](standard-library.md#implementation-order).
 
 ## API case priorities
 

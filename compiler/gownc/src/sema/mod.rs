@@ -566,8 +566,13 @@ fn lower_declarations(
                 }
             }
             if let FieldKind::Nested(n) = &field.kind {
+                let key = table.qualified(n, field.at)?;
+                let resolved = table.types.get(key.as_ref()).copied();
+                if resolved.is_none() && n.contains('.') {
+                    return Err(field.at.error("E101", format!("unknown record type '{n}'")));
+                }
                 if interface_names.contains(n.as_str())
-                    || matches!(table.types.get(n), Some(Ty::Interface(_)))
+                    || matches!(resolved, Some(Ty::Interface(_)))
                 {
                     return Err(field
                         .at
@@ -577,7 +582,7 @@ fn lower_declarations(
                         )
                         .help("keep an owned record in the field and borrow it at the call"));
                 }
-                let child = match table.types.get(n).copied() {
+                let child = match resolved {
                     Some(t @ Ty::OwnedRecord(..)) => t,
                     Some(t @ Ty::Record(index, _))
                         if table.record_fields[index].native.is_none() =>

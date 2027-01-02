@@ -1,0 +1,16 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewRGBA(r)
+	s := image.White()
+	draw.DrawMask(&mut p, r, s, r.Min, p, r.Min, draw.Over)
+}

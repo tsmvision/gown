@@ -1,0 +1,104 @@
+// Copyright 2009, 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/draw/draw_test.go and clip_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+func slots() {
+	r := image.Rect(-2, -2, 3, 3)
+	p := image.NewPaletted(r, palette.WebSafe())
+	white := image.White()
+	p.Set(0, 1, white)
+	c := p.RGBA64At(0, 1)
+	if p.ColorIndexAt(0, 1) != 215 || c.A != 65535 || c.R != 65535 || !p.Opaque() { println("index") }
+	p.SetColorIndex(-1, 0, 255)
+	absent := p.At(-1, 0)
+	if absent.A != 0 || p.Opaque() { println("missing entry") }
+	out := p.At(4, 9)
+	if out.R != 0 || out.A != 65535 || p.ColorIndexAt(4, 9) != 0 { println("outside") }
+	u := color.RGBA{R: 42, A: 255}
+	s := image.NewUniform(u)
+	u.R = 77
+	v := s.At(0, 0)
+	if v.R != 10794 || !s.Opaque() { println("uniform") }
+	empty := image.NewPaletted(r, color.NewPalette(0))
+	missing := empty.At(-1, 0)
+	if missing.A != 0 || empty.Opaque() { println("empty palette") }
+}
+
+func apply(op &draw.Drawer, dst &mut draw.Image, r image.Rectangle, src &image.Image) {
+	op.Draw(dst, r, src, r.Min)
+}
+
+func checkerboard() {
+	r := image.Rect(0, 0, 64, 48)
+	p := color.NewPalette(2)
+	black := color.Black()
+	white := color.White()
+	p.Set(0, black)
+	p.Set(1, white)
+	dst := image.NewPaletted(r, p)
+	gray := color.Gray16{Y: 32767}
+	src := image.NewUniform(gray)
+	var f draw.FloydSteinberg
+	apply(f, &mut dst, r, src)
+	for y := 0; y < 48; y++ {
+		for x := 0; x < 64; x++ {
+			if dst.ColorIndexAt(x, y) != uint8((x+y)%2) { println("dither"); return }
+		}
+	}
+}
+
+func overlap() {
+	r := image.Rect(0, 0, 12, 3)
+	dst := image.NewGray(r)
+	for i := 0; i < 12; i++ {
+		dst.SetGray(i, 0, color.Gray{Y: uint8(i*7)})
+	}
+	var zero image.Point
+	draw.DrawWithin(&mut dst, image.Rect(2, 0, 12, 1), zero, draw.Src)
+	draw.DrawWithin(&mut dst, image.Rect(0, 1, 12, 3), zero, draw.Src)
+	draw.DrawWithin(&mut dst, image.Rect(0, 1, 10, 2), image.Pt(2, 1), draw.Src)
+	for x := 0; x < 10; x++ {
+		c := dst.GrayAt(x, 1)
+		if c.Y != uint8(x*7) { println("overlap"); return }
+	}
+}
+
+func compositing() {
+	r := image.Rect(-2, -2, 4, 5)
+	var start image.Point
+	dst := image.NewRGBA64(r)
+	white := image.White()
+	fill := draw.Op{Value: draw.Src}
+	apply(fill, &mut dst, r, white)
+	black := image.Black()
+	mask := image.NewAlpha16(image.Rect(1, 0, 3, 2))
+	mask.SetAlpha16(1, 1, color.Alpha16{A: 32768})
+	draw.DrawMask(&mut dst, r, black, start, mask, start, draw.Over)
+	mixed := dst.At(-1, -1)
+	corner := dst.At(-2, -2)
+	kept := dst.At(0, -1)
+	if mixed.R != 32767 || mixed.A != 65535 || corner.R != 65535 || kept.R != 65535 { println("over") }
+	draw.DrawMask(&mut dst, r, black, start, mask, start, draw.Src)
+	clipped := dst.At(-1, -1)
+	cleared := dst.At(0, -1)
+	if clipped.A != 32768 || clipped.R != 0 || cleared.A != 0 { println("src") }
+	draw.Draw(&mut dst, r, white, start, draw.Over)
+	if !dst.Opaque() { println("fill") }
+}
+
+func main() {
+	slots()
+	compositing()
+	overlap()
+	checkerboard()
+	println("ok")
+}

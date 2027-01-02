@@ -1,0 +1,18 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewRGBA(r)
+	v := &p.Pix
+	q := image.Black()
+	draw.Draw(&mut p, r, q, r.Min, draw.Src)
+	println(len(v))
+}

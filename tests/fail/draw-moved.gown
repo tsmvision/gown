@@ -1,0 +1,16 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/draw"
+)
+
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	table := palette.Plan9()
+	p := image.NewPaletted(r, table)
+	table.Len()
+}

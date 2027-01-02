@@ -165,6 +165,8 @@ const PACKAGES: &[Entry] = &[
             "image/image.gown",
             "image/rgba.gown",
             "image/gray.gown",
+            "image/names.gown",
+            "image/paletted.gown",
         ),
     ),
     (
@@ -179,6 +181,10 @@ const PACKAGES: &[Entry] = &[
     (
         "image/color/palette",
         source!("image/color/palette/palette.gown"),
+    ),
+    (
+        "image/draw",
+        source!("image/draw/draw.gown", "image/draw/floyd.gown"),
     ),
     ("io", None),
     (

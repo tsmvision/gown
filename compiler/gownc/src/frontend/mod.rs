@@ -253,6 +253,7 @@ pub(crate) struct Signature {
 }
 
 struct Parser {
+    os_package: Option<String>,
     tokens: Vec<Token>,
     idx: usize,
     in_header: bool,
@@ -292,6 +293,7 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
         }
         offset += crate::source_lines(s);
         let mut p = Parser {
+            os_package: None,
             tokens,
             idx: 0,
             in_header: false,
@@ -378,7 +380,15 @@ pub(crate) fn parse_files(files: &[&str], library: bool) -> Result<Module> {
     let mut module =
         result.ok_or_else(|| Span { line: 1, column: 1 }.error("E101", "empty package"))?;
     let mut literals = Vec::new();
+    // A qualified File is a resource only when its import resolves to os.
+    // Other packages can export ordinary records with the same name.
+    let os_package = module
+        .imports
+        .iter()
+        .find(|i| i.path == "os")
+        .map(|i| i.alias.clone().unwrap_or_else(|| "os".into()));
     for (mut p, embed) in parsers {
+        p.os_package = os_package.clone();
         p.literals = literals;
         while p.peek().kind != Kind::End {
             if let Some(spec) = directives.remove(&p.peek().at.line) {
@@ -712,8 +722,12 @@ impl Parser {
             {
                 let package = self.name()?;
                 self.expect(".")?;
-                self.expect("File")?;
-                FieldKind::File(package)
+                let member = self.name()?;
+                if member == "File" && self.os_package.as_deref() == Some(package.as_str()) {
+                    FieldKind::File(package)
+                } else {
+                    FieldKind::Nested(format!("{package}.{member}"))
+                }
             } else if self.integer().is_none() && matches!(self.peek().kind, Kind::Id(_)) {
                 FieldKind::Nested(self.name()?)
             } else {
