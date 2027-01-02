@@ -3950,6 +3950,24 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+## Reading and writing durations
+
+`time.ParseDuration(text)` reads a shared string and returns a signed nanosecond count and an error. A leading plus or minus sign applies to the entire input. Combine numbers and the units ns, us, µs, μs, ms, s, m and h. A bare zero is valid. A day has no fixed duration in this syntax.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    d, err := time.ParseDuration("1h30m250us")
+    if err != nil { println(err); return }
+    println(time.FormatDuration(d))
+}
+```
+
+This prints `1h30m0.00025s`. Fractions are converted to whole nanoseconds per component. Invalid text, a missing or unknown unit, or a total outside the signed 64-bit range returns zero and an error. FormatDuration produces owned text and uses the micro sign µ for microseconds. It provides the behavior of Go's Duration.String for Gown's integer alias.
+
 ## Clock units and rounding
 
 Use `time.UnixMilli(n)` or `time.UnixMicro(n)` for signed counts since 1970 UTC. The result uses the local location. Read a count back with `t.UnixMilli()` or `t.UnixMicro()`. A partial unit rounds toward the earlier instant, so one microsecond before the epoch gives −1 millisecond. The requested count must fit in int64.

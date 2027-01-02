@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Duration text ownership
+
+[ParseDuration](../src/time/duration.gown) borrows the UTF-8 input for the call and returns scalar nanoseconds. It compares unit bytes directly. The magnitude and decimal accumulator stay unsigned until the sign and range checks succeed. FormatDuration produces a separate owned string using the existing calendar digit and fraction helpers. The returned text has no connection to the input or any running timer.
+
 ## Timestamp comparison and arithmetic
 
 A time.Time holds whole seconds since year 1, fractional nanoseconds, offset, zone, monotonic ticks and a validity flag. The instant methods use the monotonic clock when both readings are valid, otherwise wall time. Equality operators compare all six words. UTC, Local, Round and Truncate clear both monotonic fields. Add preserves the reading within the pinned 33-bit second range starting in 1885 if the tick sum fits. Since and Until read the clock and share [Sub](../src/time/time.gown), which saturates at either signed duration limit. The compiler exposes the clock and shift operations only to the bundled time package.

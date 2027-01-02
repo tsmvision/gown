@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	s := "1s"
+	x := s
+	time.ParseDuration(s)
+}

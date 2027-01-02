@@ -1,0 +1,138 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/format.go and time.go.
+// See src/slices/LICENSE and PATENTS.
+
+func durationDigit(c int) bool { return c >= 48 && c <= 57 }
+
+func durationUnit(s &string, start, end int) int {
+	n := end-start
+	c := s[start]
+	if n == 1 {
+		if c == 115 { return 1000000000 }
+		if c == 109 { return 60000000000 }
+		if c == 104 { return 3600000000000 }
+	}
+	if s[end-1] != 115 { return 0 }
+	if n == 2 {
+		if c == 110 { return 1 }
+		if c == 117 { return 1000 }
+		if c == 109 { return 1000000 }
+	}
+	// U+00B5 micro sign and U+03BC Greek small letter mu.
+	if n == 3 && ((c == 194 && s[start+1] == 181) || (c == 206 && s[start+1] == 188)) {
+		return 1000
+	}
+	return 0
+}
+
+// Accumulate up to the magnitude of the smallest signed duration.
+// Fractional digits beyond the accumulator are still consumed.
+func durationDigits(s &string, pos int, fraction bool) (uint64, float64, int, bool) {
+	limit := uint64(1)<<63
+	value := uint64(0)
+	scale := 1.0
+	overflow := false
+	for pos < len(s) && durationDigit(s[pos]) {
+		c := uint64(s[pos]-48)
+		pos++
+		if overflow { continue }
+		if value > (limit-c)/10 {
+			overflow = true
+			continue
+		}
+		value = value*10+c
+		if fraction { scale = scale*10.0 }
+	}
+	return value, scale, pos, overflow
+}
+
+func ParseDuration(s &string) (int, error) {
+	pos := 0
+	negative := false
+	if len(s) > 0 && (s[0] == 45 || s[0] == 43) {
+		negative = s[0] == 45
+		pos++
+	}
+	if pos == len(s) { return 0, errors.New("time: invalid duration") }
+	if pos+1 == len(s) && s[pos] == 48 { return 0, nil }
+	total := uint64(0)
+	limit := uint64(1)<<63
+	for pos < len(s) {
+		whole, _, end, overflow := durationDigits(s, pos, false)
+		if overflow { return 0, errors.New("time: invalid duration") }
+		digits := end-pos
+		pos = end
+		f := uint64(0)
+		scale := 1.0
+		if pos < len(s) && s[pos] == 46 {
+			pos++
+			v, factor, next, _ := durationDigits(s, pos, true)
+			f = v
+			scale = factor
+			digits += next-pos
+			pos = next
+		}
+		if digits == 0 { return 0, errors.New("time: invalid duration") }
+		start := pos
+		for pos < len(s) && s[pos] != 46 && !durationDigit(s[pos]) { pos++ }
+		if start == pos { return 0, errors.New("time: missing unit in duration") }
+		unit := durationUnit(s, start, pos)
+		if unit == 0 { return 0, errors.New("time: unknown unit in duration") }
+		if whole > limit/uint64(unit) { return 0, errors.New("time: invalid duration") }
+		part := whole*uint64(unit)
+		if f > 0 {
+			part = part+uint64(float64(f)*(float64(unit)/scale))
+		}
+		if part > limit-total { return 0, errors.New("time: invalid duration") }
+		total = total+part
+	}
+	if total == limit {
+		if negative { return minDuration, nil }
+		return 0, errors.New("time: invalid duration")
+	}
+	if negative { return -int(total), nil }
+	return int(total), nil
+}
+
+// time.Duration is a nanosecond integer in Gown. Keep formatting
+// explicit so ordinary integer printing remains decimal.
+func FormatDuration(d int) string {
+	if d == 0 { return "0s" }
+	var out []byte
+	// Divide before taking the absolute value so MinInt64 is valid.
+	seconds := d/1000000000
+	ns := d%1000000000
+	if d < 0 {
+		out = append(out, 45)
+		seconds = -seconds
+		ns = -ns
+	}
+	if seconds == 0 {
+		if ns < 1000 {
+			out = number(out, ns, 1, 48)
+			out = append(out, 110)
+		} else if ns < 1000000 {
+			out = number(out, ns/1000, 1, 48)
+			out = formatNano(out, ns%1000*1000000, 3, true)
+			out = append(out, 194, 181)
+		} else {
+			out = number(out, ns/1000000, 1, 48)
+			out = formatNano(out, ns%1000000*1000, 6, true)
+			out = append(out, 109)
+		}
+	} else {
+		if seconds >= 3600 {
+			out = number(out, seconds/3600, 1, 48)
+			out = append(out, 104)
+		}
+		if seconds >= 60 {
+			out = number(out, seconds/60%60, 1, 48)
+			out = append(out, 109)
+		}
+		out = number(out, seconds%60, 1, 48)
+		out = formatNano(out, ns, 9, true)
+	}
+	out = append(out, 115)
+	return decodedText(out)
+}

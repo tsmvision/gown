@@ -1,0 +1,45 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func valid(s, want &string, value int) {
+	d, err := time.ParseDuration(s)
+	if err != nil || d != value { println("parse"); return }
+	if time.FormatDuration(d) != want { println("format") }
+}
+
+func reject(s &string) {
+	d, err := time.ParseDuration(s)
+	if err == nil || d != 0 { println("invalid") }
+}
+
+func main() {
+	valid("-0", "0s", 0)
+	valid("+.5s", "500ms", 500000000)
+	valid("5.s", "5s", 5000000000)
+	valid("-1h2m3s4ms5us6ns", "-1h2m3.004005006s", -3723004005006)
+	valid("12µs", "12µs", 12000)
+	valid("12μs", "12µs", 12000)
+	valid("1.1us", "1.1µs", 1100)
+	valid("1.99ns", "1ns", 1)
+	valid("0.3333333333333333333h", "20m0s", 1200000000000)
+	valid("9223372036854775.807us", "2562047h47m16.854775807s", 9223372036854775807)
+	valid("-9223372036854775808ns", "-2562047h47m16.854775808s", -9223372036854775808)
+	reject("")
+	reject("-")
+	reject("2")
+	reject("1d")
+	reject(".s")
+	reject("1 ms")
+	reject("1h-2m")
+	reject("1h2.3.4m")
+	reject("9223372036854775.808us")
+	reject("-9223372036854775809ns")
+	reject("9223372036s854ms775us808ns")
+	reject("9223372036854775808ns9223372036854775808ns")
+	println("ok")
+}

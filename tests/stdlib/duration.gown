@@ -1,0 +1,31 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/time_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"os"
+	"time"
+)
+
+func main() {
+	p, bad := os.ReadFile("target/stdlib-research/duration/input.txt")
+	if bad != nil { println("input"); return }
+	r := bytes.NewReader(p)
+	s := bufio.NewScanner(&mut r)
+	for s.Scan() {
+		line := s.Text()
+		d, err := time.ParseDuration(line)
+		if err != nil {
+			if d != 0 { println("partial value") }
+			println("error")
+		} else {
+			println(d)
+			println(time.FormatDuration(d))
+		}
+	}
+	if s.Err() != nil { println("scan") }
+}

@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	s := "1s"
+	v := &mut s
+	time.ParseDuration(s)
+	println(v)
+}

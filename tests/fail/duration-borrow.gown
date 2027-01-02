@@ -1,0 +1,11 @@
+package main
+
+import "time"
+
+func main() {
+	s := "1s"
+	label := time.FormatDuration(time.Second)
+	view := &label
+	next := label
+	println(view)
+}

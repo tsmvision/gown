@@ -382,6 +382,10 @@ Step 09 adds [JPEG pixels](language.md#decoding-jpeg-pixels) within the 81 devel
 
 Step 10 starts with [epoch units, calendar fields, comparisons, rounding and saturating elapsed time](language.md#clock-units-and-rounding). The 81 development paths now include the updated clock. Two builds each matched 196,707 reference values. Local verification passed all 847 Rust tests, 512 fuzz mutations, controlled timers on both schedulers, 11 invalid programs across four commands, ASan, six balanced allocations, the manual, installed standard imports, contracts and lint. Integrate the duration text comparison next. Homebrew remains at `44d0b33` with 45 paths.
 
+[Run 318](https://github.com/tsmvision/gown/actions/runs/53268301651) at `e02545e` started on Windows and Ubuntu with macOS queued. [Run 315](https://github.com/tsmvision/gown/actions/runs/53265215848) passed Windows. [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) remains the latest seven-job pass for 73 paths.
+
+Step 10 adds [duration text conversion](language.md#reading-and-writing-durations) to the 81 development paths. The two comparison builds matched all 40,494 spellings, 1,683,231 bytes, and 196,707 timestamp values. Compiler, native, installed import, manual, ASan, 21 balanced allocations, ten four-command rejections, lint and contracts passed. The pinned date parser still needs to replace the old acceptance of February 29 in common years and the rejection of fractional RFC3339Nano input. Continue with calendar validation, layout scanning and formatting. Homebrew remains at `44d0b33` with 45 paths.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

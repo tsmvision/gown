@@ -1,0 +1,8 @@
+package main
+
+import "time"
+
+func main() {
+	s := "1s"
+	time.durationDigits(s, 0, false)
+}

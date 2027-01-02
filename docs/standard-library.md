@@ -24,7 +24,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration text and general location loading remain open. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. FormatDuration supplies the text of Go's Duration.String. General location loading remains open. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -140,6 +140,28 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the duration text comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [pinned Go driver](../tests/stdlib/duration-oracle.go) writes the valid UTF-8 test cases, long fractions, unit variations, spelling and boundary checks, and generated signed intervals. The [Gown driver](../tests/stdlib/duration.gown) checks acceptance, nanoseconds, canonical output and the zero value on failure. Exact error messages are outside the comparison.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/duration
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/duration-oracle.go)"
+go run tests/stdlib/duration-oracle.go
+"$GOWN" emit-llvm tests/stdlib/duration.gown > "$base/duration.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/duration.ll" -o "$base/duration-$level"
+    "$base/duration-$level" > "$base/result-$level.txt"
+    cmp "$base/want.txt" "$base/result-$level.txt"
+    wc -c "$base/result-$level.txt"
+done
+```
+
+Expect 40,303 accepted inputs and 191 rejections among 40,494 strings. Both builds must match 1,683,231 bytes.
 
 ## Reproduce the timestamp comparison
 
