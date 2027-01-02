@@ -1,0 +1,14 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+type Point struct { Value int }
+type Pair struct { A Point; B Point }
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	s := Pair{Value: 3}
+}

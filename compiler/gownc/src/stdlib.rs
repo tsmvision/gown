@@ -159,6 +159,15 @@ const PACKAGES: &[Entry] = &[
     ("html", None),
     ("html/template", source!("html/template/escape.gown")),
     (
+        "image",
+        source!(
+            "image/geom.gown",
+            "image/image.gown",
+            "image/rgba.gown",
+            "image/gray.gown",
+        ),
+    ),
+    (
         "image/color",
         source!(
             "image/color/color.gown",

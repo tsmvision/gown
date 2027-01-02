@@ -1,0 +1,13 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+type Recursive struct { Value Recursive }
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	var p Recursive
+}

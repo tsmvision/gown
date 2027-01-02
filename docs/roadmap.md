@@ -567,7 +567,7 @@ The [desktop baseline](testing.md#verified-desktop-revision) passed the host sui
 
 Follow the [standard library work list](standard-library.md#implementation-order) and [CLI rules](cli.md). Verify the exact tested revision with each platform and the Homebrew tap. Keep the [prior port log](go1-port-log.md) as historical evidence.
 
-Step 09 covers compression, [USTAR](language.md#reading-and-writing-ustar-archives), [ZIP and ZIP64](language.md#writing-zip-and-zip64-archives), [color conversions and palettes](language.md#converting-colors-and-choosing-a-palette). Next, support named point fields in rectangles, verify the geometry operations and port the image pixel buffers. Continue with drawing and image codecs. Keep extensions and dynamic color model behavior visible in the [API audit](standard-library.md#implementation-order).
+Step 09 covers compression, archives, [color and palettes](language.md#converting-colors-and-choosing-a-palette), [geometry and nine pixel formats](language.md#images-pixels-and-rectangles). Next, port image/draw compositing and uniform colors with checked source and destination loans. Continue with paletted and YCbCr images and the GIF, JPEG and PNG codecs. Keep remaining APIs visible in the [library plan](standard-library.md#implementation-order).
 
 ## API case priorities
 

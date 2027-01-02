@@ -1,0 +1,74 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/image.go and geom.go.
+// See src/slices/LICENSE and PATENTS.
+
+// The common read interface returns a concrete premultiplied value.
+// An image cannot return a borrowed interface to a temporary color.
+type Image interface {
+	Bounds() Rectangle
+	RGBA64At(x, y int) color.RGBA64
+}
+
+type RGBA64Image interface {
+	Bounds() Rectangle
+	RGBA64At(x, y int) color.RGBA64
+}
+
+const maxSize = 9223372036854775807
+
+// Propagate invalid dimensions to the checked allocation before multiplying.
+func pixelBufferLength(n int, r Rectangle) int {
+	min := r.Min
+	max := r.Max
+	x := r.Dx()
+	y := r.Dy()
+	if min.X > max.X || min.Y > max.Y || x < 0 || y < 0 || x > maxSize/n { return -1 }
+	width := n*x
+	if y != 0 && width > maxSize/y { return -1 }
+	return width*y
+}
+
+func pixOffset(rect Rectangle, stride, width, x, y int) int {
+	min := rect.Min
+	return (y-min.Y)*stride+(x-min.X)*width
+}
+
+// Check the layout too, since callers may supply Pix, Rect and Stride.
+func location(rect Rectangle, stride, n, size, x, y int) int {
+	q := Pt(x, y)
+	if !q.In(rect) || stride < 0 || size < n { return -1 }
+	lo := rect.Min
+	dx := x-lo.X
+	dy := y-lo.Y
+	if dx < 0 || dy < 0 || dx > (size-n)/n { return -1 }
+	col := dx*n
+	if stride != 0 && dy > (size-n-col)/stride { return -1 }
+	return dy*stride+col
+}
+
+// Go images store 16-bit components in big-endian order.
+func read16(s &[]byte, i int) uint16 {
+	return uint16(s[i])<<8 | uint16(s[i+1])
+}
+
+func write16(s &mut []byte, i int, v uint16) {
+	s[i] = uint8(v>>8)
+	s[i+1] = uint8(v&255)
+}
+
+func opaque(p &[]byte, r Rectangle, stride, width, depth int) bool {
+	if r.Empty() { return true }
+	lo := r.Min
+	hi := r.Max
+	if location(r, stride, width, len(p), hi.X-1, hi.Y-1) < 0 { return false }
+	for y := lo.Y; y < hi.Y; y++ {
+		offset := (y-lo.Y)*stride
+		end := offset+r.Dx()*width
+		for i := offset+width-depth; i < end; i += width {
+			if p[i] != 255 || (depth == 2 && p[i+1] != 255) { return false }
+		}
+		if stride == 0 { return true }
+	}
+	return true
+}

@@ -1,0 +1,9 @@
+package main
+type Spot struct { X int }
+type Pair struct { A Spot; B Spot }
+func edit(p &mut Pair) {
+	view := &p.A
+	p.A = Spot{X: 2}
+	println(view.X)
+}
+func main() {}

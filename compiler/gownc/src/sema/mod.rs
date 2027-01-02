@@ -579,9 +579,20 @@ fn lower_declarations(
                 }
                 let child = match table.types.get(n).copied() {
                     Some(t @ Ty::OwnedRecord(..)) => t,
-                    Some(t @ Ty::Record(index, _)) if field.embedded && table.record_fields[index].native.is_none() => t,
-                    _ => return Err(field.at.error("E102", format!("invalid nested type for field '{}'", field.name))
-                        .help("declare the child first, embed a plain record or use a named owning record")),
+                    Some(t @ Ty::Record(index, _))
+                        if table.record_fields[index].native.is_none() =>
+                    {
+                        t
+                    }
+                    _ => {
+                        return Err(field
+                            .at
+                            .error(
+                                "E102",
+                                format!("invalid nested type for field '{}'", field.name),
+                            )
+                            .help("declare the child first and use an ordinary Gown record"))
+                    }
                 };
                 let child_id = child.record_id().unwrap();
                 if matches!(child, Ty::OwnedRecord(_, layout) if layout.files != 0 || layout.custom_drop)
@@ -1331,10 +1342,16 @@ impl Builder<'_> {
                 // A field projection preserves the receiver's permissions.
                 // The loan checker follows it through the enclosing record.
                 let parent = &self.out.locals[src.slot];
+                // A plain child has its own inline address. Reborrow it
+                // for reading while keeping the enclosing field live.
+                let shared_child = !unique
+                    && parent.ty.record_id().is_some()
+                    && matches!(self.out.ty(src), Ty::Record(index, _) if self.table.record_fields[index].native.is_none());
                 let projected = src.index.is_some()
-                    && ((matches!(parent.ty, Ty::OwnedRecord(..))
-                        && (matches!(self.out.ty(src), Ty::Buffer(_) | Ty::Owners(_, None))
-                            || (!unique && matches!(self.out.ty(src), Ty::OwnedRecord(..)))))
+                    && (shared_child
+                        || (matches!(parent.ty, Ty::OwnedRecord(..))
+                            && (matches!(self.out.ty(src), Ty::Buffer(_) | Ty::Owners(_, None))
+                                || (!unique && matches!(self.out.ty(src), Ty::OwnedRecord(..)))))
                         || matches!(parent.ty, Ty::Owners(_, None)));
                 if parent.mode != Mode::Value && !projected {
                     return Err(at.error("E102", "borrow an owned location directly"));

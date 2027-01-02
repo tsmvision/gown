@@ -1,0 +1,14 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+func read(p &image.Image) { p.Bounds() }
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	x := image.Pt(1, 1)
+	read(x)
+}

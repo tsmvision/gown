@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Image storage
+
+[New image buffers](language.md#images-pixels-and-rectangles) allocate a single zeroed byte slice. Constructor checks cover coordinate ordering, signed subtraction, multiplication by channel width and total byte count. The checked allocator handles invalid sizes before acquiring storage. PixOffset gives an arithmetic result only. Accessors validate the coordinate, stride, column and remaining row capacity before indexing. The 16-bit formats store the high byte first. Padded rows are supported. Opaque skips padding and checks both bytes of a 16-bit alpha.
+
 ## Color and palette ownership
 
 [Colors](language.md#converting-colors-and-choosing-a-palette) are value records. Operations on a shared Color interface read premultiplied RGBA channels without retaining the caller. Each Palette owns one buffer with four integers per entry. A nonpositive size or a size that exceeds the checked buffer limit yields an empty table. Set takes an exclusive reference and copies the channel values. At and Convert return independent RGBA64 values with a success flag. Index compares squared distances including alpha and keeps the first tie. The standard palettes are rebuilt on each call so one caller cannot change another's table.

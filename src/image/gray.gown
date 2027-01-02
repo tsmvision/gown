@@ -1,0 +1,262 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/image.go and geom.go.
+// See src/slices/LICENSE and PATENTS.
+
+type Alpha struct {
+	Pix []byte
+	Stride int
+	Rect Rectangle
+}
+
+func NewAlpha(r Rectangle) Alpha {
+	data := make([]byte, pixelBufferLength(1, r))
+	return Alpha{Pix: data, Stride: 1*r.Dx(), Rect: r}
+}
+
+func (p &Alpha) PixOffset(x, y int) int {
+	return pixOffset(p.Rect, p.Stride, 1, x, y)
+}
+
+func (p &Alpha) Bounds() Rectangle { return p.Rect }
+
+func (p &Alpha) AlphaAt(x, y int) color.Alpha {
+	i := location(p.Rect, p.Stride, 1, len(p.Pix), x, y)
+	if i < 0 { return color.Alpha{} }
+	s := &p.Pix
+	return color.Alpha{A: uint8(s[i])}
+}
+
+func (p &Alpha) At(x, y int) color.Alpha { return p.AlphaAt(x, y) }
+
+func (p &Alpha) RGBA64At(x, y int) color.RGBA64 {
+	c := p.AlphaAt(x, y)
+	return color.RGBA64Model(c)
+}
+
+func (p &mut Alpha) SetAlpha(x, y int, c color.Alpha) {
+	i := location(p.Rect, p.Stride, 1, len(p.Pix), x, y)
+	if i < 0 { return }
+	s := &mut p.Pix
+	s[i] = c.A
+}
+
+func (p &mut Alpha) SetRGBA64(x, y int, c color.RGBA64) {
+	p.SetAlpha(x, y, color.AlphaModel(c))
+}
+
+func (p &mut Alpha) Set(x, y int, c &color.Color) {
+	if location(p.Rect, p.Stride, 1, len(p.Pix), x, y) < 0 { return }
+	p.SetAlpha(x, y, color.AlphaModel(c))
+}
+
+func (p &Alpha) Opaque() bool {
+	return opaque(p.Pix, p.Rect, p.Stride, 1, 1)
+}
+
+type Alpha16 struct {
+	Pix []byte
+	Stride int
+	Rect Rectangle
+}
+
+func NewAlpha16(r Rectangle) Alpha16 {
+	data := make([]byte, pixelBufferLength(2, r))
+	return Alpha16{Pix: data, Stride: 2*r.Dx(), Rect: r}
+}
+
+func (p &Alpha16) PixOffset(x, y int) int {
+	return pixOffset(p.Rect, p.Stride, 2, x, y)
+}
+
+func (p &Alpha16) Bounds() Rectangle { return p.Rect }
+
+func (p &Alpha16) Alpha16At(x, y int) color.Alpha16 {
+	i := location(p.Rect, p.Stride, 2, len(p.Pix), x, y)
+	if i < 0 { return color.Alpha16{} }
+	s := &p.Pix
+	return color.Alpha16{A: read16(s, i)}
+}
+
+func (p &Alpha16) At(x, y int) color.Alpha16 { return p.Alpha16At(x, y) }
+
+func (p &Alpha16) RGBA64At(x, y int) color.RGBA64 {
+	c := p.Alpha16At(x, y)
+	return color.RGBA64Model(c)
+}
+
+func (p &mut Alpha16) SetAlpha16(x, y int, c color.Alpha16) {
+	i := location(p.Rect, p.Stride, 2, len(p.Pix), x, y)
+	if i < 0 { return }
+	s := &mut p.Pix
+	write16(s, i, c.A)
+}
+
+func (p &mut Alpha16) SetRGBA64(x, y int, c color.RGBA64) {
+	p.SetAlpha16(x, y, color.Alpha16Model(c))
+}
+
+func (p &mut Alpha16) Set(x, y int, c &color.Color) {
+	if location(p.Rect, p.Stride, 2, len(p.Pix), x, y) < 0 { return }
+	p.SetAlpha16(x, y, color.Alpha16Model(c))
+}
+
+func (p &Alpha16) Opaque() bool {
+	return opaque(p.Pix, p.Rect, p.Stride, 2, 2)
+}
+
+type Gray struct {
+	Pix []byte
+	Stride int
+	Rect Rectangle
+}
+
+func NewGray(r Rectangle) Gray {
+	data := make([]byte, pixelBufferLength(1, r))
+	return Gray{Pix: data, Stride: 1*r.Dx(), Rect: r}
+}
+
+func (p &Gray) PixOffset(x, y int) int {
+	return pixOffset(p.Rect, p.Stride, 1, x, y)
+}
+
+func (p &Gray) Bounds() Rectangle { return p.Rect }
+
+func (p &Gray) GrayAt(x, y int) color.Gray {
+	i := location(p.Rect, p.Stride, 1, len(p.Pix), x, y)
+	if i < 0 { return color.Gray{} }
+	s := &p.Pix
+	return color.Gray{Y: uint8(s[i])}
+}
+
+func (p &Gray) At(x, y int) color.Gray { return p.GrayAt(x, y) }
+
+func (p &Gray) RGBA64At(x, y int) color.RGBA64 {
+	c := p.GrayAt(x, y)
+	return color.RGBA64Model(c)
+}
+
+func (p &mut Gray) SetGray(x, y int, c color.Gray) {
+	i := location(p.Rect, p.Stride, 1, len(p.Pix), x, y)
+	if i < 0 { return }
+	s := &mut p.Pix
+	s[i] = c.Y
+}
+
+func (p &mut Gray) SetRGBA64(x, y int, c color.RGBA64) {
+	p.SetGray(x, y, color.GrayModel(c))
+}
+
+func (p &mut Gray) Set(x, y int, c &color.Color) {
+	if location(p.Rect, p.Stride, 1, len(p.Pix), x, y) < 0 { return }
+	p.SetGray(x, y, color.GrayModel(c))
+}
+
+func (p &Gray) Opaque() bool {
+	return true
+}
+
+type Gray16 struct {
+	Pix []byte
+	Stride int
+	Rect Rectangle
+}
+
+func NewGray16(r Rectangle) Gray16 {
+	data := make([]byte, pixelBufferLength(2, r))
+	return Gray16{Pix: data, Stride: 2*r.Dx(), Rect: r}
+}
+
+func (p &Gray16) PixOffset(x, y int) int {
+	return pixOffset(p.Rect, p.Stride, 2, x, y)
+}
+
+func (p &Gray16) Bounds() Rectangle { return p.Rect }
+
+func (p &Gray16) Gray16At(x, y int) color.Gray16 {
+	i := location(p.Rect, p.Stride, 2, len(p.Pix), x, y)
+	if i < 0 { return color.Gray16{} }
+	s := &p.Pix
+	return color.Gray16{Y: read16(s, i)}
+}
+
+func (p &Gray16) At(x, y int) color.Gray16 { return p.Gray16At(x, y) }
+
+func (p &Gray16) RGBA64At(x, y int) color.RGBA64 {
+	c := p.Gray16At(x, y)
+	return color.RGBA64Model(c)
+}
+
+func (p &mut Gray16) SetGray16(x, y int, c color.Gray16) {
+	i := location(p.Rect, p.Stride, 2, len(p.Pix), x, y)
+	if i < 0 { return }
+	s := &mut p.Pix
+	write16(s, i, c.Y)
+}
+
+func (p &mut Gray16) SetRGBA64(x, y int, c color.RGBA64) {
+	p.SetGray16(x, y, color.Gray16Model(c))
+}
+
+func (p &mut Gray16) Set(x, y int, c &color.Color) {
+	if location(p.Rect, p.Stride, 2, len(p.Pix), x, y) < 0 { return }
+	p.SetGray16(x, y, color.Gray16Model(c))
+}
+
+func (p &Gray16) Opaque() bool {
+	return true
+}
+
+type CMYK struct {
+	Pix []byte
+	Stride int
+	Rect Rectangle
+}
+
+func NewCMYK(r Rectangle) CMYK {
+	data := make([]byte, pixelBufferLength(4, r))
+	return CMYK{Pix: data, Stride: 4*r.Dx(), Rect: r}
+}
+
+func (p &CMYK) PixOffset(x, y int) int {
+	return pixOffset(p.Rect, p.Stride, 4, x, y)
+}
+
+func (p &CMYK) Bounds() Rectangle { return p.Rect }
+
+func (p &CMYK) CMYKAt(x, y int) color.CMYK {
+	i := location(p.Rect, p.Stride, 4, len(p.Pix), x, y)
+	if i < 0 { return color.CMYK{} }
+	s := &p.Pix
+	return color.CMYK{C: uint8(s[i]), M: uint8(s[i+1]), Y: uint8(s[i+2]), K: uint8(s[i+3])}
+}
+
+func (p &CMYK) At(x, y int) color.CMYK { return p.CMYKAt(x, y) }
+
+func (p &CMYK) RGBA64At(x, y int) color.RGBA64 {
+	c := p.CMYKAt(x, y)
+	return color.RGBA64Model(c)
+}
+
+func (p &mut CMYK) SetCMYK(x, y int, c color.CMYK) {
+	i := location(p.Rect, p.Stride, 4, len(p.Pix), x, y)
+	if i < 0 { return }
+	s := &mut p.Pix
+	s[i] = c.C
+	s[i+1] = c.M
+	s[i+2] = c.Y
+	s[i+3] = c.K
+}
+
+func (p &mut CMYK) SetRGBA64(x, y int, c color.RGBA64) {
+	p.SetCMYK(x, y, color.CMYKModel(c))
+}
+
+func (p &mut CMYK) Set(x, y int, c &color.Color) {
+	if location(p.Rect, p.Stride, 4, len(p.Pix), x, y) < 0 { return }
+	p.SetCMYK(x, y, color.CMYKModel(c))
+}
+
+func (p &CMYK) Opaque() bool {
+	return true
+}

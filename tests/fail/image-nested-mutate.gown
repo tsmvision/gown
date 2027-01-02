@@ -1,0 +1,8 @@
+package main
+type Spot struct { X int }
+type Pair struct { A Spot; B Spot }
+func inspect(p &Pair) {
+	view := &p.A
+	view.X = 1
+}
+func main() {}

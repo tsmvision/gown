@@ -1,0 +1,179 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/geom.go.
+// See src/slices/LICENSE and PATENTS.
+package image
+
+import (
+	"image/color"
+	"strconv"
+)
+
+type Point struct { X int; Y int }
+type Rectangle struct { Min Point; Max Point }
+
+func Pt(x, y int) Point { return Point{X: x, Y: y} }
+
+func (p Point) String() string {
+	return "(" + strconv.Itoa(p.X) + "," + strconv.Itoa(p.Y) + ")"
+}
+
+func (p Point) Add(q Point) Point { return Pt(p.X+q.X, p.Y+q.Y) }
+func (p Point) Sub(q Point) Point { return Pt(p.X-q.X, p.Y-q.Y) }
+func (p Point) Mul(k int) Point { return Pt(p.X*k, p.Y*k) }
+func (p Point) Div(k int) Point { return Pt(p.X/k, p.Y/k) }
+func (p Point) Eq(q Point) bool { return p.X == q.X && p.Y == q.Y }
+
+func (p Point) In(r Rectangle) bool {
+	lo := r.Min
+	hi := r.Max
+	return lo.X <= p.X && p.X < hi.X && lo.Y <= p.Y && p.Y < hi.Y
+}
+
+func (p Point) Mod(r Rectangle) Point {
+	w := r.Dx()
+	h := r.Dy()
+	v := p.Sub(r.Min)
+	v.X = v.X%w
+	if v.X < 0 { v.X += w }
+	v.Y = v.Y%h
+	if v.Y < 0 { v.Y += h }
+	return v.Add(r.Min)
+}
+
+func Rect(x0, y0, x1, y1 int) Rectangle {
+	if x0 > x1 { t := x0; x0 = x1; x1 = t }
+	if y0 > y1 { t := y0; y0 = y1; y1 = t }
+	return Rectangle{Min: Pt(x0, y0), Max: Pt(x1, y1)}
+}
+
+func (r Rectangle) String() string {
+	lo := r.Min
+	hi := r.Max
+	return lo.String()+"-"+hi.String()
+}
+
+func (r Rectangle) Dx() int {
+	lo := r.Min
+	hi := r.Max
+	return hi.X-lo.X
+}
+
+func (r Rectangle) Dy() int {
+	lo := r.Min
+	hi := r.Max
+	return hi.Y-lo.Y
+}
+
+func (r Rectangle) Size() Point { return Pt(r.Dx(), r.Dy()) }
+
+func (r Rectangle) Add(p Point) Rectangle {
+	lo := r.Min
+	hi := r.Max
+	return Rectangle{Min: lo.Add(p), Max: hi.Add(p)}
+}
+
+func (r Rectangle) Sub(p Point) Rectangle {
+	lo := r.Min
+	hi := r.Max
+	return Rectangle{Min: lo.Sub(p), Max: hi.Sub(p)}
+}
+
+func (r Rectangle) Inset(n int) Rectangle {
+	lo := r.Min
+	hi := r.Max
+	if r.Dx() < 2*n {
+		lo.X = (lo.X+hi.X)/2
+		hi.X = lo.X
+	} else {
+		lo.X += n
+		hi.X -= n
+	}
+	if r.Dy() < 2*n {
+		lo.Y = (lo.Y+hi.Y)/2
+		hi.Y = lo.Y
+	} else {
+		lo.Y += n
+		hi.Y -= n
+	}
+	return Rectangle{Min: lo, Max: hi}
+}
+
+func (r Rectangle) Intersect(s Rectangle) Rectangle {
+	lo := r.Min
+	hi := r.Max
+	a := s.Min
+	b := s.Max
+	if lo.X < a.X { lo.X = a.X }
+	if lo.Y < a.Y { lo.Y = a.Y }
+	if hi.X > b.X { hi.X = b.X }
+	if hi.Y > b.Y { hi.Y = b.Y }
+	result := Rectangle{Min: lo, Max: hi}
+	if result.Empty() { return Rectangle{} }
+	return result
+}
+
+func (r Rectangle) Union(s Rectangle) Rectangle {
+	if r.Empty() { return s }
+	if s.Empty() { return r }
+	lo := r.Min
+	hi := r.Max
+	a := s.Min
+	b := s.Max
+	if lo.X > a.X { lo.X = a.X }
+	if lo.Y > a.Y { lo.Y = a.Y }
+	if hi.X < b.X { hi.X = b.X }
+	if hi.Y < b.Y { hi.Y = b.Y }
+	return Rectangle{Min: lo, Max: hi}
+}
+
+func (r Rectangle) Empty() bool {
+	lo := r.Min
+	hi := r.Max
+	return lo.X >= hi.X || lo.Y >= hi.Y
+}
+
+func (r Rectangle) Eq(s Rectangle) bool {
+	lo := r.Min
+	hi := r.Max
+	return (lo.Eq(s.Min) && hi.Eq(s.Max)) || (r.Empty() && s.Empty())
+}
+
+func (r Rectangle) Overlaps(s Rectangle) bool {
+	lo := r.Min
+	hi := r.Max
+	a := s.Min
+	b := s.Max
+	return !r.Empty() && !s.Empty() && lo.X < b.X && a.X < hi.X && lo.Y < b.Y && a.Y < hi.Y
+}
+
+func (r Rectangle) In(s Rectangle) bool {
+	if r.Empty() { return true }
+	lo := r.Min
+	hi := r.Max
+	a := s.Min
+	b := s.Max
+	return a.X <= lo.X && hi.X <= b.X && a.Y <= lo.Y && hi.Y <= b.Y
+}
+
+func (r Rectangle) Canon() Rectangle {
+	lo := r.Min
+	hi := r.Max
+	return Rect(lo.X, lo.Y, hi.X, hi.Y)
+}
+
+func (r &Rectangle) At(x, y int) color.Alpha16 {
+	lo := r.Min
+	hi := r.Max
+	if lo.X <= x && x < hi.X && lo.Y <= y && y < hi.Y { return color.Opaque() }
+	return color.Transparent()
+}
+
+func (r &Rectangle) RGBA64At(x, y int) color.RGBA64 {
+	a := r.At(x, y)
+	return color.RGBA64Model(a)
+}
+
+func (r &Rectangle) Bounds() Rectangle {
+	return Rectangle{Min: r.Min, Max: r.Max}
+}

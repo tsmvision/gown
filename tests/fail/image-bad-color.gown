@@ -1,0 +1,13 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewNRGBA64(r)
+	c := color.RGBA{R: 7}
+	p.SetNRGBA64(0, 1, c)
+}

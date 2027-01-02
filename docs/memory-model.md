@@ -271,6 +271,10 @@ An [immediate dereference](language.md#scoped-raw-access) or [direct native argu
 
 Both [directory visitors](language.md#walking-a-directory-tree) and [text mappers](language.md#expanding-text-with-a-callback) hold shared loans through the invocation. A visitor receives an error by value. A text mapper produces an owned result that remains valid when the input changes. Forwarding these callbacks to a helper preserves the receiver permissions and the original lifetime. No reference may outlive the call. A caller can request an independent string with `strings.Clone` or metadata with `entry.Info()`. The checker rejects moving either borrowed value, conflicting access, task escape and C registration.
 
+## Named plain record fields
+
+A shared reference to a plain child keeps its enclosing field borrowed. For example, `lo := &r.Min` permits a change to `r.Max` through an exclusive parent while `lo` is live. Overwriting `r.Min`, moving an owning parent, mutating through `lo` or sending it to a detached worker is rejected. A read such as `lo := r.Min` instead copies the point. [Image tests](../compiler/gownc/tests/image.rs) check the distinct fields, overlapping writes and cleanup of the parent.
+
 ## Initializing embedded records
 
 A promoted key identifies one field within an embedded value. The checker reserves each path before evaluating any values. It initializes a zeroed temporary per required child, processes values in their written order and transfers complete children from deepest to shallowest. Disjoint keys can share a parent. Overlapping paths fail before code generation. A scalar child copies with its parent. An owned child has a single release path. [The execution case](../tests/pass/promoted.gown) interleaves writes across three levels, moves a buffer and then transfers the enclosing value into a collection.

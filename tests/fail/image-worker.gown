@@ -1,0 +1,13 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewGray16(r)
+	view := &p
+	go func() { view.At(1, 1) }()
+}

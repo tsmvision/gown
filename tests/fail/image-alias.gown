@@ -1,0 +1,15 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewRGBA64(r)
+	v := &p.Pix
+	c := color.White()
+	p.Set(1, 1, c)
+	println(len(v))
+}

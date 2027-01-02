@@ -1,0 +1,194 @@
+// Copyright 2010, 2015 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/geom_test.go and image_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"os"
+)
+
+func put(out &mut bytes.Buffer, v int) {
+	for i := 0; i < 8; i++ {
+		out.WriteByte(v&255)
+		v >>= 8
+	}
+}
+
+func point(out &mut bytes.Buffer, p image.Point) {
+	put(out, p.X)
+	put(out, p.Y)
+}
+
+func rect(out &mut bytes.Buffer, r image.Rectangle) {
+	point(out, r.Min)
+	point(out, r.Max)
+}
+
+func flag(out &mut bytes.Buffer, v bool) {
+	if v { out.WriteByte(1) } else { out.WriteByte(0) }
+}
+
+func rectangle(i int) image.Rectangle {
+	if i == 0 { return image.Rect(0, 0, 10, 10) }
+	if i == 1 { return image.Rect(10, 0, 20, 10) }
+	if i == 2 { return image.Rect(1, 2, 3, 4) }
+	if i == 3 { return image.Rect(4, 6, 10, 10) }
+	if i == 4 { return image.Rect(2, 3, 12, 5) }
+	if i == 5 { return image.Rect(-1, -2, 0, 0) }
+	if i == 6 { return image.Rect(-1, -2, 4, 6) }
+	if i == 7 { return image.Rect(-10, -20, 30, 40) }
+	if i == 8 { return image.Rect(8, 8, 8, 8) }
+	if i == 9 { return image.Rect(88, 88, 88, 88) }
+	if i == 10 { return image.Rect(6, 5, 4, 3) }
+	return image.Rectangle{Min: image.Pt(3, 4), Max: image.Pt(1, 2)}
+}
+
+func geometry(out &mut bytes.Buffer) {
+	for i := 0; i < 12; i++ {
+		r := rectangle(i)
+		rect(out, r.Canon())
+		point(out, r.Size())
+		for n := -4; n <= 12; n++ { rect(out, r.Inset(n)) }
+		for j := 0; j < 12; j++ {
+			s := rectangle(j)
+			rect(out, r.Intersect(s))
+			rect(out, r.Union(s))
+			flag(out, r.Overlaps(s))
+			flag(out, r.In(s))
+			flag(out, r.Eq(s))
+			rect(out, r.Add(s.Min))
+			rect(out, r.Sub(s.Max))
+		}
+		for y := -20; y <= 20; y++ {
+			for x := -20; x <= 20; x++ {
+				p := image.Pt(x, y)
+				flag(out, p.In(r))
+				if !r.Empty() { point(out, p.Mod(r)) }
+			}
+		}
+	}
+}
+
+type Buffer interface {
+	Bounds() image.Rectangle
+	RGBA64At(x, y int) color.RGBA64
+	mut Set(x, y int, c &color.Color)
+	mut SetRGBA64(x, y int, c color.RGBA64)
+	Opaque() bool
+	PixOffset(x, y int) int
+}
+
+func fill(out &mut bytes.Buffer, p &mut Buffer, stride int) {
+	r := p.Bounds()
+	lo := r.Min
+	hi := r.Max
+	rect(out, r)
+	put(out, stride)
+	flag(out, p.Opaque())
+	for y := lo.Y-1; y <= hi.Y; y++ {
+		for x := lo.X-1; x <= hi.X; x++ {
+			i := (y-lo.Y+1)*43+x-lo.X+1
+			c := color.NYCbCrA{YCbCr: color.YCbCr{Y: uint8(i*31&255), Cb: uint8((i*27+1)&255), Cr: uint8(i*13&255)}, A: uint8(i&255)}
+			if i%2 == 0 {
+				p.Set(x, y, c)
+			} else {
+				p.SetRGBA64(x, y, color.RGBA64Model(c))
+			}
+			q := p.RGBA64At(x, y)
+			put(out, int(q.R))
+			put(out, int(q.G))
+			put(out, int(q.B))
+			put(out, int(q.A))
+			put(out, p.PixOffset(x, y))
+		}
+	}
+}
+
+func cover(out &mut bytes.Buffer, p &mut Buffer) {
+	r := p.Bounds()
+	lo := r.Min
+	hi := r.Max
+	flag(out, p.Opaque())
+	c := color.Opaque()
+	for y := lo.Y; y < hi.Y; y++ {
+		for x := lo.X; x < hi.X; x++ {
+			p.Set(x, y, c)
+		}
+	}
+}
+
+func main() {
+	var out bytes.Buffer
+	geometry(&mut out)
+	for i := 0; i < 6; i++ {
+		r := image.Rect(-9+i, 3-i, 6*i-9, 2*i+3)
+		p0 := image.NewRGBA(r)
+		stride0 := p0.Stride
+		fill(&mut out, &mut p0, stride0)
+		out.Write(p0.Pix)
+		cover(&mut out, &mut p0)
+		out.Write(p0.Pix)
+		flag(&mut out, p0.Opaque())
+		p1 := image.NewRGBA64(r)
+		stride1 := p1.Stride
+		fill(&mut out, &mut p1, stride1)
+		out.Write(p1.Pix)
+		cover(&mut out, &mut p1)
+		out.Write(p1.Pix)
+		flag(&mut out, p1.Opaque())
+		p2 := image.NewNRGBA(r)
+		stride2 := p2.Stride
+		fill(&mut out, &mut p2, stride2)
+		out.Write(p2.Pix)
+		cover(&mut out, &mut p2)
+		out.Write(p2.Pix)
+		flag(&mut out, p2.Opaque())
+		p3 := image.NewNRGBA64(r)
+		stride3 := p3.Stride
+		fill(&mut out, &mut p3, stride3)
+		out.Write(p3.Pix)
+		cover(&mut out, &mut p3)
+		out.Write(p3.Pix)
+		flag(&mut out, p3.Opaque())
+		p4 := image.NewAlpha(r)
+		stride4 := p4.Stride
+		fill(&mut out, &mut p4, stride4)
+		out.Write(p4.Pix)
+		cover(&mut out, &mut p4)
+		out.Write(p4.Pix)
+		flag(&mut out, p4.Opaque())
+		p5 := image.NewAlpha16(r)
+		stride5 := p5.Stride
+		fill(&mut out, &mut p5, stride5)
+		out.Write(p5.Pix)
+		cover(&mut out, &mut p5)
+		out.Write(p5.Pix)
+		flag(&mut out, p5.Opaque())
+		p6 := image.NewGray(r)
+		stride6 := p6.Stride
+		fill(&mut out, &mut p6, stride6)
+		out.Write(p6.Pix)
+		cover(&mut out, &mut p6)
+		out.Write(p6.Pix)
+		flag(&mut out, p6.Opaque())
+		p7 := image.NewGray16(r)
+		stride7 := p7.Stride
+		fill(&mut out, &mut p7, stride7)
+		out.Write(p7.Pix)
+		cover(&mut out, &mut p7)
+		out.Write(p7.Pix)
+		flag(&mut out, p7.Opaque())
+		p8 := image.NewCMYK(r)
+		stride8 := p8.Stride
+		fill(&mut out, &mut p8, stride8)
+		out.Write(p8.Pix)
+		cover(&mut out, &mut p8)
+		out.Write(p8.Pix)
+		flag(&mut out, p8.Opaque())
+	}
+	if os.WriteFile("target/stdlib-research/image/result.bin", out.Bytes(), 384) != nil { println("output") }
+}

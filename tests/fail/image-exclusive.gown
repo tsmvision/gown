@@ -1,0 +1,14 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewAlpha(r)
+	pix := &mut p.Pix
+	p.At(0, 0)
+	pix[0] = 2
+}

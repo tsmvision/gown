@@ -1,0 +1,12 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	p := image.NewGray(r)
+	p.SetAlpha(1, 1, color.Alpha{A: 7})
+}

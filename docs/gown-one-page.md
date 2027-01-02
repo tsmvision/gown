@@ -287,7 +287,7 @@ For a [multiple-result initializer](../examples/if-results.gown), use `if v, ok 
 
 An `error` value is a copyable status. Its zero value is `nil`. Use `err != nil` to test for failure. Import `"errors"` for `errors.New("message")`, which gives a non-nil error backed by a text literal. Import `"fmt"` for `fmt.Errorf("read: %w", err)`. The literal must end in a single `%w` without other percent signs. A non-nil result keeps the original cause, any input offset and the latest prefix. `errors.Is` compares the causes and their offsets. `println(err)` prints the prefix, cause and any input offset, or `<nil>` for success. Wrapping `nil` preserves `nil`.
 
-`int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, a slice of strings, buffers or earlier owning records, an earlier owning record or an `os.File` handle. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and nonempty. Use letters and decimal digits from Unicode 17.0.0 or any of the characters in `!#$%&()*+-./:<=>?@[]^_{|}~`. For example, `json:"text/html%"` and `json:"色は匂へど"` are valid. Spaces, commas, quotes and backslashes produce `E002` at the tag. A duplicate key produces `E101`. A vertical bar belongs to the key and remains in the field path of a decoding error. Untagged fields use their exact names.
+`int64` and `int` name the same signed type. A struct field can hold any integer, `string`, `[]byte`, `[]int`, a slice of strings, buffers or earlier owning records, a named field of an earlier ordinary record type or an `os.File` handle. For example, `type Line struct { Start Point; End Point }` stores two separate points. A plain point copies by value. Naming a field keeps its keys inside that field. Put a tag such as `json:"id"` between backticks to specify a JSON key for one field. Keys must be unique and nonempty. Use letters and decimal digits from Unicode 17.0.0 or any of the characters in `!#$%&()*+-./:<=>?@[]^_{|}~`. For example, `json:"text/html%"` and `json:"色は匂へど"` are valid. Spaces, commas, quotes and backslashes produce `E002` at the tag. A duplicate key produces `E101`. A vertical bar belongs to the key and remains in the field path of a decoding error. Untagged fields use their exact names.
 
 Embed an earlier record by writing just its type name. In `type Envelope struct { Payload }`, the field has the name `Payload`. If `Payload` declares `Bytes []byte`, then `Envelope{Bytes: data}` constructs the same value as `Envelope{Payload: Payload{Bytes: data}}`. The first form uses a promoted key. A direct field wins. Otherwise the shallowest unique embedded field wins. Use explicit inner literals for ties. Named fields such as `Body Payload` keep their own scope.
 
@@ -1856,6 +1856,34 @@ This prints `255`. In `alloc` and `std`, `Int64` shares the signed 64-bit descri
 Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns a copyable, opaque `reflect.Type`. Compare it with another type or with `nil`. Both `reflect.TypeOf(nil)` and the initial value of `var t reflect.Type` are nil. Zero numbers, `false` and the empty string have non-nil types.
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
+
+### Images, pixels and rectangles
+
+Import `"image"` and `"image/color"` with the alloc or std profile. `image.Pt(x, y)` returns a Point. `image.Rect(x0, y0, x1, y1)` orders the corners. The minimum belongs to the rectangle and the maximum is excluded. Use `p := r.Min` to copy a point or `p := &r.Min` to read it through a shared reference.
+
+```gown
+package main
+
+import (
+    "image"
+    "image/color"
+)
+
+func main() {
+    bounds := image.Rect(-2, -1, 4, 8)
+    dst := image.NewRGBA(bounds)
+    pixel := color.RGBA{R: 21, G: 7, A: 255}
+    dst.SetRGBA(2, 0, pixel)
+    got := dst.RGBAAt(2, 0)
+    println(int(got.R))
+}
+```
+
+This prints `21`. Point has Add, Sub, Mul, Div, Eq, In, Mod and String methods. Use Mod with positive dimensions. Rectangle has Dx, Dy, Size, Add, Sub, Inset, Intersect, Union, Empty, Eq, Overlaps, In, Canon and String. A rectangle can also act as a mask. Its At method returns an opaque value inside and a transparent one outside.
+
+Use NewRGBA, NewRGBA64, NewNRGBA, NewNRGBA64, NewAlpha, NewAlpha16, NewGray, NewGray16 or NewCMYK. Each buffer owns Pix, with Stride bytes between rows and bounds in Rect. A borrowed `&image.Image` or `&image.RGBA64Image` supplies Bounds and RGBA64At. Concrete buffers also provide At, Set, SetRGBA64, PixOffset and Opaque. Use a format-specific method pair such as NRGBAAt and SetNRGBA to preserve straight channels. Sixteen-bit components use big-endian order.
+
+Writes outside the rectangle have no effect. At returns a zero value of the pixel type there. PixOffset computes an offset without checking it. Use the pixel methods for checked access. Constructors reject reversed or overflowing dynamic dimensions through the checked allocation path. Validate sizes before constructing an image from external input.
 
 ### Converting colors and choosing a palette
 

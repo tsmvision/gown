@@ -1,0 +1,13 @@
+package main
+
+import (
+	"image"
+	"image/color"
+)
+
+func main() {
+	r := image.Rect(0, 0, 2, 2)
+	x := &r
+	r.Min = image.Pt(1, 1)
+	x.Bounds()
+}

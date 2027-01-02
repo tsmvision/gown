@@ -236,6 +236,10 @@ The [capture pass](../compiler/gownc/src/sema/tasks.rs) walks bindings in source
 
 Register each enclosing literal before parsing its children. A direct `go func` launch increments the existing block depth. The free-name walk enters the child's signature and body with the bindings visible at the launch site and restores the previous scope on return. This propagates a reference to an outer binding while keeping an inner parameter local. The [builder](../compiler/gownc/src/sema/mod.rs) drains a queue of checked worker signatures, captures and bodies per enclosing function. It lowers each body with its final private name. Nested launches add work to this queue without recursively invoking the MIR builder. Keep the parser's accumulated block depth separate from the entry depth of each literal. An unconditional defer at that entry depth uses the normal function cleanup path. A defer within a conditional or loop needs a queue entry.
 
+## Named plain record fields
+
+The [record pass](../compiler/gownc/src/sema/mod.rs) resolves each child before its parent. Named plain fields use the existing inline layout, depth and storage checks. Only embedded declarations contribute promoted keys. Two fields with the same type retain distinct field indices, as in [Rectangle](../src/image/geom.gown). A record containing only copyable fields remains copyable. Adding an owning buffer makes the enclosing image move as a unit. Native records continue to use the separate C layout checks.
+
 ## Record slices in fields
 
 Resolve the element of `[]Item` after imports and earlier declarations. A [record slice field](language.md#copying-xml-elements) uses the same owned element checks as a standalone slice. The parent stores a three-word descriptor. A nested collection must still fit within the 32-level record limit. [LLVM](../compiler/gownc/src/llvm/mod.rs) follows the element's record ID when collecting drop and clone helpers, even if no local explicitly names the element type.
