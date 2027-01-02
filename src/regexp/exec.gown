@@ -2,18 +2,39 @@
 // Use of this source code is governed by a BSD-style license.
 // Adapted from go1.27.5 src/regexp/exec.go. See src/slices/LICENSE and PATENTS.
 
-// A queue stores the dense list of active program counters followed by a
-// sparse index. Resetting the count invalidates the old index entries.
-// Each instruction can enter a queue only once at a given input position.
-func enqueue(q &mut []int, pc int) {
-	if pc == 0 { return }
-	slot := len(q)/2+pc/3
-	index := q[slot]
-	if index > 0 && index <= q[0] && q[index] == pc { return }
-	n := q[0]+1
-	q[0] = n
-	q[n] = pc
-	q[slot] = n
+// The packed queue holds a count, pairs (pc, match start), a sparse
+// index and a pending stack. A depth-first walk preserves branch priority
+// without recursing into nested groups. Stale sparse entries fail the
+// dense membership check once the queue count is reset.
+func addThread(code &[]int, q &mut []int, first, begin, flags int) {
+	width := len(q)/4
+	top := 1
+	q[3*width+1] = first
+	for top > 0 {
+		pc := q[3*width+top]
+		top--
+		if pc == 0 { continue }
+		slot := 2*width+pc/3
+		index := q[slot]
+		if index > 0 && index <= q[0] && q[2*index-1] == pc { continue }
+		n := q[0]+1
+		q[0] = n
+		q[2*n-1] = pc
+		q[2*n] = begin
+		q[slot] = n
+		op := code[pc]
+		arg := code[pc+2]
+		if op == syntax.InstAlt {
+			top++
+			q[3*width+top] = arg
+		} else if op == syntax.InstEmptyWidth {
+			if flags & arg == 0 { continue }
+		} else if op != syntax.InstNop {
+			continue
+		}
+		top++
+		q[3*width+top] = code[pc+1]
+	}
 }
 
 func inGroup(group, r int) bool {
@@ -44,67 +65,82 @@ func inClass(sets &[]int, index, r int) bool {
 	return negative
 }
 
-// Expand empty transitions iteratively, including loops with empty bodies.
-// A boolean search is complete as soon as any thread reaches InstMatch.
-func step(code, sets &[]int, q, next &mut []int, start, before, r int) bool {
-	enqueue(q, start)
-	flags := syntax.EmptyOpContext(before, r)
+// Drop lower-priority threads on the first match. Earlier threads already
+// enqueued for the next rune may still win. Longest keeps all threads that
+// start no later than the best match.
+func step(code, sets &[]int, q, next &mut []int, r, pos, flags int, longest bool, best, end &mut int) int {
 	for j := 1; j <= q[0]; j++ {
-		pc := q[j]
+		pc := q[2*j-1]
+		begin := q[2*j]
+		if *best >= 0 && begin > *best { continue }
 		op := code[pc]
-		out := code[pc+1]
 		arg := code[pc+2]
-		switch op {
-		case syntax.InstMatch:
-			return true
-		case syntax.InstAlt:
-			enqueue(q, out)
-			enqueue(q, arg)
-		case syntax.InstNop:
-			enqueue(q, out)
-		case syntax.InstEmptyWidth:
-			if flags & arg != 0 { enqueue(q, out) }
-		case syntax.InstRune1:
-			if r == arg { enqueue(next, out) }
-		case syntax.InstRuneAnyNotNL:
-			if r >= 0 && r != 10 { enqueue(next, out) }
-		case syntax.InstRune:
-			if r >= 0 && inClass(sets, arg, r) { enqueue(next, out) }
+		if op == syntax.InstMatch {
+			*best = begin
+			*end = pos
+			if !longest { break }
+		}
+		if r < 0 { continue }
+		if op == syntax.InstRune1 && r == arg || op == syntax.InstRuneAnyNotNL && r != 10 || op == syntax.InstRune && inClass(sets, arg, r) {
+			addThread(code, next, code[pc+1], begin, flags)
 		}
 	}
 	q[0] = 0
-	return false
+	return next[0]
 }
 
-func search(code, sets &[]int, start int, data &[]byte, text &string) bool {
-	if start == 0 { return false }
-	size := 2*(1+len(code)/3)
+func readRune(data &[]byte, text &string, pos int) (int, int) {
+	if pos < len(text) { return utf8.DecodeRuneInString(text[pos:]) }
+	if pos < len(data) { return utf8.DecodeRune(data[pos:]) }
+	return -1, 0
+}
+
+func previousRune(data &[]byte, text &string, pos int) int {
+	if pos == 0 { return -1 }
+	if len(text) != 0 {
+		r, _ := utf8.DecodeLastRuneInString(text[:pos])
+		return r
+	}
+	r, _ := utf8.DecodeLastRune(data[:pos])
+	return r
+}
+
+func search(re &Regexp, data &[]byte, text &string, origin int, any bool) (int, int) {
+	if re.start == 0 { return -1, -1 }
+	size := 4*(1+len(re.code)/3)
 	left := make([]int, size)
 	right := make([]int, size)
-	before := -1
+	return searchAt(re, data, text, origin, any, &mut left, &mut right)
+}
+
+func searchAt(re &Regexp, data &[]byte, text &string, origin int, any bool, left, right &mut []int) (int, int) {
+	left[0] = 0
+	right[0] = 0
+	before := previousRune(data, text, origin)
 	even := true
 	limit := len(data)+len(text)
-	pos := 0
+	pos := origin
+	best := -1
+	end := -1
+	c, width := readRune(data, text, pos)
 	for pos <= limit {
-		r := -1
-		width := 1
-		if pos < len(text) {
-			c, n := utf8.DecodeRuneInString(text[pos:])
-			r = c
-			width = n
-		} else if pos < len(data) {
-			c, n := utf8.DecodeRune(data[pos:])
-			r = c
-			width = n
-		}
+		after, n := readRune(data, text, pos+width)
+		flags := syntax.EmptyOpContext(c, after)
 		if even {
-			if step(code, sets, &mut left, &mut right, start, before, r) { return true }
+			if best < 0 { addThread(re.code, left, re.start, pos, syntax.EmptyOpContext(before, c)) }
+			pending := step(re.code, re.sets, left, right, c, pos, flags, re.longest != 0, &mut best, &mut end)
+			if best >= 0 && (any || pending == 0) { break }
 		} else {
-			if step(code, sets, &mut right, &mut left, start, before, r) { return true }
+			if best < 0 { addThread(re.code, right, re.start, pos, syntax.EmptyOpContext(before, c)) }
+			pending := step(re.code, re.sets, right, left, c, pos, flags, re.longest != 0, &mut best, &mut end)
+			if best >= 0 && (any || pending == 0) { break }
 		}
-		before = r
+		if width == 0 { break }
+		before = c
 		pos += width
+		c = after
+		width = n
 		even = !even
 	}
-	return false
+	return best, end
 }

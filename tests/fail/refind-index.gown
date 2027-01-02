@@ -1,0 +1,8 @@
+package main
+import "regexp"
+func main() {
+	r, e := regexp.Compile("a")
+	data := r.FindStringIndex("x")
+	a := data
+	println(len(data))
+}

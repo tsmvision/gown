@@ -1,0 +1,9 @@
+package main
+import "regexp"
+func main() {
+	r, e := regexp.Compile("a")
+	rows := r.FindAllString("a", 2)
+	ref := &rows[0]
+	t := rows
+	println(ref)
+}

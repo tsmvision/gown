@@ -318,6 +318,8 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 [Compile](language.md#compiling-and-matching-regular-expressions) borrows its pattern and returns an owned record that keeps a cloned string, program and character class storage. All three are private. The methods borrow this record for reading. A shared match call permits reuse of the input once it returns. A live instruction owner loan prevents a move or an exclusive borrow. [String](../src/regexp/regexp.gown) returns an independent copy. A failed compilation releases both work buffers and returns an empty record alongside the error.
 
+[Find and Split](language.md#finding-and-splitting-regular-expression-matches) return owned strings, bytes or index arrays. A caller can move these results independently of the source and compiled expression. FindAll results own every inner buffer. Use a range borrow to inspect them or slices.Take to transfer one match. Longest requires an exclusive receiver and preserves the compiled instructions.
+
 ## Nested string slices
 
 A [CSV batch](language.md#reading-and-writing-csv-batches) owns the outer slice, each row descriptor and every string. The caller can release the input and keep the result. A shared row loan prevents removal or growth while it remains live. Taking a row from an owned record field borrows the field exclusively for the operation and leaves the shortened slice in the record. Cloning a batch copies the rows and all strings independently. Cleanup visits each row exactly once, including on a failed ReadAll.

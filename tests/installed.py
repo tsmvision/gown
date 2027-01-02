@@ -168,6 +168,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-csv-batch.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-regexp.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-regexp-match.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-regexp-find.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")

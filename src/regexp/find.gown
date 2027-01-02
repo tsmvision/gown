@@ -1,0 +1,102 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/regexp.go. See src/slices/LICENSE and PATENTS.
+
+func (re &mut Regexp) Longest() { re.longest = 1 }
+
+func (re &Regexp) FindStringIndex(s &string) []int {
+	var empty []byte
+	first, end := search(re, empty, s, 0, false)
+	if first < 0 { return []int{} }
+	return []int{first, end}
+}
+
+func (re &Regexp) FindIndex(b &[]byte) []int {
+	first, end := search(re, b, "", 0, false)
+	if first < 0 { return []int{} }
+	return []int{first, end}
+}
+
+func (re &Regexp) FindString(s &string) string {
+	var empty []byte
+	first, end := search(re, empty, s, 0, false)
+	if first < 0 { return "" }
+	return strings.Clone(s[first:end])
+}
+
+func (re &Regexp) Find(b &[]byte) []byte {
+	first, end := search(re, b, "", 0, false)
+	if first < 0 { return []byte{} }
+	return bytes.Clone(b[first:end])
+}
+
+// Preserve context at origin, especially after a non-empty previous match.
+// Reuse both queues and skip only empty matches touching a preceding match.
+func matches(re &Regexp, data &[]byte, s &string, n int) [][]int {
+	var result [][]int
+	if n == 0 || re.start == 0 { return result }
+	size := 4*(1+len(re.code)/3)
+	left := make([]int, size)
+	right := make([]int, size)
+	pos := 0
+	previous := -1
+	limit := len(data)+len(s)
+	for pos <= limit && (n < 0 || len(result) < n) {
+		first, end := searchAt(re, data, s, pos, false, &mut left, &mut right)
+		if first < 0 { break }
+		if first != end || first != previous {
+			result = append(result, []int{first, end})
+		}
+		previous = end
+		if end != pos {
+			pos = end
+		} else {
+			_, width := readRune(data, s, pos)
+			if width == 0 { break }
+			pos += width
+		}
+	}
+	return result
+}
+
+func (re &Regexp) FindAllStringIndex(s &string, n int) [][]int {
+	var empty []byte
+	return matches(re, empty, s, n)
+}
+
+func (re &Regexp) FindAllIndex(b &[]byte, n int) [][]int { return matches(re, b, "", n) }
+
+func (re &Regexp) FindAllString(s &string, n int) []string {
+	var result []string
+	pairs := re.FindAllStringIndex(s, n)
+	for _, pair := range pairs {
+		result = append(result, strings.Clone(s[pair[0]:pair[1]]))
+	}
+	return result
+}
+
+func (re &Regexp) FindAll(b &[]byte, n int) [][]byte {
+	var result [][]byte
+	pairs := re.FindAllIndex(b, n)
+	for _, pair := range pairs {
+		result = append(result, bytes.Clone(b[pair[0]:pair[1]]))
+	}
+	return result
+}
+
+func (re &Regexp) Split(s &string, n int) []string {
+	var result []string
+	if n == 0 { return result }
+	if len(re.expr) > 0 && len(s) == 0 { return []string{""} }
+	pairs := re.FindAllStringIndex(s, n)
+	begin := 0
+	end := 0
+	for _, pair := range pairs {
+		if n > 0 && len(result) >= n-1 { break }
+		end = pair[0]
+		if pair[1] != 0 { result = append(result, strings.Clone(s[begin:end])) }
+		begin = pair[1]
+	}
+	if end != len(s) { result = append(result, strings.Clone(s[begin:])) }
+	return result
+}

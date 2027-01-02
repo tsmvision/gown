@@ -1,0 +1,8 @@
+package main
+import "regexp"
+func main() {
+	r, e := regexp.Compile("a")
+	w := &mut r
+	r.FindString("a")
+	println(w.String())
+}

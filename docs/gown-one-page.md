@@ -729,6 +729,40 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+### Finding and splitting regular expression matches
+
+Search methods on `regexp.Regexp` borrow their input. Results own their storage and can outlive both the input and the expression. By default the first alternative that succeeds at the earliest start wins. Call `re.Longest()` with exclusive access to prefer the longest match at that start for later searches.
+
+```gown
+package main
+
+import "regexp"
+
+func main() {
+	re, err := regexp.Compile("a|ab")
+	if err != nil { return }
+	println(re.FindString("πabc"))
+	re.Longest()
+	println(re.FindString("πabc"))
+	pair := re.FindStringIndex("πabc")
+	if len(pair) == 2 {
+		println(pair[0])
+		println(pair[1])
+	}
+}
+```
+
+The four lines are `a`, `ab`, `2` and `4`. Indices count UTF-8 bytes and the end is exclusive.
+
+| Text method | Byte method | Owned result |
+|---|---|---|
+| `FindString(s)` | `Find(b)` | First matching string or bytes. A miss returns empty text or an empty slice. |
+| `FindStringIndex(s)` | `FindIndex(b)` | A pair in `[]int`. A miss gives an empty slice. Equal offsets mean a successful empty match. |
+| `FindAllString(s, n)` | `FindAll(b, n)` | Up to n nonoverlapping matches as `[]string` or `[][]byte`. |
+| `FindAllStringIndex(s, n)` | `FindAllIndex(b, n)` | A `[][]int` of start and end pairs. |
+
+A negative limit selects all results and zero selects none. An empty match directly after a previous match is skipped. After an empty match, advance by one decoded rune. `re.Split(s, n)` returns up to n owned strings separated by matches, leaving the remainder in the last result. A negative limit keeps every piece. See the [search and splitting examples](../tests/pass/go-regexp-find.gown) for multibyte boundaries, empty expressions and malformed byte input.
+
 ### Compiling and matching regular expressions
 
 Use `regexp.Compile(pattern)` to build an owned `regexp.Regexp` and check the returned error. A successful expression keeps an independent copy of the pattern. Its `MatchString` and `Match` methods borrow a string or byte slice for one call and report whether any substring matches. Anchor both ends for a whole input match. The package functions `regexp.MatchString(pattern, text)` and `regexp.Match(pattern, data)` compile on each call and return `(bool, error)`.
@@ -758,7 +792,7 @@ This prints `1` followed by the original pattern. The first parentheses count as
 | `\d`, `\s`, `\w` | ASCII digits, space characters and word characters. Uppercase escapes take the complement. |
 | `\n`, `\t`, `\141`, `\x61`, `\x{3C0}` | Control, octal and hexadecimal escapes. In a Gown string double each backslash. |
 
-The [matching examples](../tests/pass/go-regexp-match.gown) include malformed bytes, empty loops and nested groups. Each invalid UTF-8 byte in a byte slice is processed as U+FFFD. This port accepts patterns up to 65,536 bytes and 1,000 nested groups. Counted repetition, inline flags, named captures, POSIX classes, Unicode property classes and quoted blocks remain outside this subset. Search positions, captured text and replacements are pending.
+The [matching examples](../tests/pass/go-regexp-match.gown) include malformed bytes, empty loops and nested groups. Each invalid UTF-8 byte in a byte slice is processed as U+FFFD. This port accepts patterns up to 65,536 bytes and 1,000 nested groups. Counted repetition, inline flags, named captures, POSIX classes, Unicode property classes and quoted blocks remain outside this subset. Use the [search methods](#finding-and-splitting-regular-expression-matches) for byte positions and matched text. Submatch extraction and replacements remain open.
 
 ### Quoting regular expressions and matching instructions
 

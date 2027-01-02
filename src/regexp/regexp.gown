@@ -4,6 +4,7 @@
 package regexp
 
 import (
+	"bytes"
 	"errors"
 	"regexp/syntax"
 	"strings"
@@ -40,6 +41,7 @@ type Regexp struct {
 	sets []int
 	start int
 	captures int
+	longest int
 }
 
 func (re &Regexp) String() string { return strings.Clone(re.expr) }
@@ -47,11 +49,13 @@ func (re &Regexp) NumSubexp() int { return re.captures }
 
 func (re &Regexp) MatchString(s &string) bool {
 	var empty []byte
-	return search(re.code, re.sets, re.start, empty, s)
+	first, _ := search(re, empty, s, 0, true)
+	return first >= 0
 }
 
 func (re &Regexp) Match(b &[]byte) bool {
-	return search(re.code, re.sets, re.start, b, "")
+	first, _ := search(re, b, "", 0, true)
+	return first >= 0
 }
 
 func MatchString(pattern, s &string) (bool, error) {

@@ -1,0 +1,6 @@
+package main
+import "regexp"
+func main() {
+	r, e := regexp.Compile("a")
+	r.Longest(1)
+}

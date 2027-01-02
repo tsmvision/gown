@@ -46,7 +46,19 @@ func repeat(code &mut []int, cursor &mut int, first, last, op int, lazy bool) (i
 	}
 	code[last] = split
 	if op == 43 { return first, skip }
-	return split, skip
+	// An empty loop body may revisit split before the skip path.
+	// Go compiles a nullable star as an optional plus to retain priority.
+	entry := emit(code, cursor, syntax.InstAlt, 0, 0)
+	join := emit(code, cursor, syntax.InstNop, 0, 0)
+	code[skip] = join
+	if lazy {
+		code[entry+1] = join
+		code[entry+2] = first
+	} else {
+		code[entry+1] = first
+		code[entry+2] = join
+	}
+	return entry, join+1
 }
 
 func quantifier(c int) bool { return c == 42 || c == 43 || c == 63 }

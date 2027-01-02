@@ -1,0 +1,75 @@
+// Copyright 2010 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/find_test.go and all_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"regexp"
+	"slices"
+)
+
+func priority() {
+	re, err := regexp.Compile("a|ab")
+	if err != nil { println("compile"); return }
+	s := "π"+"abc"
+	first := re.FindString(s)
+	re.Longest()
+	pair := re.FindStringIndex(s)
+	saved := re.FindString(s)
+	s = "new"
+	if first != "a" || saved != "ab" || s != "new" || len(pair) != 2 || pair[0] != 2 || pair[1] != 4 { println("priority") }
+	absent := re.FindStringIndex("xyz")
+	if len(absent) != 0 || re.FindString("xyz") != "" { println("absent") }
+	nested, _ := regexp.Compile("((a?|aa)*)*?b")
+	if nested.FindString("xaaab") != "aaab" { println("nested") }
+	nullable, _ := regexp.Compile("(|a)*")
+	if nullable.FindString("a") != "" { println("priority empty") }
+	nullable.Longest()
+	if nullable.FindString("a") != "a" { println("longest empty") }
+}
+
+func rows() {
+	re, _ := regexp.Compile("a*")
+	pairs := re.FindAllStringIndex("baaab", -1)
+	if len(pairs) != 3 { println("adjacent"); return }
+	first := slices.Take(&mut pairs, 0)
+	next := slices.Take(&mut pairs, 0)
+	last := slices.Take(&mut pairs, 0)
+	if first[0] != 0 || first[1] != 0 || next[0] != 1 || next[1] != 4 || last[0] != 5 || last[1] != 5 { println("positions") }
+	values := re.FindAllString("baaab", 2)
+	matched := slices.Take(&mut values, 1)
+	if matched != "aaa" || len(values) != 1 { println("limit") }
+	empty, _ := regexp.Compile("")
+	chars := empty.Split("π한", -1)
+	a := slices.Take(&mut chars, 0)
+	b := slices.Take(&mut chars, 0)
+	if a != "π" || b != "한" { println("runes") }
+	parts := empty.Split("π한", 0)
+	if len(parts) != 0 { println("zero") }
+	boundary, _ := regexp.Compile("\\b")
+	edges := boundary.FindAllStringIndex("abc한ab", -1)
+	if len(edges) != 4 { println("context") }
+}
+
+func raw() {
+	data := []byte{255, 0, 97, 128}
+	re, _ := regexp.Compile("\\x{FFFD}")
+	first := re.Find(data)
+	position := re.FindIndex(data)
+	all := re.FindAll(data, -1)
+	pairs := re.FindAllIndex(data, -1)
+	data[0] = 98
+	last := slices.Take(&mut all, 1)
+	left := slices.Take(&mut all, 0)
+	end := slices.Take(&mut pairs, 1)
+	if first[0] != 255 || left[0] != 255 || last[0] != 128 || data[0] != 98 { println("bytes") }
+	if position[1] != 1 || end[0] != 3 || end[1] != 4 { println("bad byte indices") }
+}
+
+func main() {
+	priority()
+	rows()
+	raw()
+	println("ok")
+}

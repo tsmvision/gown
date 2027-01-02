@@ -1,0 +1,9 @@
+package main
+import "regexp"
+func main() {
+	r, e := regexp.Compile("a")
+	b := []byte{97}
+	w := &mut b
+	r.FindAllIndex(b, 1)
+	println(len(w))
+}

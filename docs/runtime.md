@@ -90,7 +90,9 @@ Lookups and updates scan the pairs in linear time. This implementation targets s
 
 [Compile](../src/regexp/compile.gown) reserves at most three instructions per pattern byte plus the fail, empty and success slots. Each instruction occupies three integer words for operation, destination and argument. The class buffer reserves two words per pattern byte. A group stack holds four integers per open group. Compilation rejects input above 65,536 bytes or 1,000 open groups and releases partial storage on a syntax error.
 
-[Search](../src/regexp/exec.gown) borrows the expression and either a byte slice or a string. Two queues alternate on decoded rune boundaries. Each stores a dense list and a sparse map from instruction index to list position. Clearing a count invalidates stale positions. Even an empty cycle visits each instruction at most once per input boundary. Insert the program start at every boundary, including the final one. A successful thread ends the search immediately. Both scratch queues are released on return.
+[Search](../src/regexp/exec.gown) borrows the expression and either a byte slice or a string. Two queues alternate on decoded rune boundaries. Each stores a dense list of instructions and match starts, a sparse map from instruction index to list position and a stack for pending alternatives. Clearing the count invalidates stale positions. Even an empty cycle visits each instruction at most once per input boundary. Add the start instruction at each boundary until there is a candidate. A boolean search can then return immediately.
+
+The first successful thread discards lower priority paths while earlier ones continue. Longest retains all candidates with the same or an earlier start. [Repeated searches](../src/regexp/find.gown) reuse the queues and inspect the preceding rune at each restart. Skip an empty match that immediately follows the previous result. Advance by one decoded character after an empty match at the current position, including a single invalid byte. Both queues are released on return.
 
 ## Regular expression instructions
 
