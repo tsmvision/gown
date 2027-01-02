@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Regular expression primitive checks
+
+Run the [instruction fixture](../tests/pass/go-regexp.gown) at O0 and O2 and require `ok`, 17 acquisitions and releases and no resizes. Check a literal owner after its source changes, all metacharacters, ASCII boundaries, a non-ASCII fold cycle, singleton and paired ranges, and incomplete pairs. [Compare 121,495 lines](standard-library.md#reproduce-the-regular-expression-comparison) with Go. All 18 re cases must fail on the four compiler actions. [Check the diagnostic](../compiler/gownc/tests/regexp.rs) for the caller's spelling of a missing method.
+
 ## CSV batch checks
 
 Run the [batch fixture](../tests/pass/go-csv-batch.gown) at O0 and O2 and require `ok`, 96 acquisitions and releases and 18 resizes. Check an empty remainder, a partial read followed by ReadAll, cleanup on width and quote failures, independent nested copies, a delimiter error and a failed flush. [Compare 24,576 results](standard-library.md#reproduce-the-csv-batch-comparison) with Go. The 20 csvb cases must fail on all four compiler actions. The [compiler tests](../compiler/gownc/tests/csv_batch.rs) also cover package aliases, profiles, JSON conversion and helper emission for a zero-valued record.

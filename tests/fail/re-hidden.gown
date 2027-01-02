@@ -1,0 +1,8 @@
+package main
+import (
+	"regexp"
+	"regexp/syntax"
+)
+func main() {
+	syntax.matchRunePos([]int{42}, 0, 42)
+}

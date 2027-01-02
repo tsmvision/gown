@@ -3602,7 +3602,8 @@ impl Builder<'_> {
                 ret: vec![Ty::INT],
             }
         } else {
-            return Err(at.error("E101", format!("unknown function '{name}'")));
+            let display = imported_name.as_deref().unwrap_or(&name);
+            return Err(at.error("E101", format!("unknown function '{display}'")));
         };
         if !pending_callbacks.is_empty() {
             // Merge in one pass, even with several interleaved callbacks.

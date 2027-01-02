@@ -729,6 +729,37 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+### Quoting regular expressions and matching instructions
+
+Use `regexp.QuoteMeta(s)` to quote literal text for a regular expression. The function borrows a string and returns an independent string. It prefixes each of the fourteen Go metacharacters with a backslash. Other bytes, including UTF-8 sequences and hyphens, pass through unchanged. This operation quotes a complete literal outside a character class.
+
+```gown
+package main
+
+import (
+	"regexp"
+	"regexp/syntax"
+)
+
+func main() {
+	println(regexp.QuoteMeta("a+b?"))
+	println(syntax.EmptyOpContext(-1, 95))
+	k := syntax.Inst{Op: syntax.InstRune, Out: 1, Arg: syntax.FoldCase, Rune: []int{75}}
+	println(k.MatchRunePos(8490))
+}
+```
+
+This prints `a\+b\?`, `21` and `0`. At the start of an underscore, the beginning of the line, beginning of the text and word boundary bits are set. Kelvin sign U+212A belongs to the same Unicode simple fold cycle as K. Both imports use the `alloc` or `std` profile.
+
+| Operation | Behavior |
+|---|---|
+| `syntax.IsWordChar(r)` | Accept ASCII letters, decimal digits and underscore. |
+| `syntax.EmptyOpContext(before, after)` | Use `-1` at each text edge. Return the bitwise union of matching assertions. |
+| `i.MatchEmptyWidth(before, after)` | Check one assertion in `i.Arg`. An unknown or combined assertion returns false. |
+| `i.MatchRune(r)`, `i.MatchRunePos(r)` | Test a rune and return a boolean or the zero-based matching pair index. A miss gives `-1`. |
+
+The six assertion bits are `EmptyBeginLine`, `EmptyEndLine`, `EmptyBeginText`, `EmptyEndText`, `EmptyWordBoundary` and `EmptyNoWordBoundary` in increasing order from 1 through 32. A [syntax.Inst](../src/regexp/syntax/prog.gown) uses integers for `Op`, `Out` and `Arg`. Its `Rune` field takes ownership of an integer slice. Supply a single code point with optional `FoldCase`, or sorted, disjoint inclusive pairs. An empty slice or an incomplete list of pairs longer than one returns no match. The methods borrow the instruction for reading. The [examples](../tests/pass/go-regexp.gown) use individual instructions. Parsing, compiling and searching a pattern remain separate work.
+
 ### Reading and writing CSV batches
 
 Call `r.ReadAll()` to consume the remaining records. A clean end, including an empty file, returns an owned `[][]string` and a nil error. On a parse or input failure the reader releases any accumulated records and returns an empty slice with the error. A preceding `Read` still counts toward width inference and the input offset.

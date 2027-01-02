@@ -166,6 +166,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-csv-writer.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-csv-reader.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-csv-batch.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-regexp.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -174,7 +175,7 @@ def check_standard_library(gown, root, work):
         probe = folder / "probe.gown"
         packages = run("list", "std").splitlines()
         assert {"embed", "math", "math/bits", "io/fs", "io/ioutil", "iter", "log", "sort", "hash/crc32", "hash/crc64",
-                "encoding", "encoding/csv", "encoding/xml", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
+                "encoding", "encoding/csv", "encoding/xml", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
         for path in packages:
             probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
             assert not run("check", probe)
@@ -397,6 +398,7 @@ def verify():
     assert all((stable / file).is_file() for file in (
         "GO-LICENSE", "GO-PATENTS", "GO1-LICENSE", "GO1-PATENTS",
         "src/gown.mod", "src/slices/slices.gown", "src/sort/sort.gown", "docs/install.md",
+        "src/regexp/regexp.gown", "src/regexp/syntax/prog.gown",
         "src/unicode/utf16/utf16.gown", "src/math/math.gown", "upstream/" + version + "/stdlib.json",
         "compiler/gownc/src/llvm/scheduler/runtime.c", "compiler/gownc/src/llvm/net.c"))
     manual = stable / "docs/gown-one-page.html"

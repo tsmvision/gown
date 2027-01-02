@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Regular expression instructions
+
+[QuoteMeta](../src/regexp/regexp.gown) only splits at ASCII metacharacters. A string builder copies the plain prefix and escapes the remaining text. The returned string always owns its storage. [Instruction matching](../src/regexp/syntax/prog.gown) borrows the rune buffer. Each singleton with FoldCase follows unicode.SimpleFold until it returns to the original value. Up to four pairs use a linear scan. Larger tables use binary search. Positions count pairs. Empty assertions inspect adjacent code points without consuming either one.
+
 ## CSV batches
 
 [ReadAll and WriteAll](../src/encoding/csv/batch.gown) use the same buffered state as Read and Write. Each accepted record moves into the output slice. An error releases all accumulated rows and any partial record. An empty input returns an empty slice with no error. WriteAll iterates over shared row references and returns immediately on a failed Write. Otherwise it flushes even for zero records and returns the writer's error.

@@ -1,0 +1,67 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/all_test.go and syntax/prog_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
+	"regexp"
+	"regexp/syntax"
+	"strings"
+)
+
+func emit(text &string) {
+	b := bytes.NewBufferString(regexp.QuoteMeta(text))
+	fmt.Println(hex.EncodeToString(b.Bytes()))
+}
+
+func position(chars []int, flags int) {
+	i := syntax.Inst{Op: syntax.InstRune, Out: 0, Arg: flags, Rune: chars}
+	for r := -1; r <= 257; r++ {
+		fmt.Println(i.MatchRune(r), i.MatchRunePos(r))
+	}
+	probes := []int{383, 924, 956, 962, 963, 8490, 8491, 119808, 128512, 1114111}
+	for _, r := range probes {
+		fmt.Println(i.MatchRune(r), i.MatchRunePos(r))
+	}
+}
+
+func boundary(a, b int) {
+	fmt.Println(syntax.IsWordChar(a), syntax.IsWordChar(b), syntax.EmptyOpContext(a, b))
+	for mask := 1; mask <= 32; mask = mask*2 {
+		var blank []int
+		op := syntax.Inst{Op: syntax.InstEmptyWidth, Out: 0, Arg: mask, Rune: blank}
+		fmt.Println(op.MatchEmptyWidth(a, b))
+	}
+}
+
+func main() {
+	pieces := []string{"", "foo", "日本語+", "foo\\.\\$", "foo.\\$", "!@#$%^&*()_+-=[{]}\\|,<.>/?~", "한글☃", "a\nb", ".+?", "[ab]", "{-}", "()", "\\", "^$", "π", "😀", "$1", "\\x{fffd}", "12", "  \t", " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "A\rB"}
+	for _, x := range pieces {
+		for _, y := range pieces {
+			text := strings.Clone(x) + strings.Clone(y)
+			emit(text)
+		}
+	}
+	for a := -1; a <= 128; a++ {
+		for b := -1; b <= 128; b++ {
+			boundary(a, b)
+		}
+	}
+	boundary(44032, 95)
+	boundary(8232, 10)
+	boundary(8490, 75)
+	position([]int{}, 0)
+	position([]int{75}, 0)
+	position([]int{75}, 1)
+	position([]int{383}, 1)
+	position([]int{181}, 1)
+	position([]int{963}, 1)
+	position([]int{65, 90}, 0)
+	position([]int{65, 77, 110, 122}, 0)
+	position([]int{0, 1, 4, 7, 20, 20, 48, 57}, 0)
+	position([]int{1, 5, 9, 10, 48, 57, 65, 90, 95, 95, 97, 122, 128512, 128512, 1114111, 1114111}, 0)
+}

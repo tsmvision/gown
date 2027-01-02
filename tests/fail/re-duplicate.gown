@@ -1,0 +1,10 @@
+package main
+import (
+	"regexp"
+	"regexp/syntax"
+)
+func main() {
+	r := []int{1}
+	i := syntax.Inst{Op: 7, Out: 0, Arg: 0, Rune: r}
+	println(len(r))
+}

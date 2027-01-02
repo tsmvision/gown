@@ -1,0 +1,30 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/regexp.go. See src/slices/LICENSE and PATENTS.
+package regexp
+
+import "strings"
+
+// The same fourteen ASCII metacharacters as Go's specialBytes bitmap.
+func special(b int) bool {
+	switch b {
+	case 92, 46, 43, 42, 63, 40, 41, 124, 91, 93, 123, 125, 94, 36:
+		return true
+	}
+	return false
+}
+
+func QuoteMeta(s &string) string {
+	i := 0
+	for i < len(s) && !special(s[i]) { i++ }
+	if i == len(s) { return strings.Clone(s) }
+	var b strings.Builder
+	b.Grow(len(s))
+	b.WriteString(s[:i])
+	for i < len(s) {
+		if special(s[i]) { b.WriteByte(92) }
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}

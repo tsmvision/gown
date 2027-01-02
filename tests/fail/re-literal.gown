@@ -1,0 +1,9 @@
+package main
+import (
+	"regexp"
+	"regexp/syntax"
+)
+func main() {
+	chars := []byte{48}
+	i := syntax.Inst{Op: 7, Out: 0, Arg: 0, Rune: chars}
+}

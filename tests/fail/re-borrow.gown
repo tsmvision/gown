@@ -1,0 +1,11 @@
+package main
+import (
+	"regexp"
+	"regexp/syntax"
+)
+func main() {
+	s := "a"
+	ref := &s
+	s = regexp.QuoteMeta(s)
+	println(ref)
+}

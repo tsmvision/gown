@@ -1,0 +1,10 @@
+package main
+import (
+	"regexp"
+	"regexp/syntax"
+)
+func main() {
+	s := "a"
+	t := s
+	regexp.QuoteMeta(s)
+}

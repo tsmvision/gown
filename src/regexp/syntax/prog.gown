@@ -1,0 +1,133 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/syntax/prog.go and parse.go.
+// See src/slices/LICENSE and PATENTS.
+package syntax
+
+import "unicode"
+
+const (
+	InstAlt = 0
+	InstAltMatch = 1
+	InstCapture = 2
+	InstEmptyWidth = 3
+	InstMatch = 4
+	InstFail = 5
+	InstNop = 6
+	InstRune = 7
+	InstRune1 = 8
+	InstRuneAny = 9
+	InstRuneAnyNotNL = 10
+
+	FoldCase = 1
+	Literal = 2
+	ClassNL = 4
+	DotNL = 8
+	OneLine = 16
+	NonGreedy = 32
+	PerlX = 64
+	UnicodeGroups = 128
+	WasDollar = 256
+	Simple = 512
+	MatchNL = ClassNL | DotNL
+	Perl = ClassNL | OneLine | PerlX | UnicodeGroups
+	POSIX = 0
+
+	EmptyBeginLine = 1
+	EmptyEndLine = 2
+	EmptyBeginText = 4
+	EmptyEndText = 8
+	EmptyWordBoundary = 16
+	EmptyNoWordBoundary = 32
+)
+
+// The word assertions in Go regular expressions are ASCII-only.
+func IsWordChar(r int) bool {
+	return 97 <= r && r <= 122 || 65 <= r && r <= 90 || 48 <= r && r <= 57 || r == 95
+}
+
+func EmptyOpContext(before, after int) int {
+	op := EmptyNoWordBoundary
+	if before == 10 {
+		op = op | EmptyBeginLine
+	} else if before < 0 {
+		op = op | EmptyBeginText | EmptyBeginLine
+	}
+	if after == 10 {
+		op = op | EmptyEndLine
+	} else if after < 0 {
+		op = op | EmptyEndText | EmptyEndLine
+	}
+	if IsWordChar(before) != IsWordChar(after) {
+		op = op ^ (EmptyWordBoundary | EmptyNoWordBoundary)
+	}
+	return op
+}
+
+type Inst struct {
+	Op int
+	Out int
+	Arg int
+	Rune []int
+}
+
+func (i &Inst) MatchRune(r int) bool { return i.MatchRunePos(r) != -1 }
+
+func (i &Inst) MatchRunePos(r int) int {
+	return matchRunePos(i.Rune, i.Arg, r)
+}
+
+// A singleton is a literal. Character classes hold sorted inclusive pairs.
+func matchRunePos(chars &[]int, flags, r int) int {
+	if len(chars) == 1 {
+		first := chars[0]
+		if first == r { return 0 }
+		if flags & FoldCase != 0 {
+			next := unicode.SimpleFold(first)
+			for next != first {
+				if next == r { return 0 }
+				next = unicode.SimpleFold(next)
+			}
+		}
+		return -1
+	}
+	if len(chars)%2 != 0 { return -1 }
+	if len(chars) <= 8 {
+		for j := 0; j < len(chars); j += 2 {
+			if r < chars[j] { return -1 }
+			if r <= chars[j+1] { return j/2 }
+		}
+		return -1
+	}
+	lo := 0
+	hi := len(chars)/2
+	for lo < hi {
+		m := lo+(hi-lo)/2
+		if chars[2*m] <= r {
+			if r <= chars[2*m+1] { return m }
+			lo = m+1
+		} else {
+			hi = m
+		}
+	}
+	return -1
+}
+
+// Only a single assertion is valid for an empty-width instruction.
+func (i &Inst) MatchEmptyWidth(before, after int) bool {
+	switch i.Arg {
+	case EmptyBeginLine:
+		return before == 10 || before == -1
+	case EmptyEndLine:
+		return after == 10 || after == -1
+	case EmptyBeginText:
+		return before == -1
+	case EmptyEndText:
+		return after == -1
+	case EmptyWordBoundary:
+		return IsWordChar(before) != IsWordChar(after)
+	case EmptyNoWordBoundary:
+		return IsWordChar(before) == IsWordChar(after)
+	}
+	return false
+}

@@ -1,0 +1,58 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/all_test.go and syntax/prog_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"regexp"
+	"regexp/syntax"
+)
+
+func quote(s &string) string { return regexp.QuoteMeta(s) }
+
+func text() {
+	if quote("") != "" || quote("foo") != "foo" { println("plain") }
+	if quote("日本語+") != "日本語\\+" { println("utf8") }
+	if quote("foo\\.\\$") != "foo\\\\\\.\\\\\\$" { println("literal") }
+	if quote("!@#$%^&*()_+-=[{]}\\|,<.>/?~") != "!@#\\$%\\^&\\*\\(\\)_\\+-=\\[\\{\\]\\}\\\\\\|,<\\.>/\\?~" { println("symbols") }
+	input := "a" + "b"
+	saved := quote(input)
+	input = "after"
+	if saved != "ab" || input != "after" { println("owner") }
+}
+
+func context() {
+	begin := syntax.EmptyBeginLine | syntax.EmptyBeginText
+	end := syntax.EmptyEndLine | syntax.EmptyEndText
+	if syntax.EmptyOpContext(-1, -1) != (begin | end | syntax.EmptyNoWordBoundary) { println("empty") }
+	if syntax.EmptyOpContext(-1, 97) != (begin | syntax.EmptyWordBoundary) { println("begin") }
+	if syntax.EmptyOpContext(10, 10) != (syntax.EmptyBeginLine | syntax.EmptyEndLine | syntax.EmptyNoWordBoundary) { println("newline") }
+	if !syntax.IsWordChar(95) || syntax.IsWordChar(44032) || syntax.IsWordChar(-1) { println("ascii") }
+	var blank []int
+	op := syntax.Inst{Op: syntax.InstEmptyWidth, Out: 1, Arg: syntax.EmptyEndText, Rune: blank}
+	if !op.MatchEmptyWidth(121, -1) || op.MatchEmptyWidth(121, 10) { println("end") }
+	op.Arg = syntax.EmptyWordBoundary
+	if !op.MatchEmptyWidth(95, 44032) || op.MatchEmptyWidth(95, 49) { println("boundary") }
+	op.Arg = 0
+	if op.MatchEmptyWidth(-1, -1) { println("invalid") }
+}
+
+func runes() {
+	single := syntax.Inst{Op: syntax.InstRune, Out: 2, Arg: syntax.FoldCase, Rune: []int{75}}
+	if !single.MatchRune(107) || single.MatchRunePos(8490) != 0 || single.MatchRune(76) { println("fold") }
+	pairs := syntax.Inst{Op: 7, Out: 3, Arg: 0, Rune: []int{65, 77, 110, 122}}
+	if pairs.MatchRunePos(77) != 0 || pairs.MatchRunePos(110) != 1 || pairs.MatchRune(78) { println("linear") }
+	many := syntax.Inst{Op: 7, Out: 4, Arg: 0, Rune: []int{0, 2, 4, 4, 10, 10, 21, 30, 99, 101, 1114111, 1114111}}
+	if many.MatchRunePos(1114111) != 5 || many.MatchRune(102) || many.MatchRunePos(4) != 1 { println("binary") }
+	bad := syntax.Inst{Op: 7, Out: 5, Arg: 0, Rune: []int{0, 1, 2}}
+	if bad.MatchRune(0) { println("unpaired") }
+	if syntax.Perl != 212 || syntax.POSIX != 0 || syntax.MatchNL != 12 || syntax.InstRuneAnyNotNL != 10 { println("flags") }
+}
+
+func main() {
+	text()
+	context()
+	runes()
+	println("ok")
+}

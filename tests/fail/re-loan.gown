@@ -1,0 +1,11 @@
+package main
+import (
+	"regexp"
+	"regexp/syntax"
+)
+func main() {
+	i := syntax.Inst{Op: syntax.InstRune, Out: 1, Arg: 0, Rune: []int{97}}
+	r := &mut i.Rune
+	i.MatchRunePos(97)
+	println(len(r))
+}
