@@ -1,11 +1,12 @@
 //go:build ignore
 
-// Check Gown DEFLATE streams with the pinned Go decoder.
+// Check Gown DEFLATE and zlib streams with the pinned Go decoder.
 package main
 
 import (
 	"bytes"
 	"compress/flate"
+	"compress/zlib"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -36,14 +37,39 @@ func next(r *bytes.Reader) []byte {
 }
 
 func main() {
-	cases := loadFile("target/stdlib-research/flate/vectors.bin")
-	output := loadFile("target/stdlib-research/compressor/result.bin")
+	base := "target/stdlib-research/"
+	in, out := "flate", "compressor"
+	if len(os.Args) == 2 && os.Args[1] == "zlib" {
+		in, out = "zlib", "zlib"
+	} else if len(os.Args) != 1 {
+		panic("expected no argument or zlib")
+	}
+	cases := loadFile(base + in + "/vectors.bin")
+	output := loadFile(base + out + "/result.bin")
 	for i := 0; i < 792; i++ {
 		dict := next(cases)
-		next(cases)
+		reference := next(cases)
 		src := next(cases)
-		wire := bytes.NewReader(next(output))
-		r := flate.NewReaderDict(wire, dict)
+		encoded := next(output)
+		wire := bytes.NewReader(encoded)
+		var r io.ReadCloser
+		if in == "zlib" {
+			size := 2
+			if len(dict) > 0 {
+				size += 4
+			}
+			if len(encoded) < size+4 || !bytes.Equal(reference[:size], encoded[:size]) ||
+				!bytes.Equal(reference[len(reference)-4:], encoded[len(encoded)-4:]) {
+				panic(fmt.Sprintf("case %d: zlib header or trailer mismatch", i))
+			}
+			var err error
+			r, err = zlib.NewReaderDict(wire, dict)
+			if err != nil {
+				panic(err)
+			}
+		} else {
+			r = flate.NewReaderDict(wire, dict)
+		}
 		p, err := io.ReadAll(r)
 		if err != nil || r.Close() != nil || wire.Len() != 0 || !bytes.Equal(p, src) {
 			panic(fmt.Sprintf("case %d, level %d, input %d, decoded %d, error %v", i, i/66-2, len(src), len(p), err))

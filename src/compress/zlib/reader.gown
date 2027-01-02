@@ -1,0 +1,76 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/zlib/reader.go.
+// See src/slices/LICENSE and PATENTS.
+package zlib
+
+import (
+	"compress/flate"
+	"encoding/binary"
+	"errors"
+	"io"
+)
+
+// These slots are reserved for framing in both flate state tables.
+const (
+	digest = 12
+	header = 13
+	dictionary = 14
+)
+
+func exact(src &mut io.Reader, dst &mut []byte) error {
+	_, problem := io.ReadFull(src, dst)
+	if errors.Is(problem, io.EOF) { return io.ErrUnexpectedEOF }
+	return problem
+}
+
+func readHeader(src &mut io.Reader, dict &[]byte) (bool, error) {
+	buf := make([]byte, 4)
+	err := exact(src, &mut buf[:2])
+	if err != nil { return false, err }
+	if (buf[0]&15) != 8 || (buf[0]>>4) > 7 || (buf[0]*256+buf[1])%31 != 0 {
+		return false, zlib.ErrHeader
+	}
+	if (buf[1]&32) == 0 { return false, nil }
+	err = exact(src, &mut buf)
+	if err != nil { return false, err }
+	if binary.BigEndian.Uint32(buf) != update(1, dict) {
+		return false, zlib.ErrDictionary
+	}
+	return true, nil
+}
+
+func initReader(src &mut io.Reader, dict &[]byte) ([]int, []byte, error) {
+	haveDict, err := readHeader(src, dict)
+	if err != nil {
+		var empty []int
+		var unused []byte
+		return empty, unused, err
+	}
+	n := 0
+	if haveDict { n = len(dict) }
+	s, window := flate.initReader(dict[:n])
+	s[digest] = 1
+	return s, window, nil
+}
+
+// The final DEFLATE byte can arrive with an input error. In that case
+// the four trailer bytes have not been delivered.
+func trailer(src &mut io.Reader, scratch &mut []byte, pending error, sum uint32) error {
+	if errors.Is(pending, io.EOF) { return io.ErrUnexpectedEOF }
+	if pending != nil { return pending }
+	err := exact(src, &mut scratch[:4])
+	if err != nil { return err }
+	if sum != binary.BigEndian.Uint32(scratch) { return zlib.ErrChecksum }
+	return io.EOF
+}
+
+func read(src &mut io.Reader, s &mut []int, window &mut []byte, status, pending &mut error, dst &mut []byte) (int, error) {
+	if *status != nil { return 0, *status }
+	n, err := flate.inflate(src, s, window, pending, dst)
+	sum := update(uint32(s[digest]), dst[:n])
+	s[digest] = int(sum)
+	if errors.Is(err, io.EOF) { err = trailer(src, window, *pending, sum) }
+	*status = err
+	return n, err
+}

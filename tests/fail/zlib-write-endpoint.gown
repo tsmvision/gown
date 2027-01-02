@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"compress/zlib"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	w, _ := zlib.NewWriterLevel(&mut b, 1)
+	b.Reset()
+	w.Close()
+}

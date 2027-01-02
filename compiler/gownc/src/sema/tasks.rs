@@ -206,9 +206,9 @@ impl Builder<'_> {
                         | Ty::BufferedWriter
                         | Ty::TabWriter
                         | Ty::LzwReader
-                        | Ty::FlateReader
+                        | Ty::FlateReader(_)
                         | Ty::LzwWriter
-                        | Ty::FlateWriter
+                        | Ty::FlateWriter(_)
                         | Ty::GobEncoder
                         | Ty::GobDecoder
                         | Ty::CsvReader

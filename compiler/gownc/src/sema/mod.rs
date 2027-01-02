@@ -31,7 +31,8 @@ mod views;
 use crate::frontend::{self, Expr, Logic, Part, Path, Receiver, Statement, Stmt, Type, Value};
 use crate::mir::*;
 use crate::{
-    Element, Float, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty, ViewKind,
+    Element, Float, Framing, Integer, Linkage, Mode, Op, Options, Profile, Result, Span, Ty,
+    ViewKind,
 };
 use std::collections::{HashMap, HashSet};
 use views::CallResult;
@@ -132,9 +133,9 @@ impl Table {
                 Err(at.error("E205", format!("{n} needs a borrowed writer and cannot be stored or returned by value"))
                     .help("use w := csv.NewWriter(&mut target) or borrow &mut csv.Writer"))
             }
-            Type::Named(n) if self.types.get(self.qualified(n, at)?.as_ref()) == Some(&Ty::FlateWriter) => {
+            Type::Named(n) if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::FlateWriter(_))) => {
                 Err(at.error("E205", format!("{n} borrows a stream and cannot be stored or returned by value"))
-                    .help("bind both results of flate.NewWriter locally and pass &mut flate.Writer"))
+                    .help("bind the writer locally and pass it by exclusive reference"))
             }
             Type::Named(n)
                 if matches!(self.types.get(self.qualified(n, at)?.as_ref()), Some(Ty::LzwWriter | Ty::LzwReader)) =>
@@ -298,8 +299,8 @@ impl Table {
             Ty::TabWriter => Some("tabwriter.Writer"),
             Ty::LzwWriter => Some("lzw.Writer"),
             Ty::LzwReader => Some("lzw.Reader"),
-            Ty::FlateReader => Some("flate.decompressor"),
-            Ty::FlateWriter => Some("flate.Writer"),
+            Ty::FlateReader(framing) => Some(framing.reader()),
+            Ty::FlateWriter(framing) => Some(framing.writer()),
             Ty::GobEncoder => Some("gob.Encoder"),
             Ty::GobDecoder => Some("gob.Decoder"),
             Ty::Logger => Some("log.Logger"),
@@ -383,6 +384,32 @@ fn lower_standard(
             !module.records.is_empty(),
         )
         .map_err(report)?;
+    // Only the bundled zlib source can call these raw state operations.
+    // Derive their signatures from the checked flate implementation so
+    // the wrappers cannot diverge from the types of their dependencies.
+    if source.parts[0].0 == "src/compress/zlib/reader.gown" {
+        for f in &result {
+            if matches!(
+                f.name.as_str(),
+                "flate.initReader"
+                    | "flate.inflate"
+                    | "flate.initWriter"
+                    | "flate.write"
+                    | "flate.finish"
+            ) {
+                table.functions.insert(
+                    f.name.clone(),
+                    Signature {
+                        args: f.locals[..f.params]
+                            .iter()
+                            .map(|p| (p.mode, p.ty))
+                            .collect(),
+                        ret: f.ret.clone(),
+                    },
+                );
+            }
+        }
+    }
     table.record_fields = record_widths(module.records.iter().map(|r| (None, r)));
     let mut functions = lower_declarations(module, table, &result, &[]).map_err(report)?;
     for function in &mut functions {
@@ -1084,8 +1111,8 @@ impl Builder<'_> {
             Ty::TabWriter => "tabwriter.Writer".into(),
             Ty::LzwWriter => "lzw.Writer".into(),
             Ty::LzwReader => "lzw.Reader".into(),
-            Ty::FlateReader => "flate decompressor".into(),
-            Ty::FlateWriter => "flate.Writer".into(),
+            Ty::FlateReader(framing) => framing.reader().into(),
+            Ty::FlateWriter(framing) => framing.writer().into(),
             Ty::GobEncoder => "gob.Encoder".into(),
             Ty::GobDecoder => "gob.Decoder".into(),
             Ty::Logger => "log.Logger".into(),
@@ -1529,15 +1556,18 @@ impl Builder<'_> {
                     let outputs = match self.call(recv, name, args, expr.at)? {
                         CallResult::Many(values) => values,
                         CallResult::BorrowedMany { values, .. }
-                            if matches!(values.first(), Some((_, Ty::FlateWriter))) =>
+                            if matches!(
+                                values.first(),
+                                Some((_, Ty::FlateWriter(_) | Ty::FlateReader(_)))
+                            ) =>
                         {
                             return Err(expr
                                 .at
                                 .error(
                                     "E205",
-                                    "a flate writer and its status cannot escape the output loan",
+                                    "a compressed stream and its status cannot escape the endpoint loan",
                                 )
-                                .help("close the writer in this scope and return the error"));
+                                .help("close the stream in this scope and return the error"));
                         }
                         CallResult::BorrowedMany { .. } => {
                             return Err(expr
@@ -1841,7 +1871,7 @@ impl Builder<'_> {
             // A fallible stream constructor returns its handle and an error.
             // A retained handle owns its workspace and borrows the first
             // argument. A discarded handle releases only its own storage.
-            if let (Some(source), Ty::FlateWriter) = (origin, ty) {
+            if let (Some(source), Ty::FlateWriter(_) | Ty::FlateReader(_)) = (origin, ty) {
                 if name == "_" {
                     discarded.push((t, ty));
                 } else {
@@ -2622,19 +2652,25 @@ impl Builder<'_> {
                         )
                         .help("flush it in its declaring scope or pass &mut csv.Writer"));
                 }
-                if ty == Ty::FlateWriter {
+                if let Ty::FlateWriter(framing) = ty {
                     return Err(at
                         .error(
                             "E205",
-                            "a flate writer cannot move away from its borrowed output",
+                            format!(
+                                "a {} writer cannot move away from its borrowed output",
+                                framing.package()
+                            ),
                         )
-                        .help("pass &mut flate.Writer"));
+                        .help(format!("pass &mut {}", framing.writer())));
                 }
-                if ty == Ty::FlateReader {
+                if let Ty::FlateReader(framing) = ty {
                     return Err(at
                         .error(
                             "E205",
-                            "a flate reader cannot move away from its borrowed input",
+                            format!(
+                                "a {} reader cannot move away from its borrowed input",
+                                framing.package()
+                            ),
                         )
                         .help("pass &mut io.ReadCloser"));
                 }
@@ -4026,7 +4062,8 @@ impl Builder<'_> {
                 | Ty::CsvWriter
                 | Ty::TabWriter
                 | Ty::LzwReader
-                | Ty::FlateReader
+                | Ty::FlateReader(_)
+                | Ty::FlateWriter(_)
                 | Ty::LzwWriter
                 | Ty::GobEncoder
                 | Ty::GobDecoder
@@ -4039,7 +4076,7 @@ impl Builder<'_> {
                 // The checked signatures identify every borrowed endpoint.
                 // A flate reader copies the dictionary during construction.
                 // Only its first argument is retained by the returned handle.
-                let retained = if kind == Ty::FlateReader {
+                let retained = if matches!(kind, Ty::FlateReader(_)) {
                     &operands[..1]
                 } else {
                     &operands[..]
@@ -4075,7 +4112,7 @@ impl Builder<'_> {
             }
             &[(t, ty)] => CallResult::Value(Operand::Temp(t), ty),
             [] => CallResult::Void,
-            many @ [(_, Ty::View(_) | Ty::FlateWriter), ..] => {
+            many @ [(_, Ty::View(_) | Ty::FlateWriter(_) | Ty::FlateReader(_)), ..] => {
                 let Some(Argument::Borrow(source, _, _)) = operands.first() else {
                     return Err(at.error("E205", "a borrowed result needs a receiver"));
                 };

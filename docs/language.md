@@ -1869,6 +1869,39 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Reading and writing zlib streams
+
+Import `"compress/zlib"` in the alloc or std profile. Use `zlib.NewWriter(&mut dst)` for the default level. `zlib.NewWriterLevel(&mut dst, level)` and `zlib.NewWriterLevelDict(&mut dst, level, dict)` also return an error. Check it before using the writer. Levels match DEFLATE. The package exports `NoCompression`, `HuffmanOnly`, `DefaultCompression`, `BestSpeed` and `BestCompression`.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "compress/zlib"
+    "io"
+)
+
+func main() {
+    var b bytes.Buffer
+    w := zlib.NewWriter(&mut b)
+    p := []byte{97, 98, 99}
+    n, err := w.Write(p)
+    if err != nil || n != len(p) { return }
+    if w.Close() != nil { return }
+    r, problem := zlib.NewReader(&mut b)
+    if problem != nil { return }
+    out, failure := io.ReadAll(&mut r)
+    if failure == nil && r.Close() == nil { println(len(out)) }
+}
+```
+
+The writer sends its header on the first Write, Flush or Close. Flush makes pending bytes available. Close writes the final block and Adler-32 checksum. The destination stays open. Use `&mut zlib.Writer` when a helper needs Flush.
+
+`zlib.NewReader(&mut src)` and `zlib.NewReaderDict(&mut src, dict)` validate the header immediately. Test for `zlib.ErrHeader` and `zlib.ErrDictionary` with `errors.Is`. The reader ignores an unused dictionary. It reports `io.ErrUnexpectedEOF` on truncation and `zlib.ErrChecksum` on a wrong trailer. A Read can return bytes and an error together. Read through EOF to verify the checksum. Closing early skips that check. One reader consumes one stream.
+
+Both constructors with a dictionary borrow it only during the call. The writer records the checksum of the entire dictionary and copies the history it needs. Give the reader the same original bytes. The stream keeps exclusive access to its endpoint through the last use, including any deferred Close. Create a new stream to change endpoints.
+
 ## Writing raw DEFLATE streams
 
 Use `flate.NewWriter(&mut dst, level)` in the alloc or std profile. Check the returned error before using the writer. Choose `flate.NoCompression` (0), `flate.HuffmanOnly` (−2), `flate.DefaultCompression` (−1) or a level from `flate.BestSpeed` (1) through `flate.BestCompression` (9). Other levels return an error. `flate.NewWriterDict(&mut dst, level, dict)` also accepts a preset dictionary. Supply the original dictionary to the reader. The writer copies the history it needs before the call returns.

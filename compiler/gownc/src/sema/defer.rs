@@ -37,7 +37,7 @@ impl Builder<'_> {
                     || (method == "Close"
                         && !matches!(
                             ty,
-                            Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader | Ty::FlateWriter
+                            Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader(_) | Ty::FlateWriter(_)
                         ))
                     || ty.record_id().is_some()
                         && self
@@ -124,7 +124,7 @@ impl Builder<'_> {
                 | Ty::BytesReader
                 | Ty::StringReader
                 | Ty::CodecReader(_)
-                | Ty::FlateReader
+                | Ty::FlateReader(_)
                 | Ty::StreamReader
                 | Ty::NopReader(_)
                 | Ty::SectionReader
@@ -134,7 +134,7 @@ impl Builder<'_> {
         ) {
             return Err(at.error("E206", "finish reader operations before deferred cleanup"));
         }
-        if matches!(ty, Ty::CodecWriter(_) | Ty::FlateWriter) {
+        if matches!(ty, Ty::CodecWriter(_) | Ty::FlateWriter(_)) {
             return Err(at.error("E206", "finish encoding before deferred writer cleanup"));
         }
         if matches!(ty, Ty::LzwReader | Ty::LzwWriter) {
@@ -178,6 +178,9 @@ impl Builder<'_> {
             "bufio.Writer.Flush"
                 | "csv.Writer.Flush"
                 | "tabwriter.Writer.Flush"
+                | "zlib.Writer.Close"
+                | "zlib.Writer.Flush"
+                | "zlib.reader.Close"
                 | "flate.Writer.Close"
                 | "flate.Writer.Flush"
                 | "flate.decompressor.Close"

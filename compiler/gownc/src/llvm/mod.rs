@@ -11,7 +11,7 @@ mod owners;
 mod tasks;
 mod unicode;
 use crate::mir::*;
-use crate::{Element, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
+use crate::{Element, Framing, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
 use bool_abi::BoolAbi;
 use std::fmt::Write;
 
@@ -94,7 +94,7 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
-        Ty::LzwWriter | Ty::LzwReader | Ty::FlateReader | Ty::FlateWriter => {
+        Ty::LzwWriter | Ty::LzwReader | Ty::FlateReader(_) | Ty::FlateWriter(_) => {
             "%compressed.stream".into()
         }
         Ty::GobEncoder | Ty::GobDecoder => "ptr".into(),
@@ -324,7 +324,7 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     }
     if matches!(
         kind,
-        Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader | Ty::FlateWriter
+        Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader(_) | Ty::FlateWriter(_)
     ) {
         return format!("%dict{id} = extractvalue %compressed.stream {value}, 1\n  call void @buf.drop(%buf %dict{id})\n  %storage{id} = extractvalue %compressed.stream {value}, 2\n  call void @buf.drop(%buf %storage{id})");
     }
@@ -1206,9 +1206,20 @@ done:
         || uses(Ty::LzwWriter)
         || calls("lzw.NewWriter")
         || calls("lzw.NewReader");
-    let flate = uses(Ty::FlateReader) || calls("flate.NewReader") || calls("flate.NewReaderDict");
-    let deflate = uses(Ty::FlateWriter) || calls("flate.NewWriter") || calls("flate.NewWriterDict");
-    if lzw || flate || deflate {
+    let flate = uses(Ty::FlateReader(Framing::Raw))
+        || calls("flate.NewReader")
+        || calls("flate.NewReaderDict");
+    let deflate = uses(Ty::FlateWriter(Framing::Raw))
+        || calls("flate.NewWriter")
+        || calls("flate.NewWriterDict");
+    let zlib = uses(Ty::FlateReader(Framing::Zlib))
+        || uses(Ty::FlateWriter(Framing::Zlib))
+        || calls("zlib.NewReader")
+        || calls("zlib.NewReaderDict")
+        || calls("zlib.NewWriter")
+        || calls("zlib.NewWriterLevel")
+        || calls("zlib.NewWriterLevelDict");
+    if lzw || flate || deflate || zlib {
         header.push_str("%compressed.stream = type { ptr, %buf, %buf, %error, %error }\n");
     }
     if lzw {
@@ -1219,6 +1230,9 @@ done:
     }
     if deflate {
         header.push_str(include_str!("flate-writer.ll"));
+    }
+    if zlib {
+        header.push_str(include_str!("zlib.ll"));
     }
     if uses(Ty::TabWriter) || calls("tabwriter.NewWriter") {
         header.push_str(include_str!("tabwriter.ll"));

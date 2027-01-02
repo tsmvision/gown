@@ -373,7 +373,7 @@ impl Table {
                     standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
                 }
                 "compress/flate" => {
-                    self.flate_signatures();
+                    self.flate_signatures(Framing::Raw);
                     standard_source!(
                         "compress/flate/inflate.gown",
                         "compress/flate/huffman.gown",
@@ -381,6 +381,14 @@ impl Table {
                         "compress/flate/deflate.gown",
                         "compress/flate/huffman_code.gown",
                         "compress/flate/huffman_bit_writer.gown"
+                    )
+                }
+                "compress/zlib" => {
+                    self.flate_signatures(Framing::Zlib);
+                    standard_source!(
+                        "compress/zlib/reader.gown",
+                        "compress/zlib/writer.gown",
+                        "hash/adler32/update.gown"
                     )
                 }
                 "compress/lzw" => {
@@ -567,7 +575,10 @@ impl Table {
                     },
                 );
             }
-            if matches!(package, "path" | "filepath" | "strconv" | "bufio" | "csv") {
+            if matches!(
+                package,
+                "path" | "filepath" | "strconv" | "bufio" | "csv" | "zlib"
+            ) {
                 package_scope
                     .packages
                     .insert(package.into(), package.into());
@@ -672,6 +683,7 @@ impl Table {
                     | "encoding/binary"
                     | "compress/flate"
                     | "compress/lzw"
+                    | "compress/zlib"
                     | "text/tabwriter"
             ) {
                 for (name, constant) in &package_scope.constants {

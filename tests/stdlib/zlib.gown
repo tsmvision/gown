@@ -1,0 +1,73 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/zlib/reader_test.go and writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/zlib"
+	"encoding/binary"
+	"io"
+	"os"
+)
+
+func check(dict, wire, want &[]byte) bool {
+	r := bytes.NewReader(wire)
+	z, problem := zlib.NewReaderDict(&mut r, dict)
+	if problem != nil { return false }
+	out, err := io.ReadAll(&mut z)
+	return err == nil && z.Close() == nil && r.Len() == 0 && bytes.Equal(want, out)
+}
+
+func finish(w &mut zlib.Writer, level int, src &[]byte) bool {
+	pos := len(src)/3
+	n, first := w.Write(src[:pos])
+	if n != pos || first != nil { return false }
+	if level%2 == 0 && w.Flush() != nil { return false }
+	k, second := w.Write(src[pos:])
+	return k == len(src)-pos && second == nil && w.Close() == nil
+}
+
+func encode(results &mut bytes.Buffer, level int, dict, src &[]byte) bool {
+	var b bytes.Buffer
+	if len(dict) == 0 {
+		w, err := zlib.NewWriterLevel(&mut b, level)
+		if err != nil || !finish(&mut w, level, src) { return false }
+	} else {
+		w, err := zlib.NewWriterLevelDict(&mut b, level, dict)
+		if err != nil || !finish(&mut w, level, src) { return false }
+	}
+	size := make([]byte, 4)
+	binary.LittleEndian.PutUint32(&mut size, uint32(b.Len()))
+	results.Write(size)
+	results.Write(b.Bytes())
+	return true
+}
+
+func main() {
+	data, err := os.ReadFile("target/stdlib-research/zlib/vectors.bin")
+	if err != nil { println("read failure"); return }
+	at := 0
+	count := 0
+	var results bytes.Buffer
+	for at < len(data) {
+		dn := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		dict := data[at:at+dn]
+		at += dn
+		wn := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		wire := data[at:at+wn]
+		at += wn
+		n := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		want := data[at:at+n]
+		at += n
+		if !check(dict, wire, want) { println("reader failed"); println(count); return }
+		if !encode(&mut results, count/66-2, dict, want) { println("case failed"); println(count); return }
+		count++
+	}
+	if os.WriteFile("target/stdlib-research/zlib/result.bin", results.Bytes(), 384) != nil { println("output error"); return }
+	println(count)
+}

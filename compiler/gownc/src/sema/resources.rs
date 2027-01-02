@@ -298,34 +298,44 @@ impl Table {
         }
     }
 
-    pub(super) fn flate_signatures(&mut self) {
-        let writer = Ty::FlateWriter;
+    pub(super) fn flate_signatures(&mut self, framing: Framing) {
+        let writer = Ty::FlateWriter(framing);
+        let reader = Ty::FlateReader(framing);
         let sink = (Mode::Unique, Ty::IO_WRITER);
+        let source = (Mode::Unique, Ty::READER);
         let level = (Mode::Value, Ty::INT);
         let dict = (Mode::Shared, Ty::Buffer(Element::Byte));
-        self.types.insert("flate.Writer".into(), writer);
-        self.register("flate.NewWriter", &[sink, level], &[writer, Ty::Error]);
-        self.register(
-            "flate.NewWriterDict",
-            &[sink, level, dict],
-            &[writer, Ty::Error],
+        self.types.insert(framing.writer().into(), writer);
+        let pair = &[writer, Ty::Error];
+        match framing {
+            Framing::Raw => {
+                self.register("flate.NewWriter", &[sink, level], pair);
+                self.register("flate.NewWriterDict", &[sink, level, dict], pair);
+                self.register("flate.NewReader", &[source], &[reader]);
+                self.register("flate.NewReaderDict", &[source, dict], &[reader]);
+            }
+            Framing::Zlib => {
+                self.register("zlib.NewWriter", &[sink], &[writer]);
+                self.register("zlib.NewWriterLevel", &[sink, level], pair);
+                self.register("zlib.NewWriterLevelDict", &[sink, level, dict], pair);
+                self.register("zlib.NewReader", &[source], &[reader, Ty::Error]);
+                self.register("zlib.NewReaderDict", &[source, dict], &[reader, Ty::Error]);
+            }
+        }
+        self.functions.insert(
+            format!("{}.Write", framing.writer()),
+            write_signature(writer),
         );
-        self.functions
-            .insert("flate.Writer.Write".into(), write_signature(writer));
         for op in ["Flush", "Close"] {
             self.register(
-                &format!("flate.Writer.{op}"),
+                &format!("{}.{op}", framing.writer()),
                 &[(Mode::Unique, writer)],
                 &[Ty::Error],
             );
         }
-        let ty = Ty::FlateReader;
-        let source = (Mode::Unique, Ty::READER);
-        self.register("flate.NewReader", &[source], &[ty]);
-        self.register("flate.NewReaderDict", &[source, dict], &[ty]);
         for op in ["Read", "Close"] {
             self.functions
-                .insert(format!("flate.decompressor.{op}"), io_method(ty, op));
+                .insert(format!("{}.{op}", framing.reader()), io_method(reader, op));
         }
     }
 

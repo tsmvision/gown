@@ -7,7 +7,7 @@ pub(super) enum CallResult {
     Header(Place, Temp),
     Value(Operand, Ty),
     Many(Vec<(Temp, Ty)>),
-    // A borrowed reader window or writer can travel with status results.
+    // A borrowed reader window or stream can travel with status results.
     // Keep its origin until the caller binds or discards each result.
     BorrowedMany {
         source: Place,
@@ -46,7 +46,7 @@ impl CallResult {
                 | Ty::NopReader(_)
                 | Ty::CodecReader(_)
                 | Ty::BufferedReader
-                | Ty::FlateReader
+                | Ty::FlateReader(_)
                 | Ty::CsvReader
                 | Ty::SectionReader
                 | Ty::MultiReader,

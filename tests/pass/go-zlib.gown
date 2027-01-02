@@ -1,0 +1,199 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/zlib/reader_test.go and writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+	"compress/zlib"
+	"encoding/hex"
+	"errors"
+	"hash/adler32"
+	"io"
+)
+
+func vector(src, preset, want &string, target error, atHeader bool, rest int) {
+	wire, bad := hex.DecodeString(src)
+	dict, problem := hex.DecodeString(preset)
+	expect, failure := hex.DecodeString(want)
+	if bad != nil || problem != nil || failure != nil { println("fixture"); return }
+	r := bytes.NewReader(wire)
+	z, err := zlib.NewReaderDict(&mut r, dict)
+	if atHeader {
+		if err == nil || !errors.Is(err, target) || !errors.Is(z.Close(), target) { println("header"); println(src) }
+		return
+	}
+	if err != nil { println("early"); println(src); return }
+	for i := 0; i < len(dict); i++ { dict[i] = 0 }
+	out, status := io.ReadAll(&mut z)
+	if !bytes.Equal(out, expect) { println("bytes"); println(src); println(len(out)) }
+	buf := make([]byte, 1)
+	n, again := z.Read(&mut buf)
+	if n != 0 { println("extra data") }
+	if target == nil {
+		if status != nil || !errors.Is(again, io.EOF) || z.Close() != nil { println("eof"); println(src) }
+	} else if !errors.Is(status, target) || !errors.Is(again, target) || !errors.Is(z.Close(), target) {
+		println("status")
+		println(src)
+	}
+	if r.Len() != rest { println("remaining"); println(src) }
+}
+
+func vectors() {
+	// truncated empty
+	vector("", "", "", io.ErrUnexpectedEOF, true, 0)
+	// truncated dict
+	vector("78bb", "00", "", io.ErrUnexpectedEOF, true, 0)
+	// truncated checksum
+	vector("78bb00010001ca48cdc9c9d75128cf2fca4901040000ffff", "00", "68656c6c6f2c20776f726c64", io.ErrUnexpectedEOF, false, 0)
+	// empty
+	vector("789c030000000001", "", "", nil, false, 0)
+	// goodbye
+	vector("789c4bcfcf4f49aa4cd55128cf2fca49010028a5055e", "", "676f6f646279652c20776f726c64", nil, false, 0)
+	// bad header (CINFO)
+	vector("8898030000000001", "", "", zlib.ErrHeader, true, 0)
+	// bad header (FCHECK)
+	vector("789f030000000001", "", "", zlib.ErrHeader, true, 0)
+	// bad checksum
+	vector("789c0300000000ff", "", "", zlib.ErrChecksum, false, 0)
+	// not enough data
+	vector("789c03000000", "", "", io.ErrUnexpectedEOF, false, 0)
+	// excess data is silently ignored
+	vector("789c030000000001789cff", "", "", nil, false, 3)
+	// dictionary
+	vector("78bb1c320427f300b175201c452e0024120474", "48656c6c6f20576f726c640a", "48656c6c6f2c20576f726c64210a", nil, false, 0)
+	// wrong dictionary
+	vector("78bb1c320427f300b175201c452e0024120474", "48656c6c", "", zlib.ErrDictionary, true, 0)
+	// truncated zlib stream amid raw-block
+	vector("789c000c00f3ff68656c6c6f", "", "68656c6c6f", io.ErrUnexpectedEOF, false, 0)
+	// truncated zlib stream amid fixed-block
+	vector("789cf248cd", "", "4865", io.ErrUnexpectedEOF, false, 0)
+	// Invalid compression method with a valid header check.
+	vector("7918", "", "", zlib.ErrHeader, true, 0)
+}
+
+func writeParts(w &mut zlib.Writer, p &[]byte) {
+	n, err := w.Write(p[:1])
+	if n != 1 || err != nil || w.Flush() != nil { println("flush") }
+	k, problem := w.Write(p[1:])
+	if k != len(p)-1 || problem != nil || w.Close() != nil { println("close") }
+	if w.Close() != nil || w.Flush() == nil { println("closed") }
+	count, late := w.Write(p)
+	if late == nil || count != 0 { println("late") }
+}
+
+func roundTrip(level int) {
+	var dst bytes.Buffer
+	input := make([]byte, 8200)
+	for i := 0; i < len(input); i++ { input[i] = i%127 }
+	w, err := zlib.NewWriterLevel(&mut dst, level)
+	if err != nil { println("level"); return }
+	writeParts(&mut w, input)
+	// Ignore a supplied dictionary when the wire format omits its ID.
+	r, problem := zlib.NewReaderDict(&mut dst, input)
+	if problem != nil { println("reader"); return }
+	all, status := io.ReadAll(&mut r)
+	if status != nil || r.Close() != nil || !bytes.Equal(input, all) || dst.Len() != 0 { println("round trip") }
+}
+
+func deferred(dst &mut bytes.Buffer, p &[]byte) {
+	w := zlib.NewWriter(dst)
+	defer w.Close()
+	n, err := w.Write(p)
+	if n != len(p) || err != nil { println("write") }
+}
+
+func consume(r &mut io.ReadCloser, input &[]byte) {
+	buf := make([]byte, 1)
+	for i := 0; i < len(input); i++ {
+		n, err := r.Read(&mut buf)
+		if n != 1 || err != nil || buf[0] != input[i] { println("byte"); return }
+	}
+	data, err := io.ReadAll(r)
+	if err != nil || len(data) != 0 || r.Close() != nil { println("end") }
+}
+
+func defaults() {
+	var dst bytes.Buffer
+	input := []byte{97,98,99}
+	deferred(&mut dst, input)
+	r, err := zlib.NewReader(&mut dst)
+	if err != nil { println("default"); return }
+	consume(&mut r, input)
+	// An empty writer emits a complete header, end marker and checksum.
+	empty := zlib.NewWriter(&mut dst)
+	if empty.Close() != nil { println("empty close") }
+	expect := []byte{120,156,1,0,0,255,255,0,0,0,1}
+	if !bytes.Equal(dst.Bytes(), expect) { println("empty") }
+	dst.Reset()
+	dict := make([]byte, 36000)
+	for i := 0; i < len(dict); i++ { dict[i] = i%251 }
+	original := bytes.Clone(dict)
+	w, problem := zlib.NewWriterLevelDict(&mut dst, zlib.BestCompression, dict)
+	if problem != nil { println("dict init"); return }
+	for i := 0; i < len(dict); i++ { dict[i] = 0 }
+	writeParts(&mut w, original[len(original)-128:])
+	if dst.Len() > 40 { println("size") }
+	z, fail := zlib.NewReaderDict(&mut dst, original)
+	if fail != nil { println("dict header"); return }
+	out, status := io.ReadAll(&mut z)
+	if status != nil || !bytes.Equal(out, original[len(original)-128:]) { println("dict body") }
+	if adler32.Checksum(out) != adler32.Checksum(original[len(original)-128:]) { println("checksum") }
+}
+
+type Fault struct {
+	stop int
+	calls int
+}
+
+func (f &mut Fault) Write(p &[]byte) (int, error) {
+	f.calls++
+	if f.calls == f.stop {
+		if f.stop == 1 { return 0, nil }
+		return 0, io.ErrShortBuffer
+	}
+	return len(p), nil
+}
+
+func fault(stop int, target error) {
+	var dst Fault
+	dst.stop = stop
+	w := zlib.NewWriter(&mut dst)
+	if !errors.Is(w.Close(), target) || !errors.Is(w.Flush(), target) || !errors.Is(w.Close(), target) { println("fault") }
+	if dst.calls != stop { println("retry") }
+}
+
+func errorsAndDrops() {
+	var b bytes.Buffer
+	_, bad := zlib.NewWriterLevel(&mut b, -3)
+	if bad == nil { println("low") }
+	w, err := zlib.NewWriterLevel(&mut b, 10)
+	if err == nil || w.Close() == nil || b.Len() != 0 { println("high") }
+	_, problem := zlib.NewWriterLevel(&mut b, zlib.DefaultCompression)
+	if problem != nil { println("discard") }
+	zlib.NewWriter(&mut b)
+	zlib.NewReader(&mut b)
+	_, failed := zlib.NewReader(&mut b)
+	if !errors.Is(failed, io.ErrUnexpectedEOF) { println("short header") }
+	b.Reset()
+	data := []byte{120,156,7}
+	b.Write(data)
+	r, status := zlib.NewReader(&mut b)
+	if status != nil { println("unexpected header"); return }
+	_, corrupt := io.ReadAll(&mut r)
+	var input flate.CorruptInputError
+	if !errors.As(corrupt, &mut input) || int(input) != 1 { println("nested") }
+}
+
+func main() {
+	vectors()
+	for level := zlib.HuffmanOnly; level <= zlib.BestCompression; level++ { roundTrip(level) }
+	defaults()
+	fault(1, io.ErrShortWrite)
+	fault(2, io.ErrShortBuffer)
+	fault(3, io.ErrShortBuffer)
+	errorsAndDrops()
+	println("ok")
+}

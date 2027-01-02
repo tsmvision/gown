@@ -1,0 +1,78 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/zlib/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	NoCompression = 0
+	BestSpeed = 1
+	BestCompression = 9
+	DefaultCompression = -1
+	HuffmanOnly = -2
+)
+
+// The header is pending while positive. Zero denotes an open stream,
+// and -1 means the final checksum has already been emitted.
+func initWriter(level int, dict &[]byte, haveDict int) ([]int, []byte, error) {
+	s, data, err := flate.initWriter(level, dict)
+	if err != nil { return s, data, errors.New("zlib: invalid compression level") }
+	flag := 0
+	if level >= 2 && level <= 5 { flag = 64 }
+	if level == 6 || level == DefaultCompression { flag = 128 }
+	if level >= 7 { flag = 192 }
+	if haveDict != 0 {
+		flag |= 32
+		s[dictionary] = int(update(1, dict))
+	}
+	s[digest] = 1
+	s[header] = flag+31-(30720+flag)%31
+	return s, data, nil
+}
+
+func send(dst &mut io.Writer, buf &[]byte) error {
+	n, err := dst.Write(buf)
+	if err != nil { return err }
+	if n != len(buf) { return io.ErrShortWrite }
+	return nil
+}
+
+func writeHeader(dst &mut io.Writer, s &mut []int, scratch &mut []byte) error {
+	flag := s[header]
+	if flag == 0 { return nil }
+	if flag < 0 { return errors.New("zlib: closed writer") }
+	scratch[0] = 120
+	scratch[1] = flag
+	s[header] = 0
+	err := send(dst, scratch[:2])
+	if err != nil || (flag&32) == 0 { return err }
+	binary.BigEndian.PutUint32(scratch, uint32(s[dictionary]))
+	return send(dst, scratch[:4])
+}
+
+func write(dst &mut io.Writer, s &mut []int, data &mut []byte, status &mut error, src &[]byte) (int, error) {
+	if *status != nil { return 0, *status }
+	if s[header] < 0 { return 0, errors.New("zlib: closed writer") }
+	i := len(data)-4
+	*status = writeHeader(dst, s, &mut data[i:])
+	if *status != nil { return 0, *status }
+	n, problem := flate.write(dst, s, data, status, src)
+	if problem == nil { s[digest] = int(update(uint32(s[digest]), src)) }
+	return n, problem
+}
+
+func finish(dst &mut io.Writer, s &mut []int, data &mut []byte, status &mut error, last int) error {
+	if *status != nil { return *status }
+	if s[header] < 0 {
+		if last != 0 { return nil }
+		return errors.New("zlib: closed writer")
+	}
+	i := len(data)-4
+	*status = writeHeader(dst, s, &mut data[i:])
+	if *status != nil { return *status }
+	err := flate.finish(dst, s, data, status, last)
+	if err != nil || last == 0 { return err }
+	binary.BigEndian.PutUint32(&mut data[i:], uint32(s[digest]))
+	s[header] = -1
+	*status = send(dst, data[i:])
+	return *status
+}

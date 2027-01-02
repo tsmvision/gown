@@ -64,6 +64,10 @@ pub(crate) const PACKAGE_ERRORS: &[(&str, &str, &str)] = &[
     ),
     ("csv", "ErrFieldCount", "wrong number of fields"),
     ("csv", "ErrTrailingComma", "extra delimiter at end of line"),
+    // go1.27.5 src/compress/zlib/reader.go.
+    ("zlib", "ErrChecksum", "zlib: invalid checksum"),
+    ("zlib", "ErrDictionary", "zlib: invalid dictionary"),
+    ("zlib", "ErrHeader", "zlib: invalid header"),
 ];
 pub(crate) type Label = usize;
 

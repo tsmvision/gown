@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Zlib framing and storage
+
+[Zlib](language.md#reading-and-writing-zlib-streams) adds a running Adler-32 value to each DEFLATE state. The writer also records a pending header and optional dictionary ID. The digest starts at one and covers the uncompressed data. The reader checks the compression method, window size, header check and any dictionary ID before allocating the DEFLATE history. Input errors survive a simultaneous final DEFLATE byte. Once inflation ends, the reader reuses the window for the big-endian trailer. Further reads return the terminal status without touching subsequent bytes.
+
+Construction borrows the endpoint until the stream's last use. A discarded or failed stream releases its own storage. Dictionary loans end during construction. Closing a reader early leaves the trailer unchecked. Successful writer Close emits a single trailer. Dropping the writer only releases its workspace.
+
 ## DEFLATE writer storage
 
 [Raw DEFLATE writers](language.md#writing-raw-deflate-streams) use the compressed stream layout with an exclusive sink reference, an integer workspace, a byte workspace and a retained error. The integer workspace grows with the level's needs. Stored blocks skip the token and match tables. The Huffman-only mode skips the hash chains. The byte workspace separates a 32 KiB history, a block of up to 65,535 input bytes and output space for the block and framing. A preset dictionary contributes at most one history window. Valid construction finishes copying it before returning.

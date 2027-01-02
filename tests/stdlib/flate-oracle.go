@@ -1,6 +1,7 @@
 // Copyright 2009 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license.
-// Adapted from go1.27.5 src/compress/flate/deflate_test.go and reader_test.go.
+// Adapted from go1.27.5 src/compress/flate/deflate_test.go and reader_test.go
+// and src/compress/zlib/writer_test.go.
 // See src/slices/LICENSE and PATENTS.
 
 //go:build ignore
@@ -11,6 +12,7 @@ package main
 import (
 	"bytes"
 	"compress/flate"
+	"compress/zlib"
 	"encoding/binary"
 	"io"
 	"os"
@@ -29,6 +31,21 @@ func emit(p []byte) {
 	if n != len(p) {
 		panic(io.ErrShortWrite)
 	}
+}
+
+type compressor interface {
+	io.WriteCloser
+	Flush() error
+}
+
+func newWriter(dst io.Writer, level int, dict []byte) (compressor, error) {
+	if len(os.Args) == 1 {
+		return flate.NewWriterDict(dst, level, dict)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "zlib" {
+		return zlib.NewWriterLevelDict(dst, level, dict)
+	}
+	panic("expected no argument or zlib")
 }
 
 func main() {
@@ -51,7 +68,7 @@ func main() {
 						}
 					}
 					var wire bytes.Buffer
-					w, err := flate.NewWriterDict(&wire, level, dict)
+					w, err := newWriter(&wire, level, dict)
 					must(err)
 					_, err = w.Write(p[:n/3])
 					must(err)

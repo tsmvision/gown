@@ -1,0 +1,14 @@
+package main
+
+import (
+	"bytes"
+	"compress/zlib"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	view := b.Bytes()
+	r, _ := zlib.NewReaderDict(&mut b, view)
+	r.Close()
+}

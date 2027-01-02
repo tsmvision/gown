@@ -72,6 +72,37 @@ impl Span {
 }
 type Result<T> = std::result::Result<T, Diagnostic>;
 
+// Framed streams share the checked DEFLATE workspace and loan rules.
+// Each framing still has its own nominal reader and writer methods.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Framing {
+    Raw,
+    Zlib,
+}
+
+impl Framing {
+    pub(crate) fn package(self) -> &'static str {
+        match self {
+            Self::Raw => "flate",
+            Self::Zlib => "zlib",
+        }
+    }
+
+    fn reader(self) -> &'static str {
+        match self {
+            Self::Raw => "flate.decompressor",
+            Self::Zlib => "zlib.reader",
+        }
+    }
+
+    fn writer(self) -> &'static str {
+        match self {
+            Self::Raw => "flate.Writer",
+            Self::Zlib => "zlib.Writer",
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ty {
     Number(Integer),
@@ -96,8 +127,8 @@ pub(crate) enum Ty {
     TabWriter,
     LzwWriter,
     LzwReader,
-    FlateReader,
-    FlateWriter,
+    FlateReader(Framing),
+    FlateWriter(Framing),
     GobEncoder,
     GobDecoder,
     HexDumper,
@@ -452,8 +483,8 @@ impl Ty {
                 | Self::TabWriter
                 | Self::LzwWriter
                 | Self::LzwReader
-                | Self::FlateReader
-                | Self::FlateWriter
+                | Self::FlateReader(_)
+                | Self::FlateWriter(_)
                 | Self::Mux
                 | Self::Server
                 | Self::Row
