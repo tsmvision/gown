@@ -10,6 +10,7 @@ mod maps;
 mod owners;
 mod tasks;
 mod unicode;
+mod zoneinfo;
 use crate::mir::*;
 use crate::{Element, Framing, Integer, Linkage, Mode, Op, Options, RecordLayout, Target, Ty};
 use bool_abi::BoolAbi;
@@ -1475,6 +1476,9 @@ done:
         header.push_str(&include_str!("net.ll").replace("HOST_PAUSE", pause));
     }
     let mut text_seq = 0;
+    if calls("time.tzByte") || calls("time.tzLength") {
+        zoneinfo::emit(&mut header, fs, &mut text_seq);
+    }
     for &(package, field, message) in crate::mir::PACKAGE_ERRORS {
         let name = format!("internal.{package}.{field}");
         if calls(&name) {

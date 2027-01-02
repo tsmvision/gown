@@ -50,15 +50,15 @@ func Date(year, month, day, hour, minute, second, ns int, loc Location) Time {
 	h0, min := norm(hour, m0, 60)
 	d, h := norm(day, h0, 24)
 	offset, zone := locationParts(loc)
-	if zone != -1 { return calendar(y, m+1, d, h, min, s, n, offset, zone) }
+	if zone != -1 && zone >= -2 { return calendar(y, m+1, d, h, min, s, n, offset, zone) }
 
 	// Start with the civil fields interpreted in UTC. Check the candidate
 	// offset again at the adjusted instant in case of a zone transition.
 	wall := calendar(y, m+1, d, h, min, s, n, 0, 0)
 	unix := TimeUnix(wall)
-	guess, _ := localZone(unix)
-	east, _ := localZone(unix-guess)
-	return compose(unix+unixToInternal-east, n, 0, -1, 0, 0)
+	guess, _ := ruleZone(unix, zone)
+	east, _ := ruleZone(unix-guess, zone)
+	return compose(unix+unixToInternal-east, n, 0, zone, 0, 0)
 }
 
 func TimeAddDate(t &Time, years, months, days int) Time {

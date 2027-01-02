@@ -1,0 +1,10 @@
+package main
+
+import "time"
+
+func main() {
+	name := "Asia/Seoul"
+	v := &mut name
+	loc, err := time.LoadLocation(name)
+	println(len(v))
+}

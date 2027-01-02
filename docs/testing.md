@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Named location checks
+
+Run the [all-zone comparison](standard-library.md#reproduce-the-named-location-comparison) and the local zone and parsing regressions. The [compiler tests](../compiler/gownc/tests/locationdata.rs) check one archive per program using LoadLocation and no archive for ordinary time queries. Eight rejections check input, arity, results, private access and aliasing. The [native fixture](../tests/pass/go-locationdata.gown) uses six allocations, six releases and eight resizes. The mirror check in [the inventory script](../scripts/stdlib_inventory.py) verifies both copied files against the pinned tree.
+
 ## Daylight saving checks
 
 Run [the comparison across eight time zones](standard-library.md#reproduce-the-daylight-saving-comparison). The [desktop driver](../tests/data/time/zones.gown) prints offsets, names and flags immediately before and at both Pacific transitions. The Windows job supplies a recurring rule and a fixed zone. Unix jobs use TZ. The [public fixture](../tests/pass/go-daylight.gown) needs zero allocations. The [compiler checks](../compiler/gownc/tests/daylight.rs) cover aliasing, profiles and five rejected cases including a conflicting loan.

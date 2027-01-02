@@ -45,8 +45,8 @@ func calendar(year, month, day, hour, minute, second, ns, offset, zone int) Time
 // offset so the addition cannot overflow on either side of midnight.
 func civil(t &Time) (int, int) {
 	sec, _, offset, zone, _, _ := parts(t)
-	if zone == -1 {
-		localOffset, _ := localZone(sec - unixToInternal)
+	if zone == -1 || zone < -2 {
+		localOffset, _ := ruleZone(sec - unixToInternal, zone)
 		offset = localOffset
 	}
 	d := sec / 86400

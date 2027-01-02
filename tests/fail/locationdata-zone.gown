@@ -1,0 +1,8 @@
+package main
+
+import "time"
+
+func main() {
+	name := "Asia/Seoul"
+	time.lookupZone(-3, 0)
+}

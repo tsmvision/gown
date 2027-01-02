@@ -65,6 +65,7 @@ func main() {
 	ticker.Reset(2)
 	timer.Stop()
 	ticker.Stop()
+	time.LoadLocation("Asia/Seoul")
 	time.FixedZone("NPT", 20700)
 	time.Parse(time.DateOnly, "2024-02-29")
 	time.ParseInLocation(time.DateOnly, "2024-02-29", loc)

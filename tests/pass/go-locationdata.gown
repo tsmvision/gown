@@ -1,0 +1,42 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/zoneinfo_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import "time"
+
+func reject(name &string) {
+	z, err := time.LoadLocation(name)
+	if err == nil || z != time.UTC { println("invalid location") }
+}
+
+func main() {
+	utc, a := time.LoadLocation("")
+	also, b := time.LoadLocation("UTC")
+	local, c := time.LoadLocation("Local")
+	if a != nil || b != nil || c != nil || utc != time.UTC || also != time.UTC || local != time.Local { println("special") }
+	reject("../UTC")
+	reject("/etc/localtime")
+	reject("\\server")
+	reject("Europe/Unknown")
+	reject("asia/seoul")
+	name := "America/New_York"
+	ny, bad := time.LoadLocation(name)
+	if bad != nil { println(bad); return }
+	name = ""
+	if ny.String() != "America/New_York" { println("name") }
+	before := time.Date(2024, time.March, 9, 12, 0, 0, 0, ny)
+	after := before.AddDate(0, 0, 1)
+	if before.IsDST() || !after.IsDST() || after.Sub(before) != 23*time.Hour { println("transition") }
+	if after.Hour() != 12 || after.Location() != ny || after.Format(time.RFC3339) != "2024-03-10T12:00:00-04:00" { println("date") }
+	seoul, err := time.LoadLocation("Asia/Seoul")
+	if err != nil { println(err); return }
+	then := after.In(seoul)
+	if !then.Equal(after) || then.Hour() != 1 || then.Day() != 11 { println("conversion") }
+	t, issue := time.ParseInLocation("2006-01-02 15:04 MST", "2024-03-10 12:00 EDT", ny)
+	if issue != nil || !t.Equal(after) || t.Location() != ny { println("parse zone") }
+	u, problem := time.ParseInLocation(time.RFC3339, "2024-03-10T12:00:00-04:00", ny)
+	if problem != nil || !u.Equal(t) || u.Location() != ny { println("parse offset") }
+	println("ok")
+}

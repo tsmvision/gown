@@ -54,6 +54,10 @@ func localZone(unix int) (int, int) {
 // See src/slices/LICENSE and PATENTS.
 func TimeIsDST(t &Time) bool {
 	sec, _, _, zone, _, _ := parts(t)
+	if zone < -2 {
+		_, _, dst, _, _ := lookupZone(zone, sec-unixToInternal)
+		return dst
+	}
 	if zone != -1 { return false }
 	_, _, active := localZoneInfo(sec-unixToInternal)
 	return active
@@ -61,12 +65,13 @@ func TimeIsDST(t &Time) bool {
 
 func zoneInfo(t &Time) (int, int) {
 	sec, _, offset, zone, _, _ := parts(t)
-	if zone == -1 { return localZone(sec - unixToInternal) }
+	if zone == -1 || zone < -2 { return ruleZone(sec - unixToInternal, zone) }
 	return offset, zone
 }
 
 func zoneText(zone int) string {
 	if zone == 0 { return "UTC" }
+	if zone < -2 { return zoneEntryName(zone) }
 	var out []byte
 	for zone > 0 {
 		out = append(out, zone & 255)

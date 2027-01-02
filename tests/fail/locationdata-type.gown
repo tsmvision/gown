@@ -1,0 +1,9 @@
+package main
+
+import "time"
+
+func main() {
+	name := "Asia/Seoul"
+	loc, err := time.LoadLocation(name)
+	var stamp time.Time = loc
+}

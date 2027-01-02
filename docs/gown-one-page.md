@@ -4117,6 +4117,26 @@ The `time` package exports 19 layout strings, including `Layout`, `DateTime`, `D
 
 Workers can share a context or cancellation handle. Cancellation leaves ownership with the worker. A subsequent use of a transferred buffer fails with `E204`. Sending to or closing a receive-only signal fails with `E102`. When cancellation and a send are both ready, either case may win. Wait for an explicit result when completion matters.
 
+### Loading a named time zone
+
+`time.LoadLocation(name)` borrows a string and returns a location and an error. Use an exact IANA name such as `America/New_York` or `Asia/Seoul`. `""` and `"UTC"` select UTC. `"Local"` selects host rules. Unknown names, absolute paths and names containing `..` return a zero location and a non-nil error.
+
+```gown
+package main
+
+import "time"
+
+func main() {
+    ny, err := time.LoadLocation("America/New_York")
+    if err != nil { println(err); return }
+    before := time.Date(2024, time.March, 9, 12, 0, 0, 0, ny)
+    after := before.AddDate(0, 0, 1)
+    println(time.FormatDuration(after.Sub(before)))
+}
+```
+
+This prints `23h0m0s`. Noon stays at noon when the clocks advance. The compiler embeds the zone archive from go1.27.5 when a program calls the loader. Named lookups use that archive on all hosts and never download data. They ignore ZONEINFO and host search directories. `loc.String()` returns the location name. `stamp.Zone()` returns the abbreviation and offset at the instant.
+
 ### Checking daylight saving time
 
 `stamp.IsDST()` reports whether the location observes daylight saving time at that instant. UTC and fixed offsets always return false. A name such as PDT on a fixed zone does not supply transition rules.

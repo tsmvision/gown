@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Named location lookup
+
+[The archive loader](../src/time/zoneinfo.gown) recognizes the stored ZIP entries in the pinned Go archive. A location uses a negative key below the reserved Local and anonymous offset values. The key identifies a local ZIP header in read-only storage. No pointer, file handle or loan survives lookup. A copied timestamp retains this key. Converting an instant to a different zone and adding calendar components resolve the requested rules separately.
+
+Use the large timestamp block of TZif versions 2 and 3. Find the latest transition at or before the requested second by binary search. Handle instants before the first transition with the first eligible standard zone. [The POSIX footer reader](../src/time/tzset.gown) covers all recurring rules in this archive, including reversed seasons, non-hour offsets and transition times outside the nominal day. The loader reads the pinned archive exclusively. An invalid name returns UTC and an error.
+
 ## Daylight saving flag
 
 [Local lookup](../src/time/zone.gown) returns offset, abbreviation and daylight status together. The eighth word from [the Unix adapter](../compiler/gownc/src/llvm/clock-posix.ll) holds the signed tm_isdst from the same localtime_r result. Only positive values indicate daylight saving time. [Windows](../compiler/gownc/src/llvm/clock-windows.ll) leaves this word zero and supplies recurring transition rules. Use the daylight interval for the requested timestamp, even if the machine currently observes standard time. UTC, fixed zones and failed host lookups report false.

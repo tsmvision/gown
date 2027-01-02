@@ -214,6 +214,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-timecalc.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-parseerror.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-daylight.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-locationdata.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -485,6 +486,10 @@ def verify():
         "src/image/gif/animation.gown",
         "src/image/gif/writer.gown",
         "src/image/gif/encode.gown",
+        "src/time/tzdata/zoneinfo.zip",
+        "src/time/tzdata/README",
+        "src/time/zoneinfo.gown",
+        "src/time/tzset.gown",
         "src/time/tick.gown",
         "src/time/date.gown",
         "src/time/binary.gown",

@@ -39,6 +39,12 @@ def source_ids(mirror, packages):
     ref = "refs/tags/" + TAG if git("rev-parse", "--is-bare-repository") == "true" else "HEAD"
     require(git("rev-parse", ref + "^{commit}") == COMMIT and git("rev-parse", ref + "^{tree}") == TREE,
             "wrong Go source revision")
+    # The compiler embeds the pinned, uncompressed IANA archive. Compare
+    # the exact Git blob, including the local ZIP headers used by Gown.
+    for name in ("zoneinfo.zip", "README"):
+        expected = git("rev-parse", COMMIT + ":lib/time/" + name)
+        actual = git("hash-object", "--no-filters", ROOT / "src/time/tzdata" / name)
+        require(expected == actual, f"lib/time/{name} differs from {TAG}")
     entries = git("ls-tree", "-r", "-t", COMMIT, "--", "src").splitlines()
     ids = {entry.split("\t", 1)[1]: entry.split("\t", 1)[0].split()[2] for entry in entries}
     paths = {"src/" + pkg for pkg in packages} | {"src/go.mod", "src/go.sum"}

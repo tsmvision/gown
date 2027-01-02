@@ -133,7 +133,7 @@ func namedZone(value &string, at int) (int, int, int) {
 // the same civil time into two intervals or skip it altogether. Host
 // queries expose individual instants, so also try the neighboring day
 // and the other season before falling back to an unknown abbreviation.
-func lookupName(unix, zone int) (int, bool) {
+func lookupName(unix, zone, key int) (int, bool) {
 	fallback := 0
 	found := false
 	for i := 0; i < 7; i++ {
@@ -146,9 +146,9 @@ func lookupName(unix, zone int) (int, bool) {
 		case 5: delta = -183*86400
 		case 6: delta = 183*86400
 		}
-		offset, name := localZone(unix+delta)
+		offset, name := ruleZone(unix+delta, key)
 		if name == zone {
-			east, actual := localZone(unix-offset)
+			east, actual := ruleZone(unix-offset, key)
 			if actual == zone { return east, true }
 			if !found { fallback = offset; found = true }
 		}
@@ -165,8 +165,8 @@ func finishTime(t Time, offset, zone int, numeric bool, local Location) Time {
 	if numeric {
 		east := base
 		name := label
-		if label == -1 {
-			actual, abbr := localZone(unix-offset)
+		if label == -1 || label < -2 {
+			actual, abbr := ruleZone(unix-offset, label)
 			east = actual
 			name = abbr
 		}
@@ -176,9 +176,9 @@ func finishTime(t Time, offset, zone int, numeric bool, local Location) Time {
 		if zone == 0 { zone = -2 }
 		return compose(sec-offset, ns, offset, zone, 0, 0)
 	}
-	if label == -1 {
-		east, ok := lookupName(unix, zone)
-		if ok { return compose(sec-east, ns, 0, -1, 0, 0) }
+	if label == -1 || label < -2 {
+		east, ok := lookupName(unix, zone, label)
+		if ok { return compose(sec-east, ns, 0, label, 0, 0) }
 	} else if label == zone {
 		return compose(sec-base, ns, base, label, 0, 0)
 	}

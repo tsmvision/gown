@@ -1,0 +1,134 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/time/zoneinfo.go and zoneinfo_read.go.
+// See src/slices/LICENSE and PATENTS.
+
+func ruleName(pos, stop int) (int, int) {
+	at := pos
+	quoted := at < stop && tzByte(at) == 60
+	if quoted { at++ }
+	n := 0
+	name := 0
+	for at < stop {
+		c := tzByte(at)
+		if quoted && c == 62 { return name, at+1 }
+		if !quoted && (c == 43 || c == 45 || c == 44 || c >= 48 && c <= 57) { break }
+		if n >= 7 { return 0, -1 }
+		name = name|(c<<(8*n))
+		n++
+		at++
+	}
+	if quoted || n < 3 { return 0, -1 }
+	return name, at
+}
+
+func ruleNumber(pos, stop, min, max int) (int, int) {
+	at := pos
+	n := 0
+	for at < stop {
+		c := tzByte(at)
+		if c < 48 || c > 57 { break }
+		n = n*10+c-48
+		if n > max { return 0, -1 }
+		at++
+	}
+	if at == pos || n < min { return 0, -1 }
+	return n, at
+}
+
+func ruleOffset(pos, stop int) (int, int) {
+	sign := 1
+	if pos < stop && (tzByte(pos) == 43 || tzByte(pos) == 45) {
+		if tzByte(pos) == 45 { sign = -1 }
+		pos++
+	}
+	h, end := ruleNumber(pos, stop, 0, 168)
+	if end < 0 { return 0, -1 }
+	offset := h*3600
+	for scale := 60; scale > 0 && end < stop && tzByte(end) == 58; scale = scale/60 {
+		n, after := ruleNumber(end+1, stop, 0, 59)
+		if after < 0 { return 0, -1 }
+		offset += n*scale
+		end = after
+	}
+	return sign*offset, end
+}
+
+// Parse the transition date and optional signed wall time. The fifth
+// weekday means the last occurrence of that weekday in the month.
+func ruleTime(pos, stop, year, east int) (int, int) {
+	if pos >= stop { return 0, -1 }
+	day := 0
+	if tzByte(pos) == 77 {
+		month, m := ruleNumber(pos+1, stop, 1, 12)
+		if m < 0 || m >= stop || tzByte(m) != 46 { return 0, -1 }
+		week, w := ruleNumber(m+1, stop, 1, 5)
+		if w < 0 || w >= stop || tzByte(w) != 46 { return 0, -1 }
+		weekday, d := ruleNumber(w+1, stop, 0, 6)
+		if d < 0 { return 0, -1 }
+		first := calendar(year, month, 1, 0, 0, 0, 0, 0, 0)
+		begin := daysBefore(year, month)
+		delta := (weekday-TimeWeekday(first)+7)%7+(week-1)*7
+		count := 31
+		if month != 12 { count = daysBefore(year, month+1)-begin }
+		if delta >= count { delta -= 7 }
+		day = begin+delta
+		pos = d
+	} else if tzByte(pos) == 74 {
+		d, after := ruleNumber(pos+1, stop, 1, 365)
+		if after < 0 { return 0, -1 }
+		day = d-1
+		if leap(year) && d >= 60 { day++ }
+		pos = after
+	} else {
+		d, after := ruleNumber(pos, stop, 0, 365)
+		if after < 0 { return 0, -1 }
+		day = d
+		pos = after
+	}
+	clock := 7200
+	if pos < stop && tzByte(pos) == 47 {
+		offset, end := ruleOffset(pos+1, stop)
+		if end < 0 { return 0, -1 }
+		clock = offset
+		pos = end
+	}
+	return day*86400+clock-east, pos
+}
+
+func extendZone(pos, stop, last, unix int) (int, int, bool, int, int, bool) {
+	standard, p := ruleName(pos, stop)
+	if p < 0 { return 0, 0, false, 0, 0, false }
+	west, after := ruleOffset(p, stop)
+	if after < 0 { return 0, 0, false, 0, 0, false }
+	base := -west
+	if after == stop || tzByte(after) == 44 { return base, standard, false, last, maxDuration, true }
+	daylight, q := ruleName(after, stop)
+	if q < 0 { return 0, 0, false, 0, 0, false }
+	east := base+3600
+	if q < stop && tzByte(q) != 44 {
+		shift, end := ruleOffset(q, stop)
+		if end < 0 { return 0, 0, false, 0, 0, false }
+		east = -shift
+		q = end
+	}
+	if q >= stop || tzByte(q) != 44 && tzByte(q) != 59 { return 0, 0, false, 0, 0, false }
+	utc := compose(unix+unixToInternal, 0, 0, 0, 0, 0)
+	year := TimeYear(utc)
+	delta := (TimeYearDay(utc)-1)*86400+unix%86400
+	start := unix-delta
+	end := start+365*86400
+	if leap(year) { end += 86400 }
+	summer, r := ruleTime(q+1, stop, year, base)
+	if r < 0 || r >= stop || tzByte(r) != 44 { return 0, 0, false, 0, 0, false }
+	winter, s := ruleTime(r+1, stop, year, east)
+	if s != stop { return 0, 0, false, 0, 0, false }
+	if winter < summer {
+		if delta < winter { return east, daylight, true, start, start+winter, true }
+		if delta < summer { return base, standard, false, start+winter, start+summer, true }
+		return east, daylight, true, start+summer, end, true
+	}
+	if delta < summer { return base, standard, false, start, start+summer, true }
+	if delta < winter { return east, daylight, true, start+summer, start+winter, true }
+	return base, standard, false, start+winter, end, true
+}

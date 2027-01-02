@@ -180,6 +180,8 @@ impl Table {
                         "time/binary.gown",
                         "time/text.gown",
                         "time/zone.gown",
+                        "time/zoneinfo.gown",
+                        "time/tzset.gown",
                         "time/layout.gown",
                         "time/parse.gown",
                         "time/fault.gown",
@@ -575,6 +577,8 @@ impl Table {
                     direction: crate::Direction::Receive,
                 });
                 package_scope.register("timerChannel", &[word; 2], &[ticks]);
+                package_scope.register("tzByte", &[word], &[Ty::INT]);
+                package_scope.register("tzLength", &[], &[Ty::INT]);
                 package_scope.register("hostZone", &[word], &[Ty::INT; 8]);
                 package_scope.register("nowInstant", &[], &[Ty::Instant]);
                 package_scope.register(
@@ -838,6 +842,8 @@ impl Table {
                 symbols.insert("buildLocation".into(), "time.buildLocation".into());
                 symbols.insert("locationParts".into(), "time.locationParts".into());
                 symbols.insert("timerChannel".into(), "time.timerChannel".into());
+                symbols.insert("tzByte".into(), "time.tzByte".into());
+                symbols.insert("tzLength".into(), "time.tzLength".into());
                 symbols.insert("hostZone".into(), "time.hostZone".into());
                 symbols.insert("nowInstant".into(), "time.Now".into());
                 symbols.insert("shiftInstant".into(), "time.Time.Add".into());

@@ -50,7 +50,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
-| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers), [duration arithmetic, month and weekday names and GoString](language.md#duration-arithmetic-and-calendar-names), [ParseError and detailed parsing](language.md#inspecting-timestamp-parse-errors), [IsDST](language.md#checking-daylight-saving-time) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration, Month and Weekday use package functions in place of methods on integer aliases. FixedZone returns a location and an error for names longer than seven bytes. General location loading remains open. A time.Time field in a user record currently produces E102. |
+| [time](../src/time/time.gown) | [Unix, UnixMilli, UnixMicro, Compare, Sub, Since, Until, ISOWeek, YearDay, Truncate, Round and four additional layouts](language.md#clock-units-and-rounding), [ParseDuration and FormatDuration](language.md#reading-and-writing-durations), [Parse, Format and AppendFormat](language.md#calendar-layouts-and-appended-text), [Date, AddDate, In, Location, UTC, Local and FixedZone](language.md#calendar-dates-and-time-zones), [ParseInLocation](language.md#parsing-in-a-location), [binary, Gob, text and JSON methods](language.md#encoding-timestamps), [Sleep, After and Tick](language.md#sleeping-and-receiving-ticks), [NewTimer, NewTicker, C, Stop and Reset](language.md#stopping-and-resetting-timers), [duration arithmetic, month and weekday names and GoString](language.md#duration-arithmetic-and-calendar-names), [ParseError and detailed parsing](language.md#inspecting-timestamp-parse-errors), [IsDST](language.md#checking-daylight-saving-time), [LoadLocation](language.md#loading-a-named-time-zone) | The std profile supplies clock readings. Conversions use signed nanoseconds, calendar fields use the selected location and elapsed durations saturate. Duration, Month and Weekday use package functions in place of methods on integer aliases. FixedZone returns a location and an error for names longer than seven bytes. LoadLocation reads the pinned IANA archive. Caller-supplied TZif remains open. A time.Time field in a user record currently produces E102. |
 | [log](../src/log/log.gown) | [New, Print, Println, Printf, Output, Prefix, SetPrefix, Flags and SetFlags](language.md#logging-to-a-writer) | One exclusive writer and an owned prefix in std. Timestamp and prefix options use the time package. [Default logging](language.md#default-logging) uses stderr and a literal prefix. Source file lookup, redirection and termination helpers remain open. |
 | [flag](../src/flag/flag.gown) | [FlagSet initialization and numeric declarations](language.md#numeric-flags-and-initialization), Bool, String, Lookup, Set, Parse and argument accessors | Owned descriptors, ContinueOnError, int64 and desktop uint64 in alloc and std. [Float64](../src/flag/float.gown) requires std. Global arguments, callbacks, usage generation and automatic exit remain open. |
 | [fmt](../src/fmt/format.gown) | [Sprint, Append, Fprint and Print families](language.md#choosing-an-output-destination), each with newline and integer format variants. Errorf retains one prefix. | Plain and newline calls can mix int, string and bool. Writers are exclusive. Standard output requires std. More argument types, formatted text and scanning remain open. |
@@ -166,6 +166,29 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the named location comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison). The [Go oracle](../tests/stdlib/locationdata-oracle.go) opens each of the 598 files in the [upstream archive](../src/time/tzdata/zoneinfo.zip) with LoadLocationFromTZData. The [Gown program](../tests/stdlib/locationdata.gown) loads each name. It checks abbreviations, offsets, daylight flags and wall fields at sixteen instants from 1860 to 2400. Compare four calendar dates per zone, debug text and six-month shifts. Calendar conversions use the selected rules for each instant.
+
+```sh
+export TZ=UTC
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/locationdata
+mkdir -p "$base"
+test -z "$(gofmt -l tests/stdlib/locationdata-oracle.go)"
+go run tests/stdlib/locationdata-oracle.go > "$base/want.txt"
+"$GOWN" emit-llvm tests/stdlib/locationdata.gown > "$base/locationdata.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/locationdata.ll" -o "$base/locationdata-$level"
+    "$base/locationdata-$level" > "$base/result-$level.txt"
+    cmp "$base/want.txt" "$base/result-$level.txt"
+    wc -l "$base/result-$level.txt"
+done
+```
+
+Expect 46,046 lines at each optimization level. The [desktop fixture](../tests/pass/go-locationdata.gown) also covers invalid paths, exact names, a daylight transition, conversions and parsing. The archive is compiler input. Registering the separate time/tzdata import remains a later task.
 
 ## Reproduce the daylight saving comparison
 
