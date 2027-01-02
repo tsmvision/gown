@@ -1,0 +1,84 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"errors"
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/gif"
+	"io"
+)
+
+type Fault struct { Calls int; Limit int }
+func (w &mut Fault) Write(p &[]byte) (int, error) {
+	w.Calls++
+	if w.Calls == w.Limit { return 0, io.ErrShortBuffer }
+	if w.Limit == 0 { return len(p)-1, nil }
+	return len(p), nil
+}
+
+func sequence() {
+	wire, bad := hex.DecodeString("4749463839610200010080000010203040506021ff0b4e45545343415045322e30030104000021f90409070001002c0000000002000100000202440a002c0000000002000100000202440a003b")
+	want, issue := hex.DecodeString("4749463839610200010080000010203040506021ff0b4e45545343415045322e30030104000021f90409070001002c0000000002000100000202440a0021f90408000000002c0000000002000100000202440a003b")
+	if bad != nil || issue != nil { println("fixture"); return }
+	r := bytes.NewReader(wire)
+	g, err := gif.DecodeAll(&mut r)
+	if err != nil { println("decode"); return }
+	var out bytes.Buffer
+	if gif.EncodeAll(&mut out, g) != nil || !bytes.Equal(out.Bytes(), want) { println("round trip") }
+	check, problem := gif.DecodeAll(&mut out)
+	if problem != nil || check.LoopCount != 4 || len(check.Image) != 2 { println("output") }
+	g.Disposal = []byte{1}
+	if gif.EncodeAll(&mut out, g) == nil { println("disposal") }
+	g.Disposal = []byte{0, 1}
+	g.Delay = []int{1}
+	if gif.EncodeAll(&mut out, g) == nil { println("delay") }
+	g.Delay = []int{12, 34}
+	g.LoopCount = 65536
+	if gif.EncodeAll(&mut out, g) == nil { println("loop") }
+	g.LoopCount = 3
+	g.Config = image.Config{Width: 1, Height: 1}
+	if gif.EncodeAll(&mut out, g) == nil || out.Len() != 0 { println("screen") }
+	var empty gif.GIF
+	if gif.EncodeAll(&mut out, empty) == nil { println("empty") }
+}
+
+func indexed() {
+	p := image.NewPaletted(image.Rect(-2, -3, 6, 5), palette.WebSafe())
+	p.SetColorIndex(3, 4, 208)
+	var dst bytes.Buffer
+	if gif.EncodePaletted(&mut dst, p) != nil { println("write") }
+	q, err := gif.Decode(&mut dst)
+	if err != nil || q.ColorIndexAt(5, 7) != 208 || p.ColorIndexAt(3, 4) != 208 { println("index") }
+	var short Fault
+	if !errors.Is(gif.EncodePaletted(&mut short, p), io.ErrShortWrite) || short.Calls != 1 { println("short") }
+	for i := 1; i <= 7; i++ {
+		f := Fault{Limit: i}
+		if !errors.Is(gif.EncodePaletted(&mut f, p), io.ErrShortBuffer) || f.Calls != i { println("fault") }
+	}
+	p.SetColorIndex(4, 3, 250)
+	if gif.EncodePaletted(&mut dst, p) == nil { println("invalid index") }
+	p.Stride = 9223372036854775807
+	if gif.EncodePaletted(&mut dst, p) == nil { println("stride") }
+}
+
+func main() {
+	sequence()
+	indexed()
+	var dst bytes.Buffer
+	p := image.NewRGBA(image.Rect(-5, 2, 9, 7))
+	p.SetRGBA(2, 3, color.RGBA{R: 255, A: 255})
+	opts := gif.Options{NumColors: 7}
+	if gif.Encode(&mut dst, p, opts) != nil { println("encode") }
+	g, err := gif.DecodeAll(&mut dst)
+	c := &g.Config
+	t := &c.Palette
+	if err != nil || c.Width != 14 || c.Height != 5 || t.Len() != 8 { println("quantize") }
+	println("ok")
+}

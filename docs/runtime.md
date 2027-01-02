@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## GIF output storage
+
+[EncodeAll](../src/image/gif/encode.gown) checks all frames before writing the screen header. Global and local palettes are padded with black. [The block writer](../src/image/gif/writer.gown) compresses one frame at a time, skips row padding and splits the bytes into GIF sub-blocks. Generic Encode builds a separate indexed image, while EncodePaletted reads an existing palette through a shared reference. All writes use an exclusive destination. A short write or stream error can leave partial output.
+
 ## GIF sequences
 
 [DecodeAll](../src/image/gif/animation.gown) owns each decoded image in a growing collection. Delay entries are hundredths of a second. Disposal uses control extension codes. The logical screen retains a separate global palette. Each frame debits the remaining pixel budget before allocation. At most 4,096 frames are retained. A bad later frame or missing trailer releases all images and temporary collections before returning an error.

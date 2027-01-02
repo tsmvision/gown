@@ -1857,6 +1857,34 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Writing GIF files
+
+Use `gif.Encode(&mut dst, img, opts)` for a borrowed image.Image. The destination implements io.Writer. Choose the number of colors in a gif.Options value. A zero value selects 256 colors.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "image"
+    "image/gif"
+)
+
+func main() {
+    p := image.NewGray(image.Rect(-1, 2, 11, 9))
+    var out bytes.Buffer
+    opts := gif.Options{NumColors: 8}
+    if gif.Encode(&mut out, p, opts) != nil { return }
+    cfg, err := gif.DecodeConfig(&mut out)
+    if err != nil { return }
+    println(cfg.Width)
+}
+```
+
+This prints `12`. Encode uses Floyd–Steinberg dithering with the first NumColors entries from the Plan 9 palette. Counts outside 1 to 256 select the full palette. Use `gif.EncodePaletted(&mut out, p)` to preserve existing indices. Single-frame output starts at the top left even for a source with an offset.
+
+Use `gif.EncodeAll(&mut out, g)` for a gif.GIF. Frames retain their screen coordinates. Supply one delay per frame. Supply either no disposal values or one per frame. When Config is empty the first frame's maximum point sets the screen size. LoopCount controls sequences of two or more frames. The first fully transparent color gets the transparent index. Use nonempty frames within the screen and check the returned error before reading any output.
+
 ### Reading all GIF frames
 
 Use `g, err := gif.DecodeAll(&mut r)` for a gif.GIF. DecodeAll reads through the trailer and returns an empty GIF on any frame error. The returned Image, Delay and Disposal slices follow file order. Borrow a frame to inspect it without removing it.

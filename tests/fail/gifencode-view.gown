@@ -1,0 +1,16 @@
+package main
+import (
+	"bytes"
+	"image"
+	"image/gif"
+)
+
+func main() {
+	var w bytes.Buffer
+	var g gif.GIF
+	var opts gif.Options
+	p := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	v := w.Bytes()
+	gif.Encode(&mut w, p, opts)
+	println(len(v))
+}

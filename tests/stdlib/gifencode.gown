@@ -1,0 +1,92 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/writer_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"image/color"
+	"image/gif"
+	"os"
+)
+
+func record(out &mut bytes.Buffer, value int) {
+	out.WriteByte((value>>24)&255)
+	out.WriteByte((value>>16)&255)
+	out.WriteByte((value>>8)&255)
+	out.WriteByte(value&255)
+}
+
+func emit(out &mut bytes.Buffer, wire &[]byte, err error) {
+	if err != nil { println("encode"); return }
+	record(out, len(wire))
+	out.Write(wire)
+}
+
+func reencode(out &mut bytes.Buffer, raw &[]byte) {
+	r := bytes.NewReader(raw)
+	g, err := gif.DecodeAll(&mut r)
+	if err != nil { return }
+	images := &g.Image
+	first := &images[0]
+	rct := first.Bounds()
+	if rct.Empty() { return }
+	var seq bytes.Buffer
+	bad := gif.EncodeAll(&mut seq, g)
+	emit(out, seq.Bytes(), bad)
+	var still bytes.Buffer
+	problem := gif.EncodePaletted(&mut still, first)
+	emit(out, still.Bytes(), problem)
+}
+
+func convert(out &mut bytes.Buffer, limit int) {
+	p := image.NewNRGBA64(image.Rect(-3, 4, 30, 23))
+	for y := 0; y < 19; y++ {
+		for x := 0; x < 33; x++ {
+			c := color.NRGBA64{R: uint16(x*1798), G: uint16(y*3117), B: uint16((x*y*733)&65535), A: uint16(((x+y)*1591)&65535)}
+			p.SetNRGBA64(x-3, y+4, c)
+		}
+	}
+	var buf bytes.Buffer
+	err := gif.Encode(&mut buf, p, gif.Options{NumColors: limit})
+	emit(out, buf.Bytes(), err)
+}
+
+func main() {
+	input, err := os.ReadFile("target/stdlib-research/gifall/cases.bin")
+	if err != nil { println("read"); return }
+	var out bytes.Buffer
+	for pos := 0; pos < len(input); {
+		n := int(binary.BigEndian.Uint32(input[pos:]))
+		pos += 4
+		reencode(&mut out, input[pos:pos+n])
+		pos += n
+	}
+	convert(&mut out, -1)
+	convert(&mut out, 0)
+	convert(&mut out, 1)
+	convert(&mut out, 2)
+	convert(&mut out, 3)
+	convert(&mut out, 4)
+	convert(&mut out, 5)
+	convert(&mut out, 8)
+	convert(&mut out, 15)
+	convert(&mut out, 16)
+	convert(&mut out, 17)
+	convert(&mut out, 31)
+	convert(&mut out, 32)
+	convert(&mut out, 33)
+	convert(&mut out, 63)
+	convert(&mut out, 64)
+	convert(&mut out, 65)
+	convert(&mut out, 127)
+	convert(&mut out, 128)
+	convert(&mut out, 129)
+	convert(&mut out, 255)
+	convert(&mut out, 256)
+	convert(&mut out, 257)
+	if os.WriteFile("target/stdlib-research/gifencode/cases.bin", out.Bytes(), 384) != nil { println("write") }
+}

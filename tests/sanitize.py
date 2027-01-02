@@ -222,6 +222,7 @@ CASES = {
     "tests/pass/go-pngencode.gown": "ok\n",
     "tests/pass/go-gif.gown": "ok\n",
     "tests/pass/go-gifall.gown": "ok\n",
+    "tests/pass/go-gifencode.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

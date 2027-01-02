@@ -1,0 +1,178 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+func send(dst &mut io.Writer, buf &[]byte) error {
+	n, err := dst.Write(buf)
+	if err != nil { return err }
+	if n != len(buf) { return io.ErrShortWrite }
+	return nil
+}
+
+func bitsFor(n int) int {
+	bits := 1
+	for (1<<bits) < n { bits++ }
+	return bits
+}
+
+func encodeColorTable(p &color.Palette) ([]byte, int) {
+	n := p.Len()
+	var buf []byte
+	if n == 0 { return buf, -1 }
+	buf = make([]byte, 3*(1<<bitsFor(n)))
+	transparent := -1
+	for i := 0; i < n; i++ {
+		c, _ := p.At(i)
+		if transparent == -1 && c.A == 0 { transparent = i }
+		buf[3*i] = uint8(c.R>>8)
+		buf[3*i+1] = uint8(c.G>>8)
+		buf[3*i+2] = uint8(c.B>>8)
+	}
+	return buf, transparent
+}
+
+func tablesMatch(global, local &[]byte, n, transparent int) bool {
+	if len(local) > len(global) { return false }
+	for i := 0; i < 3*n; i++ {
+		if i/3 != transparent && local[i] != global[i] { return false }
+	}
+	return true
+}
+
+func put(buf &mut []byte, i, value int) {
+	binary.LittleEndian.PutUint16(&mut buf[i:], uint16(value))
+}
+
+func screen(dst &mut io.Writer, width, height, background, loop int, table &[]byte) error {
+	buf := []byte{71, 73, 70, 56, 57, 97, 0, 0, 0, 0, 0, 0, 0}
+	put(&mut buf, 6, width)
+	put(&mut buf, 8, height)
+	if len(table) != 0 {
+		buf[10] = 128|(bitsFor(len(table)/3)-1)
+		buf[11] = background
+	}
+	err := send(dst, buf)
+	if err != nil { return err }
+	if len(table) != 0 {
+		err = send(dst, table)
+		if err != nil { return err }
+	}
+	if loop >= 0 {
+		app := []byte{33, 255, 11, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48, 3, 1, 0, 0, 0}
+		put(&mut app, 16, loop)
+		return send(dst, app)
+	}
+	return nil
+}
+
+func writeControl(dst &mut io.Writer, delay, disposal, transparent int) error {
+	if delay == 0 && disposal == 0 && transparent < 0 { return nil }
+	buf := []byte{33, 249, 4, 0, 0, 0, 0, 0}
+	buf[3] = disposal<<2
+	put(&mut buf, 4, delay)
+	if transparent >= 0 {
+		buf[3] = buf[3]|1
+		buf[6] = transparent
+	}
+	return send(dst, buf)
+}
+
+// Each sub-block consists of a length byte and up to 255 compressed bytes.
+func writeBlocks(dst &mut io.Writer, width int, data &[]byte) error {
+	buf := make([]byte, 256)
+	buf[0] = width
+	err := send(dst, buf[:1])
+	if err != nil { return err }
+	for i := 0; i < len(data); i += 255 {
+		n := len(data)-i
+		if n > 255 { n = 255 }
+		buf[0] = n
+		copy(&mut buf[1:], data[i:i+n])
+		err = send(dst, buf[:1+n])
+		if err != nil { return err }
+	}
+	buf[0] = 0
+	return send(dst, buf[:1])
+}
+
+func validSize(r image.Rectangle) bool {
+	w := r.Dx()
+	h := r.Dy()
+	return !r.Empty() && w > 0 && w <= 65535 && h > 0 && h <= 65535 && w*h <= MaxPixels
+}
+
+func checkFrame(p &image.Paletted) error {
+	r := p.Bounds()
+	if !validSize(r) { return errors.New("gif: invalid frame size") }
+	table := &p.Palette
+	n := table.Len()
+	if n == 0 || n > 256 { return errors.New("gif: invalid color table size") }
+	stride := p.Stride
+	w := r.Dx()
+	h := r.Dy()
+	pix := &p.Pix
+	if stride < w || len(pix) < w || h-1 > (len(pix)-w)/stride {
+		return errors.New("gif: invalid frame storage")
+	}
+	if n < 256 {
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				if pix[y*stride+x] >= n { return errors.New("gif: invalid pixel value") }
+			}
+		}
+	}
+	return nil
+}
+
+func writeFrame(dst &mut io.Writer, p &image.Paletted, global &[]byte, origin image.Point, delay, disposal int) error {
+	t := &p.Palette
+	local, transparent := encodeColorTable(t)
+	err := writeControl(dst, delay, disposal, transparent)
+	if err != nil { return err }
+	r := p.Bounds()
+	fields := make([]byte, 10)
+	fields[0] = 44
+	put(&mut fields, 1, origin.X)
+	put(&mut fields, 3, origin.Y)
+	put(&mut fields, 5, r.Dx())
+	put(&mut fields, 7, r.Dy())
+	bits := bitsFor(t.Len())
+	reuse := tablesMatch(global, local, t.Len(), transparent)
+	if !reuse { fields[9] = 128|(bits-1) }
+	err = send(dst, fields)
+	if err != nil { return err }
+	if !reuse {
+		err = send(dst, local)
+		if err != nil { return err }
+	}
+	if bits < 2 { bits = 2 }
+	var buf bytes.Buffer
+	z := lzw.NewWriter(&mut buf, lzw.LSB, bits)
+	pix := &p.Pix
+	for j := 0; j < r.Dy(); j++ {
+		i := j*p.Stride
+		err = send(&mut z, pix[i:i+r.Dx()])
+		if err != nil { z.Close(); return err }
+	}
+	err = z.Close()
+	if err != nil { return err }
+	return writeBlocks(dst, bits, buf.Bytes())
+}
+
+func trailer(dst &mut io.Writer) error {
+	end := []byte{59}
+	return send(dst, end)
+}
+
+func EncodePaletted(dst &mut io.Writer, p &image.Paletted) error {
+	err := checkFrame(p)
+	if err != nil { return err }
+	r := p.Bounds()
+	table, _ := encodeColorTable(p.Palette)
+	err = screen(dst, r.Dx(), r.Dy(), 0, -1, table)
+	if err != nil { return err }
+	err = writeFrame(dst, p, table, image.Pt(0, 0), 0, 0)
+	if err != nil { return err }
+	return trailer(dst)
+}

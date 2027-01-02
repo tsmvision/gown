@@ -110,6 +110,7 @@ CASES = [
     ("tests/pass/go-pngencode.gown", "acquired=231 released=231 resized=0", False),
     ("tests/pass/go-gif.gown", "acquired=83 released=83 resized=0", False),
     ("tests/pass/go-gifall.gown", "acquired=91 released=91 resized=6", False),
+    ("tests/pass/go-gifencode.gown", "acquired=152 released=152 resized=6", False),
     ("tests/pass/go-tar.gown", "acquired=245 released=245 resized=0", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),

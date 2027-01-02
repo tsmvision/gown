@@ -1,0 +1,93 @@
+// Copyright 2013 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/gif/writer.go.
+// See src/slices/LICENSE and PATENTS.
+
+type Options struct { NumColors int }
+
+// The common read interface supplies colors. EncodePaletted preserves
+// indices directly when the caller has an indexed image.
+func Encode(dst &mut io.Writer, src &image.Image, opts Options) error {
+	r := src.Bounds()
+	if !validSize(r) { return errors.New("gif: invalid image size") }
+	n := opts.NumColors
+	if n < 1 || n > 256 { n = 256 }
+	all := palette.Plan9()
+	p := color.NewPalette(n)
+	for i := 0; i < n; i++ {
+		c, _ := all.At(i)
+		p.Set(i, c)
+	}
+	img := image.NewPaletted(r, p)
+	var diffuser draw.FloydSteinberg
+	diffuser.Draw(&mut img, r, src, r.Min)
+	return EncodePaletted(dst, img)
+}
+
+func checkSequence(g &GIF, width, height int) error {
+	if width < 1 || height < 1 || width > 65535 || height > 65535 {
+		return errors.New("gif: invalid screen size")
+	}
+	images := &g.Image
+	if len(images) > MaxFrames { return errors.New("gif: too many frames") }
+	if len(g.Delay) != len(images) { return errors.New("gif: mismatched image and delay lengths") }
+	if len(g.Disposal) != 0 && len(g.Disposal) != len(images) { return errors.New("gif: mismatched image and disposal lengths") }
+	if g.LoopCount > 65535 { return errors.New("gif: invalid loop count") }
+	cfg := &g.Config
+	table := &cfg.Palette
+	if table.Len() > 256 || (cfg.ColorModel != "" && cfg.ColorModel != "Palette") {
+		return errors.New("gif: invalid global color table")
+	}
+	remaining := MaxPixels
+	delays := &g.Delay
+	modes := &g.Disposal
+	for i := 0; i < len(images); i++ {
+		p := &images[i]
+		bad := checkFrame(p)
+		if bad != nil { return bad }
+		r := p.Bounds()
+		lo := r.Min
+		hi := r.Max
+		if lo.X < 0 || lo.Y < 0 || hi.X > width || hi.Y > height { return errors.New("gif: image block is out of bounds") }
+		remaining -= r.Dx()*r.Dy()
+		if remaining < 0 { return errors.New("gif: pixel limit") }
+		if delays[i] < 0 || delays[i] > 65535 || (len(modes) != 0 && modes[i] > 7) {
+			return errors.New("gif: invalid graphic control")
+		}
+	}
+	return nil
+}
+
+func EncodeAll(dst &mut io.Writer, g &GIF) error {
+	images := &g.Image
+	if len(images) == 0 { return errors.New("gif: must provide at least one image") }
+	cfg := &g.Config
+	width := cfg.Width
+	height := cfg.Height
+	global := &cfg.Palette
+	if width == 0 && height == 0 && global.Len() == 0 && cfg.ColorModel == "" {
+		p := &images[0]
+		r := p.Bounds()
+		hi := r.Max
+		width = hi.X
+		height = hi.Y
+	}
+	err := checkSequence(g, width, height)
+	if err != nil { return err }
+	table, _ := encodeColorTable(global)
+	loop := -1
+	if len(images) > 1 { loop = g.LoopCount }
+	err = screen(dst, width, height, int(g.BackgroundIndex), loop, table)
+	if err != nil { return err }
+	delays := &g.Delay
+	disposals := &g.Disposal
+	for i := 0; i < len(images); i++ {
+		img := &images[i]
+		b := img.Bounds()
+		mode := 0
+		if len(disposals) != 0 { mode = disposals[i] }
+		err = writeFrame(dst, img, table, b.Min, delays[i], mode)
+		if err != nil { return err }
+	}
+	return trailer(dst)
+}

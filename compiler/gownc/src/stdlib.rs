@@ -193,7 +193,9 @@ const PACKAGES: &[Entry] = &[
         source!(
             "image/gif/reader.gown",
             "image/gif/frame.gown",
-            "image/gif/animation.gown"
+            "image/gif/animation.gown",
+            "image/gif/writer.gown",
+            "image/gif/encode.gown"
         ),
     ),
     (
