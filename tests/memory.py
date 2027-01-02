@@ -83,6 +83,7 @@ CASES = [
     ("tests/pass/go-regexp-match.gown", "acquired=248 released=248 resized=0", False),
     ("tests/pass/go-regexp-find.gown", "acquired=98 released=98 resized=12", False),
     ("tests/pass/go-regexp-captures.gown", "acquired=111 released=111 resized=19", False),
+    ("tests/pass/go-regexp-replace.gown", "acquired=155 released=155 resized=37", False),
     ("tests/pass/go-slice-edits.gown", "acquired=37 released=37 resized=0", False),
     ("tests/pass/owner-relocate.gown", "acquired=13 released=13 resized=4", False),
     ("tests/pass/owner-growth.gown", "acquired=834 released=834 resized=11", False),

@@ -19,7 +19,11 @@ impl frontend::CallbackType {
 
     pub(super) fn resolve(&self) -> Result<Ty> {
         use crate::{Callback, Scalar};
-        let Self::Scalar { inputs, result } = self else { return Ok(Ty::Callback(Callback::TextMapper)) };
+        let (inputs, result) = match self {
+            Self::TextMapper => return Ok(Ty::Callback(Callback::TextMapper)),
+            Self::ByteMapper => return Ok(Ty::Callback(Callback::ByteMapper)),
+            Self::Scalar { inputs, result } => (inputs, result),
+        };
         let scalar = |name: &str| match name {
             "int" => Some(Scalar::Integer(Integer::Int)),
             "uint32" => Some(Scalar::Integer(Integer::Uint32)),
@@ -341,7 +345,10 @@ impl Table {
     }
 
     pub(super) fn parameter(&self, p: &frontend::Param) -> Result<(Mode, Ty)> {
-        if matches!(p.ty, Type::Callback(frontend::CallbackType::TextMapper)) {
+        if matches!(
+            p.ty,
+            Type::Callback(frontend::CallbackType::TextMapper | frontend::CallbackType::ByteMapper)
+        ) {
             self.require_alloc(p.at)?;
         }
         if matches!(p.ty, Type::Channel(..)) && p.mode != Mode::Value {
@@ -431,6 +438,10 @@ impl From<crate::Callback> for Signature {
             crate::Callback::TextMapper => Self {
                 args: vec![(Mode::Shared, Ty::String)],
                 ret: vec![Ty::String],
+            },
+            crate::Callback::ByteMapper => Self {
+                args: vec![(Mode::Shared, Ty::Buffer(Element::Byte))],
+                ret: vec![Ty::Buffer(Element::Byte)],
             },
             crate::Callback::WalkDir(id, layout) => Self {
                 args: vec![
@@ -870,6 +881,9 @@ impl Builder<'_> {
                 Argument::Value(self.expected(arg, ty)?, ty, pos)
             } else if (mode, ty) == (Mode::Shared, Ty::String) {
                 self.text_parameter(arg, false, false, &mut temporary_strings)?
+            } else if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(..))
+            {
+                self.view_argument(arg, ty)?
             } else {
                 self.borrow_argument(arg, mode, Some(ty), false)?.0
             };

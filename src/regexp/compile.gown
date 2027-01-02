@@ -104,14 +104,30 @@ func compileProgram(expr &string, code, sets &mut []int) (int, int, error) {
 			left = 0
 			leftOut = 0
 			pos++
+			if pos+1 < n && expr[pos] == 63 && expr[pos+1] == 58 {
+				pos = pos+2
+				continue
+			}
+			captures++
+			stack[top-3] = captures
 			if pos < n && expr[pos] == 63 {
-				if pos+1 >= n || expr[pos+1] != 58 {
+				pos++
+				if pos < n && expr[pos] == 80 { pos++ }
+				if pos == n || expr[pos] != 60 {
 					return 0, 0, errors.New("regexp: invalid or unsupported Perl syntax")
 				}
-				pos = pos+2
-			} else {
-				captures++
-				stack[top-3] = captures
+				pos++
+				start := pos
+				for pos < n && syntax.IsWordChar(expr[pos]) { pos++ }
+				if start == pos || pos == n || expr[pos] != 62 {
+					return 0, 0, errors.New("regexp: invalid named capture")
+				}
+				// Class pairs grow from the front. Each opening parenthesis
+				// reserves two words at the back for name offsets.
+				slot := len(sets)-2*captures
+				sets[slot] = start
+				sets[slot+1] = pos
+				pos++
 			}
 			continue
 		}

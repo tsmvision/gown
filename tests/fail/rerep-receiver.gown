@@ -1,0 +1,9 @@
+package main
+import ("regexp"; "bytes")
+func main() {
+	r, e := regexp.Compile("a")
+	b := []byte{97}
+	p := &r
+	r.UnmarshalText(b)
+	println(p.String())
+}

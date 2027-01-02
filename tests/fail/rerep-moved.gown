@@ -1,0 +1,8 @@
+package main
+import ("regexp"; "bytes")
+func main() {
+	r, e := regexp.Compile("a")
+	b := []byte{97}
+	s := b
+	r.ReplaceAllFunc(b, bytes.Clone)
+}

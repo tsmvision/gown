@@ -1,0 +1,6 @@
+package main
+import ("regexp"; "bytes")
+func main() {}
+func store(mapper func(&[]byte) []byte) {
+	other := mapper
+}

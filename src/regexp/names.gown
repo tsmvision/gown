@@ -1,0 +1,56 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/regexp.go. See src/slices/LICENSE and PATENTS.
+
+func nameOf(expr &string, sets &[]int, group int) string {
+	if group == 0 { return "" }
+	slot := len(sets)-2*group
+	return strings.Clone(expr[sets[slot]:sets[slot+1]])
+}
+
+func (re &Regexp) SubexpNames() []string {
+	var names []string
+	if re.start == 0 { return names }
+	for i := 0; i <= re.captures; i++ {
+		names = append(names, nameOf(re.expr, re.sets, i))
+	}
+	return names
+}
+
+func (re &Regexp) SubexpIndex(name &string) int {
+	if len(name) == 0 { return -1 }
+	for i := 1; i <= re.captures; i++ {
+		if name == nameOf(re.expr, re.sets, i) { return i }
+	}
+	return -1
+}
+
+func (re &Regexp) Copy() Regexp {
+	return Regexp{expr: strings.Clone(re.expr), code: slices.Clone(re.code), sets: slices.Clone(re.sets), start: re.start, captures: re.captures, longest: re.longest}
+}
+
+func appendPattern(dst []byte, expr &string) []byte {
+	for i := 0; i < len(expr); i++ { dst = append(dst, expr[i]) }
+	return dst
+}
+
+func (re &Regexp) AppendText(b []byte) ([]byte, error) {
+	return appendPattern(b, re.expr), nil
+}
+
+func (re &Regexp) MarshalText() ([]byte, error) {
+	var dst []byte
+	return re.AppendText(dst)
+}
+
+func (re &mut Regexp) UnmarshalText(data &[]byte) error {
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return errors.New("regexp: invalid pattern text")
+	}
+	var text strings.Builder
+	text.Write(data)
+	next, err := Compile(text.String())
+	if err != nil { return err }
+	*re = next
+	return nil
+}

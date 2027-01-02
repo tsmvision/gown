@@ -1,0 +1,79 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/all_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+func mark(s &string) string { return "$" + strings.Clone(s) }
+func tag(b &[]byte) []byte {
+	out := bytes.Clone(b)
+	out = append(out, 36)
+	return out
+}
+
+func show(s &string) {
+	buf := bytes.NewBufferString(s)
+	fmt.Print(" ", hex.EncodeToString(buf.Bytes()))
+}
+
+func raw(re &regexp.Regexp, b, t &[]byte) {
+	data := re.ReplaceAll(b, t)
+	literal := re.ReplaceAllLiteral(b, t)
+	callback := re.ReplaceAllFunc(b, tag)
+	fmt.Print(" ", hex.EncodeToString(callback))
+	fmt.Print(" ", hex.EncodeToString(data), " ", hex.EncodeToString(literal))
+	match := re.FindSubmatchIndex(b)
+	if len(match) > 0 {
+		out := re.Expand([]byte{95}, t, b, match)
+		fmt.Print(" ", hex.EncodeToString(out))
+	}
+}
+
+func inspect(re &regexp.Regexp, inputs, templates &[]string) {
+	names := re.SubexpNames()
+	fmt.Print(len(names))
+	for _, name := range names { show(name); fmt.Print(" ", re.SubexpIndex(name)) }
+	pattern, _ := re.MarshalText()
+	prefixed, _ := re.AppendText([]byte{43})
+	fmt.Println(" ", hex.EncodeToString(pattern), " ", hex.EncodeToString(prefixed))
+	for _, tpl := range templates {
+		t := bytes.NewBufferString(tpl)
+		for _, s := range inputs {
+			show(re.ReplaceAllStringFunc(s, mark))
+			show(re.ReplaceAllString(s, tpl))
+			show(re.ReplaceAllLiteralString(s, tpl))
+			match := re.FindStringSubmatchIndex(s)
+			if len(match) > 0 {
+				out := re.ExpandString([]byte{95}, tpl, s, match)
+				fmt.Print(" ", hex.EncodeToString(out))
+			}
+			b := bytes.NewBufferString(s)
+			raw(re, b.Bytes(), t.Bytes())
+			fmt.Println(" .")
+		}
+		malformed := []byte{255, 97, 0, 128, 98}
+		raw(re, malformed, t.Bytes())
+		fmt.Println(" .")
+	}
+}
+
+func main() {
+	patterns := []string{"", "b", "y", "[a-c]*", "[^日]", "^[a-c]*", "[a-c]*$", "^[a-c]*$", "(a)(b)?", "(a|ab)", "(a*)*", "(a*?)*", "(?P<name>a+)", "(?<name>a)|(?P<name>b)", "(a)?(?<x>b)(c)?", "(?P<1>x)|(?P<01>y)", "(?P<1x>a)|(?P<_>b)", "(?P<x>\\w+)=(?<val>\\w+)", "(?<x>[a-d]+)(?<y>[^a-z]*)", "(?<lang>π|한|日)+", "(a(b)?)+", "(\\b)(\\w+)(\\b)", "\\x{FFFD}", "\\x00"}
+	inputs := []string{"", "a", "b", "abcdabc", "xxay", "xxxy", "aab", "a=b 1=2", "π한日", "abc日def", "aaa\nab", "�"}
+	templates := []string{"", "x", "$$", "$0", "$1", "$01", "$10", "$1x", "${1}x", "$2$1$0", "<$name>", "${name}x", "$x=${val}", "$x$y", "$lang", "$", "${", "${}", "$!", "$$$0", "$_", "$1π", "$١", "$9999999999", "${1", "$0-$1-$2-$3"}
+	for _, pattern := range patterns {
+		re, err := regexp.Compile(pattern)
+		if err != nil { println("compile"); return }
+		inspect(re, inputs, templates)
+		other := re.Copy()
+		other.Longest()
+		inspect(other, inputs, templates)
+	}
+}

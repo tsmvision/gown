@@ -1,0 +1,8 @@
+package main
+import ("regexp"; "bytes")
+func main() {
+	r, e := regexp.Compile("a")
+	b := []byte{97}
+	dst := []byte{0}
+	r.ExpandString(dst, "$1", "a", b)
+}

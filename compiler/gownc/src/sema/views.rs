@@ -271,6 +271,15 @@ impl Builder<'_> {
 
     // An inline view must participate in last-use analysis just like a named
     // reference. An anonymous local has no source-level name or cleanup duty.
+    pub(super) fn view_argument(&mut self, expr: Expr, expected: Ty) -> Result<Argument> {
+        let pos = expr.at;
+        let slot = self.view_slot(expr, pos)?;
+        if self.out.locals[slot].ty != expected {
+            return Err(pos.error("E102", "borrowed type does not match parameter"));
+        }
+        Ok(Argument::Borrow(Place::local(slot), false, pos))
+    }
+
     pub(super) fn view_slot(&mut self, expr: Expr, at: Span) -> Result<Slot> {
         let (source, kind, descriptor) = match expr.kind {
             Value::Call(recv, name, args) => {

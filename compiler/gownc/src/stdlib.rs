@@ -156,7 +156,9 @@ const PACKAGES: &[Entry] = &[
             "regexp/compile.gown",
             "regexp/exec.gown",
             "regexp/find.gown",
-            "regexp/submatch.gown"
+            "regexp/submatch.gown",
+            "regexp/names.gown",
+            "regexp/replace.gown"
         ),
     ),
     ("regexp/syntax", source!("regexp/syntax/prog.gown")),

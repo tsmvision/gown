@@ -71,6 +71,7 @@ pub(crate) enum CallbackType {
         result: Option<String>,
     },
     TextMapper,
+    ByteMapper,
 }
 
 #[derive(Clone)]
@@ -1136,6 +1137,19 @@ impl Parser {
     fn callback_type(&mut self, parameter: Option<&str>) -> Result<Type> {
         self.expect("(")?;
         if self.eat("&") {
+            if self.eat("[") {
+                self.expect("]")?;
+                if !self.eat("uint8") {
+                    self.expect("byte")?;
+                }
+                self.expect(")")?;
+                self.expect("[")?;
+                self.expect("]")?;
+                if !self.eat("uint8") {
+                    self.expect("byte")?;
+                }
+                return Ok(Type::Callback(CallbackType::ByteMapper));
+            }
             self.expect("string")?;
             self.expect(")")?;
             self.expect("string")?;

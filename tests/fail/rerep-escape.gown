@@ -1,0 +1,6 @@
+package main
+import ("regexp"; "bytes")
+func main() {}
+func replace(data &[]byte) []byte {
+	return *data
+}

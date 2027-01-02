@@ -90,6 +90,7 @@ The [contract test](../compiler/gownc/tests/compatibility.rs) reads the followin
 | Generic records | Record Fields Domain Term Concrete RecordName | [generic-records](../examples/generic-records.gown) | [record-args](../tests/fail/record-args.gown) | E102 |
 | JSON tags | Tag | [load-user](../examples/load-user.gown) | [json-record](../tests/fail/json-record.gown) | E201 |
 | Functions and generic constraints | Function Constraint Scalar Group | [type-sets](../examples/type-sets.gown) | [generic-alias](../tests/fail/generic-alias.gown) | E201 |
+| Borrowed byte callbacks | Callback ByteSlice | [regexp replacement](../tests/pass/go-regexp-replace.gown) | [mutable argument](../tests/fail/rerep-exclusive.gown) | E102 |
 | Callback signatures | Callback InputType Inputs OneToFour | [callbacks](../examples/callbacks.gown) | [callback-ninth](../tests/fail/callback-ninth.gown) | E002 |
 | Access modes and paths | Mode Type Path | [borrowing](../examples/borrowing.gown) | [readonly](../tests/fail/readonly.gown) | E202 |
 | Channel direction and signals | Channel Message Signal | [cancel](../examples/cancel.gown) | [channel-direction](../tests/fail/channel-direction.gown) | E102 |

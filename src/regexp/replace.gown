@@ -1,0 +1,155 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/regexp.go. See src/slices/LICENSE and PATENTS.
+
+func appendBytes(dst []byte, part &[]byte) []byte {
+	for _, b := range part { dst = append(dst, b) }
+	return dst
+}
+
+// Return the numeric index, end of the name and first byte after it.
+// A malformed reference consumes no bytes after the dollar sign.
+func extract(template &[]byte, pos int) (int, int, int) {
+	at := pos
+	brace := at < len(template) && template[at] == 123
+	if brace { at++ }
+	start := at
+	num := 0
+	for at < len(template) {
+		r, width := utf8.DecodeRune(template[at:])
+		if r != 95 && !unicode.IsLetter(r) && !unicode.IsDigit(r) { break }
+		if num < 0 || r < 48 || r > 57 || num >= 100000000 {
+			num = -1
+		} else {
+			num = num*10+r-48
+		}
+		at += width
+	}
+	if start == at { return -1, pos, pos }
+	if template[start] == 48 && at-start > 1 { num = -1 }
+	if brace {
+		if at >= len(template) || template[at] != 125 { return -1, pos, pos }
+		return num, at, at+1
+	}
+	return num, at, at
+}
+
+func sameName(expr &string, sets &[]int, index int, text &[]byte, start, end int) bool {
+	slot := len(sets)-2*index
+	first := sets[slot]
+	if sets[slot+1]-first != end-start { return false }
+	for i := start; i < end; i++ {
+		if text[i] != expr[first+i-start] { return false }
+	}
+	return true
+}
+
+// The first participating group with the requested name supplies the bytes.
+func namedGroup(re &Regexp, template &[]byte, start, end int, match &[]int) int {
+	for i := 1; i <= re.captures && 2*i+1 < len(match); i++ {
+		if match[2*i] >= 0 && sameName(re.expr, re.sets, i, template, start, end) { return i }
+	}
+	return -1
+}
+
+func (re &Regexp) Expand(dst []byte, template, src &[]byte, match &[]int) []byte {
+	i := 0
+	for i < len(template) {
+		if template[i] != 36 {
+			dst = append(dst, template[i])
+			i++
+			continue
+		}
+		i++
+		if i < len(template) && template[i] == 36 {
+			dst = append(dst, 36)
+			i++
+			continue
+		}
+		index, end, next := extract(template, i)
+		if next == i {
+			dst = append(dst, 36)
+			continue
+		}
+		group := index
+		if group < 0 {
+			if template[i] == 123 { i++ }
+			group = namedGroup(re, template, i, end, match)
+		}
+		i = next
+		if group >= 0 && 2*group+1 < len(match) && match[2*group] >= 0 {
+			dst = appendBytes(dst, src[match[2*group]:match[2*group+1]])
+		}
+	}
+	return dst
+}
+
+func (re &Regexp) ExpandString(dst []byte, template, src &string, match &[]int) []byte {
+	t := bytes.NewBufferString(template)
+	b := bytes.NewBufferString(src)
+	return re.Expand(dst, t.Bytes(), b.Bytes(), match)
+}
+
+func replaceAll(re &Regexp, src, repl &[]byte, literal bool) []byte {
+	expand := !literal && bytes.IndexByte(repl, 36) >= 0
+	var rows [][]int
+	if expand {
+		rows = re.FindAllSubmatchIndex(src, -1)
+	} else {
+		rows = re.FindAllIndex(src, -1)
+	}
+	var dst []byte
+	last := 0
+	for _, row := range rows {
+		dst = appendBytes(dst, src[last:row[0]])
+		if expand {
+			dst = re.Expand(dst, repl, src, row)
+		} else {
+			dst = appendBytes(dst, repl)
+		}
+		last = row[1]
+	}
+	return appendBytes(dst, src[last:])
+}
+
+func (re &Regexp) ReplaceAll(src, repl &[]byte) []byte { return replaceAll(re, src, repl, false) }
+func (re &Regexp) ReplaceAllLiteral(src, repl &[]byte) []byte { return replaceAll(re, src, repl, true) }
+
+func replaceText(re &Regexp, src, repl &string, literal bool) string {
+	b := bytes.NewBufferString(src)
+	r := bytes.NewBufferString(repl)
+	out := replaceAll(re, b.Bytes(), r.Bytes(), literal)
+	var text strings.Builder
+	text.Write(out)
+	return text.String()
+}
+
+func (re &Regexp) ReplaceAllString(src, repl &string) string { return replaceText(re, src, repl, false) }
+func (re &Regexp) ReplaceAllLiteralString(src, repl &string) string { return replaceText(re, src, repl, true) }
+
+func (re &Regexp) ReplaceAllStringFunc(src &string, repl func(&string) string) string {
+	rows := re.FindAllStringIndex(src, -1)
+	var dst strings.Builder
+	last := 0
+	for _, row := range rows {
+		dst.WriteString(src[last:row[0]])
+		value := repl(src[row[0]:row[1]])
+		dst.WriteString(value)
+		last = row[1]
+	}
+	dst.WriteString(src[last:])
+	return dst.String()
+}
+
+func (re &Regexp) ReplaceAllFunc(src &[]byte, repl func(&[]byte) []byte) []byte {
+	rows := re.FindAllIndex(src, -1)
+	var dst []byte
+	last := 0
+	for _, row := range rows {
+		dst = appendBytes(dst, src[last:row[0]])
+		value := repl(src[row[0]:row[1]])
+		dst = appendBytes(dst, value)
+		last = row[1]
+	}
+	return appendBytes(dst, src[last:])
+}

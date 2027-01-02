@@ -320,6 +320,10 @@ A specialized record owns every noncopyable field. Reborrowing a buffer or owner
 
 [Find and Split](language.md#finding-and-splitting-regular-expression-matches) return owned strings, bytes or index arrays. A caller can move these results independently of the source and compiled expression. FindAll results own every inner buffer. Use a range borrow to inspect them or slices.Take to transfer one match. Longest requires an exclusive receiver and preserves the compiled instructions.
 
+## Byte replacement callbacks
+
+A [replacement callback](language.md#replacing-regular-expression-matches) can read the match through `&[]byte` only for the duration of the call. It must return an owned slice. Use `bytes.Clone` to keep the contents. The caller appends that result and releases it. The function value stays local. Binding a mutable method keeps an exclusive loan of its receiver through the final call. Passing the receiver as another conflicting argument fails before code generation.
+
 ## Nested byte buffers
 
 [Byte submatches](language.md#extracting-regular-expression-captures) use `[][][]byte`. The outer owner holds one row per match. Each row owns the complete match and all captured byte buffers. Clone recursively copies those buffers, even through an owning record. Take transfers a row while keeping the remaining rows in the original collection. A live row loan conflicts with a take or move. A zero-valued field still requires both outer and inner cleanup helpers.

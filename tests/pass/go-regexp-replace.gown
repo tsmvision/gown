@@ -1,0 +1,108 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/regexp/all_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"regexp"
+	"strings"
+	"slices"
+)
+
+func named() {
+	re, issue := regexp.Compile("(?P<name>[a])|(?<name>b)(c)?")
+	if issue != nil || re.SubexpIndex("name") != 1 || re.SubexpIndex("") != -1 || re.SubexpIndex("missing") != -1 { println("names"); return }
+	names := re.SubexpNames()
+	first := slices.Take(&mut names, 1)
+	if first != "name" || len(names) != 3 || re.NumSubexp() != 3 { println("parts") }
+	if re.ReplaceAllString("abca", "$$<${name}>[$3]") != "$<a>[]$<b>[c]$<a>[]" { println("replace") }
+	if re.ReplaceAllLiteralString("abca", "$1") != "$1$1$1" { println("literal") }
+	match := re.FindStringSubmatchIndex("b")
+	dst := []byte{40}
+	out := re.ExpandString(dst, "$name$1x${2}x$$)", "b", match)
+	want := []byte{40, 98, 98, 120, 36, 41}
+	if !bytes.Equal(out, want) { println("expand") }
+}
+
+func binary() {
+	re, _ := regexp.Compile("(\\x{FFFD})")
+	data := []byte{255, 0, 97, 128}
+	tpl := []byte{91, 36, 49, 93, 255}
+	values := re.ReplaceAll(data, tpl)
+	literal := re.ReplaceAllLiteral(data, tpl)
+	spans := re.FindSubmatchIndex(data)
+	prefix := []byte{42}
+	one := re.Expand(prefix, tpl, data, spans)
+	data[0] = 33
+	if len(values) != 10 || values[1] != 255 || values[4] != 0 || values[7] != 128 { println("binary") }
+	if len(literal) != 12 || literal[1] != 36 || literal[2] != 49 || one[2] != 255 { println("dollars") }
+}
+
+func marshal() {
+	r, _ := regexp.Compile("a|ab")
+	other := r.Copy()
+	other.Longest()
+	if other.FindString("ab") != "ab" || r.FindString("ab") != "a" { println("copy") }
+	raw, issue := other.MarshalText()
+	b := []byte{43}
+	appended, err := other.AppendText(b)
+	if issue != nil || err != nil || len(appended) != 5 || appended[0] != 43 { println("text") }
+	prev, _ := regexp.Compile("x")
+	bad := []byte{91}
+	if prev.UnmarshalText(bad) == nil || prev.String() != "x" { println("rollback") }
+	invalid := []byte{255}
+	nul := []byte{0}
+	if prev.UnmarshalText(invalid) == nil || prev.UnmarshalText(nul) == nil { println("invalid") }
+	if prev.UnmarshalText(raw) != nil || prev.FindString("ab") != "a" { println("restored") }
+	unknown := []string{"(?<>x)", "(?P<n-x>a)", "(?P<한>x)", "(?<missing)"}
+	for _, s := range unknown {
+		_, e := regexp.Compile(s)
+		if e == nil { println("accepted") }
+	}
+}
+
+type Counter struct { N int }
+
+func (c &mut Counter) tag(input &[]byte) []byte {
+	c.N++
+	out := bytes.Clone(input)
+	out = append(out, 36)
+	return out
+}
+
+func (c &mut Counter) text(input &string) string {
+	c.N++
+	return "$" + strings.Clone(input)
+}
+
+func replace(re &regexp.Regexp, data &[]byte, callback func(&[]byte) []byte) []byte {
+	return re.ReplaceAllFunc(data, callback)
+}
+
+func apply(data &[]byte, callback func(&[]uint8) []byte) []byte {
+	return callback(data[1:])
+}
+
+func callbacks() {
+	re, _ := regexp.Compile("a+")
+	var c Counter
+	textFn := c.text
+	if re.ReplaceAllStringFunc("baaca", textFn) != "b$aac$a" { println("text callback") }
+	data := []byte{98, 97, 97, 99, 97}
+	tagFn := c.tag
+	out := replace(re, data, tagFn)
+	expected := []byte{98, 97, 97, 36, 99, 97, 36}
+	if !bytes.Equal(out, expected) || c.N != 4 { println("byte callback") }
+	tail := apply(data, func(s &[]byte) []byte { return bytes.Clone(s) })
+	data[1] = 0
+	if len(tail) != 4 || tail[0] != 97 { println("tail") }
+}
+
+func main() {
+	callbacks()
+	named()
+	binary()
+	marshal()
+	println("ok")
+}

@@ -729,6 +729,46 @@ This prints `3` and `414243`. A lone final digit causes `io.ErrUnexpectedEOF`. A
 
 For streaming output, `d := hex.Dumper(&mut writer)` borrows an `io.Writer` exclusively until the last use of `d`. Use `n, err := d.Write(data)` with a byte slice. Call `err = d.Close()` to flush a partial row. Both `&mut d` and `&mut buf` for a `bytes.Buffer` can supply `io.Writer`. The writer stays open. The dumper stays in its declaring scope. A short write or writer error stops output and subsequent calls return the first error. Closing twice is safe. Writing after close fails.
 
+### Replacing regular expression matches
+
+Name a group with `(?P<key>...)` or `(?<key>...)`. A name has one or more ASCII letters, digits or underscores. `re.SubexpNames()` returns an owned list beginning with the empty name for the whole expression. `re.SubexpIndex(name)` returns the first group's number, or `-1` for an empty or unknown name.
+
+```gown
+package main
+
+import (
+	"bytes"
+	"regexp"
+)
+
+func tag(src &[]byte) []byte {
+	out := bytes.Clone(src)
+	return append(out, 33)
+}
+
+func main() {
+	re, err := regexp.Compile("(?<key>[a-z]+)=(?P<value>[0-9]+)")
+	if err != nil { return }
+	println(re.ReplaceAllString("age=42", "${value} ($key)"))
+	data := bytes.NewBufferString("age=42")
+	out := re.ReplaceAllFunc(data.Bytes(), tag)
+	println(len(out))
+}
+```
+
+This prints `42 (age)` and `7`. A replacement template accepts `$0` for the full match, `$1` or `${1}` for the first capture, named references and `$$` for a dollar sign. The longest possible name is read, so use `${1}x` to append a literal x. Missing groups expand to empty text. Duplicate names use the first matching group.
+
+| String input | Byte input | Meaning |
+|---|---|---|
+| `ReplaceAllString` | `ReplaceAll` | Borrow the source and template and return an owned replacement. |
+| `ReplaceAllLiteralString` | `ReplaceAllLiteral` | Copy the replacement verbatim, including dollar signs. |
+| `ReplaceAllStringFunc` | `ReplaceAllFunc` | Invoke a synchronous callback once per match. The callback output is literal. |
+| `ExpandString` | `Expand` | Pass an owned destination byte slice, a template, a source and a borrowed match index slice in that order. The returned byte slice owns the appended result. |
+
+A byte mapper has type `func(&[]byte) []byte`. The `uint8` spelling also works. It can read a borrowed match and must return an owner. The text form is `func(&string) string`. Use a named function, a noncapturing function literal or a method bound to a local variable. These parameters need alloc or std and cannot be stored or passed across a C boundary.
+
+`re.Copy()` clones the compiled state, including Longest. `MarshalText()` returns owned pattern bytes and an error. `AppendText(dst)` consumes and extends a byte slice. `UnmarshalText(data)` exclusively borrows the receiver and replaces it only after successful compilation. Pattern text must be valid UTF-8 without NUL. This representation records the pattern alone. Apply Longest again after loading it. See the [replacement examples](../tests/pass/go-regexp-replace.gown).
+
 ### Extracting regular expression captures
 
 Capturing parentheses are numbered by opening parenthesis from one. Entry zero is the entire match. In an index result each entry uses two integers, the byte start and exclusive end. A group that did not participate gives `-1, -1`. A successful empty group has equal nonnegative offsets. A failed search returns an empty slice.
@@ -829,7 +869,7 @@ This prints `1` followed by the original pattern. The first parentheses count as
 | `\d`, `\s`, `\w` | ASCII digits, space characters and word characters. Uppercase escapes take the complement. |
 | `\n`, `\t`, `\141`, `\x61`, `\x{3C0}` | Control, octal and hexadecimal escapes. In a Gown string double each backslash. |
 
-The [matching examples](../tests/pass/go-regexp-match.gown) include malformed bytes, empty loops and nested groups. Each invalid UTF-8 byte in a byte slice is processed as U+FFFD. This port accepts patterns up to 65,536 bytes and 1,000 nested groups. Counted repetition, inline flags, named captures, POSIX classes, Unicode property classes and quoted blocks remain outside this subset. Use the [search methods](#finding-and-splitting-regular-expression-matches) for byte positions and matched text. Use [capture methods](#extracting-regular-expression-captures) for submatches. Replacements remain open.
+The [matching examples](../tests/pass/go-regexp-match.gown) include malformed bytes, empty loops and nested groups. Each invalid UTF-8 byte in a byte slice is processed as U+FFFD. This port accepts patterns up to 65,536 bytes and 1,000 nested groups. Counted repetition, inline flags, POSIX classes, Unicode property classes and quoted blocks remain outside this subset. Use the [search methods](#finding-and-splitting-regular-expression-matches) for byte positions and matched text. Use [capture methods](#extracting-regular-expression-captures) for submatches. See [replacement methods](#replacing-regular-expression-matches) for names, templates and callbacks.
 
 ### Quoting regular expressions and matching instructions
 
@@ -4164,7 +4204,7 @@ func main() {
 }
 ```
 
-A scalar callback accepts zero through eight arguments. Each argument can independently use `int`, `int64`, `uint32` or `bool`. A scalar callback can return one integer, one `bool` or no value. Gown also supports [text mapping](#expanding-text-with-a-callback) and the named [directory visitor](#walking-a-directory-tree) for synchronous calls with borrowed inputs.
+A scalar callback accepts zero through eight arguments. Each argument can independently use `int`, `int64`, `uint32` or `bool`. A scalar callback can return one integer, one `bool` or no value. Gown also supports [text mapping](#expanding-text-with-a-callback), [byte mapping](#replacing-regular-expression-matches) and the named [directory visitor](#walking-a-directory-tree) for synchronous calls with borrowed inputs.
 
 In the [predicate example](../examples/predicates.gown), `pick(n int, test func(int) bool)` calls `test(n)` in a condition. `forward(-7, negative)` returns `-7` and `forward(3, negative)` returns `0`. A named function, a matching generic instance or a noncapturing literal can supply the predicate. An integer result cannot stand in for `bool`.
 
@@ -4279,7 +4319,9 @@ Function   = [ "export" Text ] "func" [ "(" Name Mode Type ")" ] Name
 Constraint = Name [ "." Name ] | Scalar { "|" Scalar } .
 Scalar     = Signed | "uint32" | "bool" .
 Group      = Names ( Mode Type | Callback ) | Name "..." ( "string" | [ "[" "]" ] ( Signed | "byte" | "uint8" ) ) .
-Callback   = "func" "(" [ Inputs ] ")" [ InputType ] | "func" "(" "&" "string" ")" "string" .
+Callback   = "func" "(" [ Inputs ] ")" [ InputType ] | "func" "(" "&" "string" ")" "string"
+           | "func" "(" "&" ByteSlice ")" ByteSlice .
+ByteSlice  = "[" "]" ( "byte" | "uint8" ) .
 InputType  = Scalar | Name .
 Inputs     = OneToFour | InputType "," InputType "," InputType "," InputType "," OneToFour .
 OneToFour  = InputType [ "," InputType [ "," InputType [ "," InputType ] ] ] .
@@ -4291,7 +4333,7 @@ Signal     = "struct" "{" "}" .
 Map        = "map" "[" MapKey "]" MapValue .
 MapKey     = Integer | Float | "bool" | "string" .
 MapValue   = MapKey | Buffer | RecordName .
-OwnerItem  = "string" | "[" "]" ( Signed | "byte" | "uint8" ) | RecordName .
+OwnerItem  = "string" | "[" "]" ( Signed | "string" | ByteSlice ) | ByteSlice | RecordName .
 Signed     = "int" | "int64" .
 Float      = "float32" | "float64" .
 Decimal    = Digit { [ "_" ] Digit } .

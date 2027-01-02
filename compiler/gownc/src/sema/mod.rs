@@ -3780,12 +3780,7 @@ impl Builder<'_> {
                 continue;
             }
             if mode == Mode::Shared && matches!(arg.kind, Value::Call(..) | Value::View(..)) {
-                let pos = arg.at;
-                let s = self.view_slot(arg, pos)?;
-                if self.out.locals[s].ty != ty {
-                    return Err(pos.error("E102", "borrowed type does not match parameter"));
-                }
-                operands.push(Argument::Borrow(Place::local(s), false, pos));
+                operands.push(self.view_argument(arg, ty)?);
                 continue;
             }
             let (operand, _) =

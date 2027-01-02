@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Regular expression name storage and replacement
+
+Character classes grow from the front of the compiled table. Name offsets occupy two integers per capture from the back. Each pair points into the owned pattern. [SubexpNames](../src/regexp/names.gown) clones the names. Reloading compiles a temporary expression before replacing the owner.
+
+[Replacement](../src/regexp/replace.gown) collects match positions before calling any mapper. Storage includes one row per match. Only templates with a dollar sign request capture rows. Numeric references consume ASCII digits. A longer sequence of Unicode letters, digits and underscores forms a single name. Duplicate names select the first participating capture.
+
 ## Regular expression capture storage
 
 The [compiler](../src/regexp/compile.gown) records opening and closing offsets with instruction arguments `2*k` and `2*k+1` for group k. A capture cannot change which path matches. [Submatch search](../src/regexp/submatch.gown) first locates the complete match and then follows the same priorities once per group. Each replay starts at the known byte boundary with the preceding rune available for context. The queues store one offset pair per dense entry and one per pending branch. Reusing them limits scratch space to the program size. Search time grows with the number of groups. Output storage grows with the number and size of the returned captures.

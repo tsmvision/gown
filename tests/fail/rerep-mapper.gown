@@ -1,0 +1,9 @@
+package main
+import ("regexp"; "bytes")
+func main() {}
+func replace(mapper func(&[]byte) []byte) {
+	b := []byte{97}
+	w := &mut b
+	mapper(b)
+	println(len(w))
+}

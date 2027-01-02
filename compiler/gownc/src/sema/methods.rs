@@ -201,7 +201,7 @@ impl Adapters {
         let mut index = 0;
         while index < self.requests.len() {
             let (target, methods, at) = self.requests[index].clone();
-            // Borrowed methods can be forwarded through the walker and expander.
+            // Borrowed methods can be forwarded through synchronous visitors and mappers.
             // Its qualified MIR is available here, including recursive calls.
             // Keep foreign pointers and unrelated dependencies out of this path.
             let body = bodies.get(&target).map(|&i| &functions[i]).or_else(|| {
@@ -213,7 +213,9 @@ impl Adapters {
                             matches!(
                                 f.locals[i].ty,
                                 Ty::Callback(
-                                    crate::Callback::WalkDir(..) | crate::Callback::TextMapper
+                                    crate::Callback::WalkDir(..)
+                                        | crate::Callback::TextMapper
+                                        | crate::Callback::ByteMapper
                                 )
                             )
                         })
