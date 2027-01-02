@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## PNG pixel storage
+
+[Decode](../src/image/png/decode.gown) validates the chunks through IEND using a 4 KiB scratch buffer. Consecutive nonempty IDAT chunks retain their length prefixes. A gap terminates the compressed stream. MaxDataBytes bounds the stored framing and payload. The temporary buffer and a private copy backing the inflater can coexist. The output has eight bytes per pixel up to MaxPixels. Two scanlines per pass hold the filtered data and previous row. These limits apply to individual data structures. They do not cap total process memory. Failure returns a zero image. Success yields a fresh NRGBA64 that outlives all input borrows.
+
 ## PNG metadata
 
 [DecodeConfig](../src/image/png/reader.gown) borrows the stream exclusively. A 4 KiB buffer handles metadata and skipped chunks. The decoder checks header dimensions using the eight-byte pixel bound, validates checksums and reads at most 768 palette bytes and 256 alpha entries. [Config](../src/image/config.gown) owns the model name and its converted table. There is no pixel allocation during this operation. Errors release temporary buffers and return an empty configuration.

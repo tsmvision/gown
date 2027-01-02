@@ -66,7 +66,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [image](../src/image/image.gown) | [Point, Rectangle, Image, RGBA64Image and nine owned pixel formats](language.md#images-pixels-and-rectangles), [Uniform, Paletted and PalettedImage](language.md#drawing-masks-and-indexed-pixels), [YCbCr and NYCbCrA](language.md#ycbcr-and-alpha-planes) | Concrete pixels and a shared premultiplied read interface. No shared mutable subimages or dynamic format registry yet. |
-| [image/png](../src/image/png/reader.gown) | [DecodeConfig and image.Config](language.md#reading-a-png-header) | Header checks, model names and an owned palette. Pixel decoding and encoding remain open. |
+| [image/png](../src/image/png/reader.gown) | [DecodeConfig and image.Config](language.md#reading-a-png-header), [Decode](language.md#decoding-png-pixels) | Owned palette and bounded conversion to straight 16-bit pixels. Encoding remains open. |
 | [image/draw](../src/image/draw/draw.gown) | [Draw, DrawMask, DrawWithin, Src, Over, Op, Drawer, Image, RGBA64Image and FloydSteinberg](language.md#drawing-masks-and-indexed-pixels) | Checked RGBA64 compositing, clipped moves and error diffusion. Quantizer, overlapping masks and specialized straight-channel copies remain open. |
 | [image/color](../src/image/color/color.gown) | [Color, eleven value types and models, four color constructors, four channel conversions and Palette](language.md#converting-colors-and-choosing-a-palette) | Borrowed RGBA protocol and owned four-channel tables. Dynamic Model and concrete-type shortcuts remain open. |
 | [image/color/palette](../src/image/color/palette/palette.gown) | [Plan9 and WebSafe](language.md#converting-colors-and-choosing-a-palette) | Each call constructs an independent table in Go palette order. |
@@ -137,6 +137,31 @@ do
     wc -l "$base/varints-$level.txt"
 done
 ```
+
+## Reproduce the PNG pixel comparison
+
+Use the [comparison setup](#reproduce-the-division-comparison) with the pinned mirror. [The reference](../tests/stdlib/pngdecode-oracle.go) reads 48 PNG files from the tag and generates additional valid, split, interrupted, corrupt, interlaced and truncated streams. [Gown](../tests/stdlib/pngdecode.gown) compares acceptance and, for each success, reader position, dimensions and every premultiplied 16-bit component. The native fixture checks straight color at zero alpha and the two implementation limits separately.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/pngdecode
+mkdir -p "$base"
+git -C target/go archive go1.27.5 src/image/png/testdata | tar -xf - -C "$base"
+test -z "$(gofmt -l tests/stdlib/pngdecode-oracle.go)"
+go run tests/stdlib/pngdecode-oracle.go
+"$GOWN" emit-llvm tests/stdlib/pngdecode.gown > "$base/pngdecode.ll"
+for level in 0 2
+do
+    "${GOWN_CLANG:-clang}" -Wno-override-module -O"$level" "$base/pngdecode.ll" -o "$base/pngdecode-$level"
+    : > "$base/result.bin"
+    "$base/pngdecode-$level" > "$base/result-$level.txt"
+    test ! -s "$base/result-$level.txt"
+    cmp "$base/want.bin" "$base/result.bin"
+    wc -c "$base/result.bin"
+done
+```
+
+Expect 98 successful decodes and 96 errors in 194 files with 3,476,290 matching bytes at each optimization level. Error classification is compared as success or failure.
 
 ## Reproduce the PNG header comparison
 

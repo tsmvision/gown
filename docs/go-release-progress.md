@@ -346,6 +346,10 @@ Step 09 adds [planar images](language.md#ycbcr-and-alpha-planes) within the 78 d
 
 Step 09 adds [image.Config and image/png.DecodeConfig](language.md#reading-a-png-header) for 79 development imports. Go and Gown matched 44,828 bytes at O0 and O2 across 412 headers including the 48 upstream PNG files. The fixture balanced 52 acquisitions. Focused Rust, native, sanitizer, lint, installed source, manual and 14 four-command rejection checks passed. Continue with IDAT processing, row filters, interlacing and PNG writing before GIF and JPEG. Homebrew remains at `44d0b33` with 45 imports.
 
+[Run 309](https://github.com/tsmvision/gown/actions/runs/53261868693) at `a7a6fbc` started Windows and Ubuntu checks for PNG headers with macOS queued. Windows passed the [image checks](https://github.com/tsmvision/gown/actions/runs/53260063930) at `7c3ece7`. [Run 302](https://github.com/tsmvision/gown/actions/runs/53255117966) remains the latest seven-job pass with 73 imports.
+
+Step 09 adds [PNG pixel decoding](language.md#decoding-png-pixels) within the 79 development paths. A one-byte trailing IDAT difference led to matching the upstream bufio read-ahead behavior. Both builds matched Go across 194 files, 98 successes and 96 errors, for 3,476,290 bytes each. The 412 header inputs still matched. Both fixtures balanced all 112 and 52 acquisitions respectively. Local sanitizer, Rust, installed source, lint, manual and native tests passed including 13 additional rejections on four commands. Continue with PNG writing, GIF and JPEG. Homebrew remains at `44d0b33` with 45 imports.
+
 ## Standard library hourly log
 
 The active goal is to port the Go standard library to Gown. Follow the [14 steps](standard-library.md#implementation-order) and [hourly reporting rules](roadmap.md#standard-library-follow-up). Times below use America/New_York. The original release has 32 accepted items out of 32. The following entries preserve the information available when the message was sent.

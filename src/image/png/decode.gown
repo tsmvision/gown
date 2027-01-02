@@ -1,0 +1,165 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+const (
+	MaxPixels = 16777216
+	MaxDataBytes = 67108864
+)
+
+// Present nonempty IDAT payloads as a single compressed stream.
+type payload struct {
+	raw []byte
+	at int
+	left int
+}
+
+func (s &mut payload) Read(dst &mut []byte) (int, error) {
+	if len(dst) == 0 { return 0, nil }
+	p := &s.raw
+	if s.left == 0 {
+		if s.at == len(p) { return 0, io.EOF }
+		s.left = int(binary.BigEndian.Uint32(p[s.at:]))
+		s.at += 4
+	}
+	n := copy(dst, p[s.at:s.at+s.left])
+	s.at += n
+	s.left -= n
+	return n, nil
+}
+
+func channels(kind int) int {
+	if kind == trueAlpha { return 4 }
+	if kind == trueColor { return 3 }
+	if kind == grayAlpha { return 2 }
+	return 1
+}
+
+func sample(row &[]byte, depth, i int) int {
+	if depth == 8 { return row[i] }
+	if depth == 16 { return row[2*i]*256+row[2*i+1] }
+	return (row[i*depth/8]>>(8-depth-(i*depth)%8))&((1<<depth)-1)
+}
+
+// A sub-byte grayscale transparency key is expanded in the source's byte
+// domain. Sixteen-bit keys use both bytes in network order.
+func key(tr &[]byte, depth, i int) int {
+	if depth == 16 { return tr[2*i]*256+tr[2*i+1] }
+	return tr[2*i+1]
+}
+
+func unpack(d &decoder, row &[]byte, index int) color.NRGBA64 {
+	n := d.depth
+	i := index*channels(d.kind)
+	r := sample(row, n, i)
+	if d.kind == indexed {
+		c := paletteAt(d.table, d.tr, r)
+		return color.NRGBA64{R: uint16(c.R)*257, G: uint16(c.G)*257, B: uint16(c.B)*257, A: uint16(c.A)*257}
+	}
+	g := r
+	b := r
+	a := (1<<n)-1
+	if d.kind == trueAlpha || d.kind == trueColor {
+		g = sample(row, n, i+1)
+		b = sample(row, n, i+2)
+		if d.kind == trueAlpha {
+			a = sample(row, n, i+3)
+		} else if len(d.tr) == 6 && r == key(d.tr, n, 0) && g == key(d.tr, n, 1) && b == key(d.tr, n, 2) {
+			a = 0
+		}
+	} else if d.kind == grayAlpha {
+		a = sample(row, n, i+1)
+	} else if len(d.tr) == 2 && r == key(d.tr, n, 0) {
+		a = 0
+	}
+	scale := 65535/((1<<n)-1)
+	return color.NRGBA64{R: uint16(r*scale), G: uint16(g*scale), B: uint16(b*scale), A: uint16(a*scale)}
+}
+
+// Return horizontal and vertical steps, then the initial column and row.
+func scan(pass int) (int, int, int, int) {
+	switch pass {
+	case 0: return 8, 8, 0, 0
+	case 1: return 8, 8, 4, 0
+	case 2: return 4, 8, 0, 4
+	case 3: return 4, 4, 2, 0
+	case 4: return 2, 4, 0, 2
+	case 5: return 2, 2, 1, 0
+	case 6: return 1, 2, 0, 1
+	}
+	return 1, 1, 0, 0
+}
+
+func readImagePass(d &decoder, src &mut io.Reader, img &mut image.NRGBA64, pass int) error {
+	dx, dy, x0, y0 := scan(pass)
+	if d.width <= x0 || d.height <= y0 { return nil }
+	w := (d.width-x0+dx-1)/dx
+	bits := d.depth*channels(d.kind)
+	size := 1+(bits*w+7)/8
+	row := make([]byte, size)
+	prev := make([]byte, size)
+	for y := y0; y < d.height; y += dy {
+		err := exact(src, &mut row)
+		if err != nil { return err }
+		err = unfilter(&mut row, prev, (bits+7)/8)
+		if err != nil { return err }
+		for x := 0; x < w; x++ {
+			c := unpack(d, row[1:], x)
+			img.SetNRGBA64(x0+x*dx, y, c)
+		}
+		copy(&mut prev, row)
+	}
+	return nil
+}
+
+func rows(d &decoder, src &mut io.Reader, img &mut image.NRGBA64) error {
+	first := 0
+	stop := 7
+	if d.interlace == 0 { first = -1; stop = 0 }
+	for i := first; i < stop; i++ {
+		err := readImagePass(d, src, img, i)
+		if err != nil { return err }
+	}
+	// Read through EOF to verify the zlib trailer.
+	one := make([]byte, 1)
+	for i := 0; i < 100; i++ {
+		n, err := src.Read(&mut one)
+		if n != 0 { return errors.New("png: invalid format: too much pixel data") }
+		if errors.Is(err, io.EOF) { return nil }
+		if err != nil { return err }
+	}
+	return io.ErrNoProgress
+}
+
+func decode(d &decoder, body &[]byte) (image.NRGBA64, error) {
+	if len(body) == 0 { return image.NRGBA64{}, io.ErrUnexpectedEOF }
+	src := payload{raw: bytes.Clone(body)}
+	// The Go decoder supplies Read only. Its inflater wraps that source
+	// with a buffered reader and checks the remaining chunk afterwards.
+	buffered := bufio.NewReader(&mut src)
+	z, problem := zlib.NewReader(&mut buffered)
+	if problem != nil { return image.NRGBA64{}, problem }
+	img := image.NewNRGBA64(image.Rect(0, 0, d.width, d.height))
+	err := rows(d, &mut z, &mut img)
+	closed := z.Close()
+	if err != nil { return image.NRGBA64{}, err }
+	if closed != nil { return image.NRGBA64{}, closed }
+	if src.left != 0 { return image.NRGBA64{}, errors.New("png: invalid format: too much pixel data") }
+	return img, nil
+}
+
+// Decode owns the result, even after the input and the row buffers expire.
+func Decode(r &mut io.Reader) (image.NRGBA64, error) {
+	var d decoder
+	var body bytes.Buffer
+	buf := make([]byte, 4096)
+	err := checkHeader(r, &mut buf)
+	if err != nil { return image.NRGBA64{}, err }
+	for d.stage < end {
+		err = parseChunk(&mut d, r, &mut buf, &mut body, false)
+		if err != nil { return image.NRGBA64{}, err }
+		if d.width*d.height > MaxPixels { return image.NRGBA64{}, errors.New("png: unsupported feature: pixel limit") }
+	}
+	return decode(d, body.Bytes())
+}

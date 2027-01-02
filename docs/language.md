@@ -1869,6 +1869,32 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Decoding PNG pixels
+
+Call `png.Decode(&mut r)` on a reader positioned at the PNG signature. Success returns an owned image.NRGBA64 with straight 16-bit channels. Use At or NRGBA64At to keep colors at zero alpha. RGBA64At gives premultiplied values for drawing.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "encoding/hex"
+    "image/png"
+)
+
+func main() {
+    data, bad := hex.DecodeString("89504e470d0a1a0a0000000d4948445200000002000000010806000000f4227f8a0000001149444154789c63f8dfc0e0c0f05f9001000fe002d01d50771b0000000049454e44ae426082")
+    if bad != nil { return }
+    r := bytes.NewReader(data)
+    p, err := png.Decode(&mut r)
+    if err != nil { return }
+    pixel := p.At(0, 0)
+    println(int(pixel.A))
+}
+```
+
+The first pixel has 8-bit alpha 64, so this prints `16448`. The decoder supports grayscale, true color, indexed, grayscale with alpha and true color with alpha, including packed samples, transparency keys and Adam7 passes. Errors return an empty image. Decode limits output to png.MaxPixels (16,777,216 pixels) and stored compressed data to png.MaxDataBytes (67,108,864 bytes including four bytes per nonempty IDAT). DecodeConfig can inspect a header above those limits.
+
 ## Reading a PNG header
 
 Use `png.DecodeConfig(&mut r)` with an io.Reader. The call consumes the header and returns an owned image.Config and an error. Check the error before using the dimensions.

@@ -1,0 +1,60 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/reader_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"image"
+	"image/png"
+)
+
+func read(s &string) image.NRGBA64 {
+	buf, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture") }
+	r := bytes.NewReader(buf)
+	img, err := png.Decode(&mut r)
+	if err != nil || r.Len() != 0 { println("decode") }
+	return img
+}
+
+func reject(s &string) {
+	buf, bad := hex.DecodeString(s)
+	if bad != nil { println("fixture") }
+	r := bytes.NewReader(buf)
+	img, err := png.Decode(&mut r)
+	if err == nil || len(img.Pix) != 0 || img.Stride != 0 { println("accepted") }
+}
+
+func main() {
+	src := read("89504e470d0a1a0a0000000d4948445200000002000000010806000000f4227f8a0000001149444154789c63f8dfc0e0c0f05f9001000fe002d01d50771b0000000049454e44ae426082")
+	p := src.At(0, 0)
+	q := src.At(1, 0)
+	if p.R != 65535 || p.G != 32896 || p.A != 16448 || q.G != 65535 || q.A != 0 { println("straight") }
+	gray := read("89504e470d0a1a0a0000000d494844520000000200000001100000000081d9fc150000000274524e530b6341dc24110000000d49444154789c63e04ee64e020001d200dc86c6905e0000000049454e44ae426082")
+	v := gray.At(0, 0)
+	w := gray.At(1, 0)
+	if v.R != 2915 || v.A != 0 || w.A != 65535 || w.B != 2914 { println("key") }
+	indexed := read("89504e470d0a1a0a0000000d4948445200000003000000010203000000668efc2700000006504c5445fc0210056499636723fa0000000274524e5300643c4c68790000000a49444154789c63900100001e001de6b04b560000000049454e44ae426082")
+	a := indexed.At(0, 0)
+	b := indexed.At(1, 0)
+	c := indexed.At(2, 0)
+	if a.A != 0 || b.A != 25700 || c.R != 0 || c.A != 65535 { println("palette") }
+	interlaced := read("89504e470d0a1a0a0000000d4948445200000003000000020800000001cf1809500000001249444154789c636064606660626061650300004e00163121d02c0000000049454e44ae426082")
+	for y := 0; y < 2; y++ {
+		for x := 0; x < 3; x++ {
+			t := interlaced.At(x, y)
+			if t.R != uint16((1+x+3*y)*257) { println("adam7") }
+		}
+	}
+	reject("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a49444154789c636501000010000a59bbf6e50000000049454e44ae426082")
+	reject("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000b49444154789c63606105000010000ac7a564c50000000049454e44ae426082")
+	reject("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000949444154789c630400000200025e21d00c0000000049454e44ae426082")
+	reject("89504e470d0a1a0a0000000d4948445200000002000000010806000000f4227f8a0000001149444154789c63f8dfc0e0c0f05f9001000fe002d01d50771b0000000049454e44ae42")
+	reject("89504e470d0a1a0a0000000d4948445200000002000000010806000000f4227f8a0000001149444154789c63f8dfc0e0c0f05f9001000fe002d01d50771b0000000049454e44ae4260ff")
+	reject("89504e470d0a1a0a0000000d494844520000100000001001080600000039fff7b2")
+	reject("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0400000049444154")
+	println("ok")
+}

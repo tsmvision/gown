@@ -5,7 +5,9 @@
 package png
 
 import (
+	"bufio"
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
@@ -37,6 +39,7 @@ const (
 
 type decoder struct {
 	stage int
+	gap int
 	width int
 	height int
 	depth int
@@ -122,14 +125,27 @@ func validate(d &decoder, tag, n int) error {
 
 // DecodeConfig stops before reading IDAT. Unknown chunks are skipped
 // through a bounded buffer and their CRC still counts.
-func parseChunk(d &mut decoder, r &mut io.Reader, buf &mut []byte) error {
+func parseChunk(d &mut decoder, r &mut io.Reader, buf &mut []byte, body &mut bytes.Buffer, configOnly bool) error {
 	err := exact(r, &mut buf[:8])
 	if err != nil { return err }
 	n := int(binary.BigEndian.Uint32(buf))
 	tag := int(binary.BigEndian.Uint32(buf[4:8]))
 	err = validate(d, tag, n)
 	if err != nil { return err }
-	if tag == idat { d.stage = data; return nil }
+	// Only adjacent IDAT chunks contribute to the zlib stream. Later
+	// IDAT chunks still require a valid checksum.
+	if d.stage == data && tag != idat { d.gap = 1 }
+	if tag == idat {
+		d.stage = data
+		if configOnly { return nil }
+		if n > 0 && d.gap == 0 {
+			if n > MaxDataBytes-4-body.Len() { return errors.New("png: unsupported feature: IDAT size limit") }
+			// Preserve chunk boundaries for the buffered reader's final
+			// check for unconsumed input.
+			body.Write(buf[:4])
+		}
+	}
+	if tag == iend { d.stage = end }
 	crc := crc32.NewIEEE()
 	crc.Write(buf[4:8])
 	if tag == ihdr || tag == plte || tag == trns {
@@ -154,6 +170,7 @@ func parseChunk(d &mut decoder, r &mut io.Reader, buf &mut []byte) error {
 			err = exact(r, &mut buf[:take])
 			if err != nil { return err }
 			crc.Write(buf[:take])
+			if tag == idat && d.gap == 0 { body.Write(buf[:take]) }
 			n -= take
 		}
 	}
@@ -196,11 +213,12 @@ func config(d &decoder) image.Config {
 
 func DecodeConfig(r &mut io.Reader) (image.Config, error) {
 	var d decoder
+	var body bytes.Buffer
 	buf := make([]byte, 4096)
 	err := checkHeader(r, &mut buf)
 	if err != nil { return image.Config{}, err }
 	for d.stage < header || (d.kind == indexed && d.stage < transparency) {
-		err = parseChunk(&mut d, r, &mut buf)
+		err = parseChunk(&mut d, r, &mut buf, &mut body, true)
 		if err != nil { return image.Config{}, err }
 	}
 	return config(d), nil

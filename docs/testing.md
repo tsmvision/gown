@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## PNG pixel checks
+
+Run both the [pixel](standard-library.md#reproduce-the-png-pixel-comparison) and [header](standard-library.md#reproduce-the-png-header-comparison) comparisons for shared chunk changes. Include short final rows, extra compressed input on each side of a 4 KiB boundary, interrupted IDAT chunks, split trailers, invalid filters and empty interlace passes. [The fixture](../tests/pass/go-pngdecode.gown) checks hidden straight color, transparency keys, out-of-range palette indices, explicit resource limits and empty images on error. Expect 112 acquisitions and releases. [Compiler tests](../compiler/gownc/tests/pngdecode.rs) cover imports, profile and lifetime boundaries plus 13 rejections.
+
 ## PNG configuration checks
 
 [The header fixture](../tests/pass/go-png.gown) checks reads up to IDAT, premultiplied palette entries, palette extension, invalid order, checksums, truncation and zero results on error. [Compiler cases](../compiler/gownc/tests/png.rs) guard package identity, visibility, profiles, moves and 14 rejected programs. [The comparison](standard-library.md#reproduce-the-png-header-comparison) includes the pinned PNG test corpus and generated boundaries. The allocation test checks all 52 acquisitions are released.

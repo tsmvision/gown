@@ -1,0 +1,44 @@
+// Copyright 2012 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/image/png/paeth.go and reader.go.
+// See src/slices/LICENSE and PATENTS.
+
+func abs(v int) int {
+	if v < 0 { return -v }
+	return v
+}
+
+func paeth(a, b, c int) int {
+	pa := b-c
+	pb := a-c
+	pc := abs(pa+pb)
+	pa = abs(pa)
+	pb = abs(pb)
+	if pa <= pb && pa <= pc { return a }
+	if pb <= pc { return b }
+	return c
+}
+
+func predict(filter, a, b, c int) int {
+	if filter == 1 { return a }
+	if filter == 2 { return b }
+	if filter == 3 { return (a+b)/2 }
+	if filter == 4 { return paeth(a, b, c) }
+	return 0
+}
+
+func unfilter(row &mut []byte, prev &[]byte, bpp int) error {
+	filter := row[0]
+	if filter > 4 { return errors.New("png: invalid format: bad filter type") }
+	if filter == 0 { return nil }
+	for i := 1; i < len(row); i++ {
+		a := 0
+		c := 0
+		if i > bpp {
+			a = row[i-bpp]
+			c = prev[i-bpp]
+		}
+		row[i] = (row[i]+predict(filter, a, prev[i], c))&255
+	}
+	return nil
+}
