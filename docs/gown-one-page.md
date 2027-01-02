@@ -1857,6 +1857,33 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+### Reading raw DEFLATE streams
+
+Import `"compress/flate"` in the alloc or std profile. `flate.NewReader(&mut source)` creates a local reader for a raw DEFLATE bit stream. `flate.NewReaderDict(&mut source, dict)` copies up to the last 32 KiB of a preset dictionary during construction. You can change or release the dictionary after that call. Both readers borrow the source exclusively through their last use.
+
+```gown
+package main
+
+import (
+    "bytes"
+    "compress/flate"
+    "io"
+)
+
+func main() {
+    raw := []byte{1, 3, 0, 252, 255, 97, 98, 99}
+    input := bytes.NewReader(raw)
+    r := flate.NewReader(&mut input)
+    defer r.Close()
+    out, err := io.ReadAll(&mut r)
+    if err == nil { println(len(out)) }
+}
+```
+
+Use `Read(&mut dst)` or pass the reader as `&mut io.ReadCloser`. Read can return useful data with an error. Process the byte count first. A truncated stream gives `io.ErrUnexpectedEOF`. Use `var cause flate.CorruptInputError` and `errors.As(err, &mut cause)` to inspect a corrupt stream. Convert the cause to `int` for the number of input bytes consumed when the error was detected. `Close()` reports a previous read failure and leaves the source open.
+
+Stored blocks and blocks with fixed or dynamic Huffman codes share the same window. The reader stops at the end of the raw stream. A zlib or gzip header requires a separate wrapper. Writers and Reset remain outside this reader subset.
+
 ### Compressing data with LZW
 
 Import `"compress/lzw"` in the alloc or std profile. Use `lzw.LSB` for least significant bits first and `lzw.MSB` for most significant bits first. Both endpoints must use the same order and literal width. The width ranges from 2 through 8. Each byte must fit that many bits.

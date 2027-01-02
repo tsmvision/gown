@@ -181,6 +181,7 @@ def check_standard_library(gown, root, work):
     assert run("run", root / "tests/pass/go-json-v2.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-gob.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-lzw.gown") == "ok\n"
+    assert run("run", root / "tests/pass/go-flate.gown") == "ok\n"
     assert run("run", root / "tests/pass/go-list-ring.gown") == "11\n22\n0\nok\n"
     assert not run("check", "-diagnostics=json", source)
     assert run("emit-llvm", "-debug", source) == run("emit-llvm", source, "--debug")
@@ -189,7 +190,7 @@ def check_standard_library(gown, root, work):
         probe = folder / "probe.gown"
         packages = run("list", "std").splitlines()
         assert {"embed", "math", "math/bits", "io/fs", "io/ioutil", "iter", "log", "sort", "hash/crc32", "hash/crc64",
-                "compress/lzw", "encoding", "encoding/csv", "encoding/gob", "encoding/xml", "encoding/json/jsontext", "encoding/json/v2", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
+                "compress/flate", "compress/lzw", "encoding", "encoding/csv", "encoding/gob", "encoding/xml", "encoding/json/jsontext", "encoding/json/v2", "html/template", "text/scanner", "text/tabwriter", "text/template", "text/template/parse", "regexp", "regexp/syntax", "hash", "hash/adler32", "hash/fnv", "hash/maphash", "container/heap", "container/list", "container/ring", "unicode/utf16"} <= set(packages)
         for path in packages:
             probe.write_text(f'package main\nimport "{path}"\nfunc main() {{}}\n')
             assert not run("check", probe)
@@ -414,6 +415,9 @@ def verify():
         "src/gown.mod", "src/slices/slices.gown", "src/sort/sort.gown", "docs/install.md",
         "src/encoding/json/jsontext/quote.gown", "src/encoding/json/jsontext/value.gown",
         "src/encoding/json/jsontext/canonical.gown",
+        "src/compress/flate/inflate.gown",
+        "src/compress/flate/huffman.gown",
+        "src/compress/flate/dict_decoder.gown",
         "src/compress/lzw/lzw.gown",
         "src/compress/lzw/reader.gown",
         "src/compress/lzw/writer.gown",

@@ -1,0 +1,65 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/inflate.go and dict_decoder.go.
+// See src/slices/LICENSE and PATENTS.
+package flate
+
+import (
+	"errors"
+	"io"
+)
+
+const (
+	mode = 0
+	finalBlock = 1
+	remaining = 2
+	distance = 3
+	position = 4
+	history = 5
+	offset = 6
+	nBits = 7
+	bits = 8
+	lengths = 16
+	litTable = 336
+	distTable = 656
+	windowSize = 32768
+)
+
+// The window is circular. Its extra byte is input scratch space. Only
+// the useful tail of a preset dictionary is copied into the new reader.
+func initReader(dict &[]byte) ([]int, []byte) {
+	s := make([]int, 720)
+	window := make([]byte, windowSize+1)
+	n := len(dict)
+	if n > windowSize { n = windowSize }
+	copy(&mut window[:n], dict[len(dict)-n:])
+	s[position] = n%windowSize
+	s[history] = n
+	return s, window
+}
+
+func take(r &mut io.Reader, s &mut []int, window &mut []byte, pending &mut error, width int) (int, error) {
+	idle := 0
+	for s[nBits] < width {
+		if *pending != nil {
+			if errors.Is(*pending, io.EOF) { return 0, io.ErrUnexpectedEOF }
+			return 0, *pending
+		}
+		n, err := r.Read(&mut window[windowSize:])
+		if n < 0 || n > 1 { return 0, errors.New("invalid read result") }
+		*pending = err
+		if n == 0 {
+			idle++
+			if idle >= 100 && err == nil { return 0, io.ErrNoProgress }
+			continue
+		}
+		idle = 0
+		s[offset]++
+		s[bits] |= window[windowSize] << s[nBits]
+		s[nBits] += 8
+	}
+	v := s[bits] & ((1 << width)-1)
+	s[bits] = s[bits] >> width
+	s[nBits] -= width
+	return v, nil
+}

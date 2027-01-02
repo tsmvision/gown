@@ -96,6 +96,7 @@ pub(crate) enum Ty {
     TabWriter,
     LzwWriter,
     LzwReader,
+    FlateReader,
     GobEncoder,
     GobDecoder,
     HexDumper,
@@ -146,6 +147,7 @@ pub(crate) enum Codec {
     Ascii85,
     Base32,
     Base64,
+    Flate,
     Hex,
 }
 
@@ -156,6 +158,7 @@ impl Codec {
             Self::Ascii85 => "ascii85.CorruptInputError",
             Self::Base32 => "base32.CorruptInputError",
             Self::Base64 => "base64.CorruptInputError",
+            Self::Flate => "flate.CorruptInputError",
         }
     }
 
@@ -164,6 +167,7 @@ impl Codec {
             Self::Ascii85 => "ascii85",
             Self::Base32 => "base32",
             Self::Base64 => "base64",
+            Self::Flate => "flate",
             Self::Hex => "hex",
         }
     }
@@ -447,6 +451,7 @@ impl Ty {
                 | Self::TabWriter
                 | Self::LzwWriter
                 | Self::LzwReader
+                | Self::FlateReader
                 | Self::Mux
                 | Self::Server
                 | Self::Row

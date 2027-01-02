@@ -34,7 +34,8 @@ impl Builder<'_> {
             if let Some(&s) = self.vars.get(owner) {
                 let ty = self.out.locals[s].ty;
                 if ty == Ty::File
-                    || (method == "Close" && !matches!(ty, Ty::LzwReader | Ty::LzwWriter))
+                    || (method == "Close"
+                        && !matches!(ty, Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader))
                     || ty.record_id().is_some()
                         && self
                             .table
@@ -120,6 +121,7 @@ impl Builder<'_> {
                 | Ty::BytesReader
                 | Ty::StringReader
                 | Ty::CodecReader(_)
+                | Ty::FlateReader
                 | Ty::StreamReader
                 | Ty::NopReader(_)
                 | Ty::SectionReader
@@ -173,6 +175,7 @@ impl Builder<'_> {
             "bufio.Writer.Flush"
                 | "csv.Writer.Flush"
                 | "tabwriter.Writer.Flush"
+                | "flate.decompressor.Close"
                 | "lzw.Reader.Close"
                 | "lzw.Writer.Close"
         ) {

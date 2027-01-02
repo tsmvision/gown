@@ -41,6 +41,7 @@ fn blocking_targets(fs: &[Function]) -> HashSet<&str> {
                 | Ty::BufferedWriter
                 | Ty::TabWriter
                 | Ty::LzwReader
+                | Ty::FlateReader
                 | Ty::LzwWriter
                 | Ty::GobEncoder
                 | Ty::GobDecoder

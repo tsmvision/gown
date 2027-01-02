@@ -94,7 +94,7 @@ fn ty(t: Ty) -> String {
         Ty::CsvReader => "%csv.reader".into(),
         Ty::CsvWriter => "%csv.writer".into(),
         Ty::TabWriter => "%tabwriter.writer".into(),
-        Ty::LzwWriter | Ty::LzwReader => "%lzw.stream".into(),
+        Ty::LzwWriter | Ty::LzwReader | Ty::FlateReader => "%compressed.stream".into(),
         Ty::GobEncoder | Ty::GobDecoder => "ptr".into(),
         Ty::Logger => "%logger".into(),
         Ty::HexDumper => "%hex.dumper".into(),
@@ -320,8 +320,8 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if kind == Ty::CsvReader {
         return format!("%storage{id} = extractvalue %csv.reader {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})\n  %positions{id} = extractvalue %csv.reader {value}, 8\n  call void @buf.drop(%buf %positions{id})");
     }
-    if matches!(kind, Ty::LzwReader | Ty::LzwWriter) {
-        return format!("%dict{id} = extractvalue %lzw.stream {value}, 1\n  call void @buf.drop(%buf %dict{id})\n  %storage{id} = extractvalue %lzw.stream {value}, 2\n  call void @buf.drop(%buf %storage{id})");
+    if matches!(kind, Ty::LzwReader | Ty::LzwWriter | Ty::FlateReader) {
+        return format!("%dict{id} = extractvalue %compressed.stream {value}, 1\n  call void @buf.drop(%buf %dict{id})\n  %storage{id} = extractvalue %compressed.stream {value}, 2\n  call void @buf.drop(%buf %storage{id})");
     }
     if kind == Ty::TabWriter {
         return format!("%storage{id} = extractvalue %tabwriter.writer {value}, 0, 0\n  call void @buf.drop(%buf %storage{id})");
@@ -1197,12 +1197,19 @@ done:
     if csv_writer {
         header.push_str(include_str!("csv-writer.ll"));
     }
-    if uses(Ty::LzwReader)
+    let lzw = uses(Ty::LzwReader)
         || uses(Ty::LzwWriter)
         || calls("lzw.NewWriter")
-        || calls("lzw.NewReader")
-    {
+        || calls("lzw.NewReader");
+    let flate = uses(Ty::FlateReader) || calls("flate.NewReader") || calls("flate.NewReaderDict");
+    if lzw || flate {
+        header.push_str("%compressed.stream = type { ptr, %buf, %buf, %error, %error }\n");
+    }
+    if lzw {
         header.push_str(include_str!("lzw.ll"));
+    }
+    if flate {
+        header.push_str(include_str!("flate-reader.ll"));
     }
     if uses(Ty::TabWriter) || calls("tabwriter.NewWriter") {
         header.push_str(include_str!("tabwriter.ll"));
@@ -1387,6 +1394,7 @@ done:
         crate::Codec::Ascii85,
         crate::Codec::Base32,
         crate::Codec::Base64,
+        crate::Codec::Flate,
         crate::Codec::Hex,
     ] {
         let name = codec.package();
@@ -1395,6 +1403,12 @@ done:
                 let id = text_constant(&mut header, "encoding/hex: invalid byte: ", &mut text_seq);
                 invalid_hex = Some(id.clone());
                 id
+            } else if codec == crate::Codec::Flate {
+                text_constant(
+                    &mut header,
+                    "flate: corrupt input before offset ",
+                    &mut text_seq,
+                )
             } else {
                 text_constant(
                     &mut header,

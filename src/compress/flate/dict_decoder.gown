@@ -1,0 +1,98 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/inflate.go and dict_decoder.go.
+// See src/slices/LICENSE and PATENTS.
+
+func matchLength(r &mut io.Reader, s &mut []int, window &mut []byte, pending &mut error, v int) error {
+	if v > 285 { return corrupt(s[offset]) }
+	size := v-254
+	if v == 285 {
+		size = 258
+	} else if v >= 265 {
+		width := (v-261)/4
+		extra, err := take(r, s, window, pending, width)
+		if err != nil { return err }
+		size = 3 + ((4+((v-265)&3)) << width) + extra
+	}
+	code, status := symbol(r, s, window, pending, distTable)
+	if status != nil { return status }
+	if code > 29 { return corrupt(s[offset]) }
+	dist := code+1
+	if code >= 4 {
+		width := (code-2)/2
+		extra, err := take(r, s, window, pending, width)
+		if err != nil { return err }
+		dist = 1 + ((2+(code&1)) << width) + extra
+	}
+	if dist > s[history] { return corrupt(s[offset]) }
+	s[remaining] = size
+	s[distance] = dist
+	return nil
+}
+
+func push(s &mut []int, window, dst &mut []byte, n, value int) {
+	dst[n] = value
+	window[s[position]] = value
+	s[position] = (s[position]+1) & (windowSize-1)
+	if s[history] < windowSize { s[history]++ }
+}
+
+// A short destination can interrupt a stored block or an overlapping
+// history copy. Continue the same instruction on the next Read.
+func inflate(r &mut io.Reader, s &mut []int, window &mut []byte, pending &mut error, dst &mut []byte) (int, error) {
+	n := 0
+	for n < len(dst) {
+		if s[mode] == 0 {
+			status := nextBlock(r, s, window, pending)
+			if status != nil { return n, status }
+			// A zero-length stored block is also the sync flush marker.
+			if s[mode] == 1 && s[remaining] == 0 {
+				s[mode] = 0
+				if s[finalBlock] != 0 { return n, io.EOF }
+				if n != 0 { return n, nil }
+				continue
+			}
+		}
+		if s[mode] == 1 {
+			v, err := take(r, s, window, pending, 8)
+			if err != nil { return n, err }
+			push(s, window, dst, n, v)
+			n++
+			s[remaining]--
+			if s[remaining] == 0 { s[mode] = 0 }
+			continue
+		}
+		if s[remaining] > 0 {
+			pos := (s[position]+windowSize-s[distance]) & (windowSize-1)
+			b := window[pos]
+			push(s, window, dst, n, b)
+			n++
+			s[remaining]--
+			continue
+		}
+		v, err := symbol(r, s, window, pending, litTable)
+		if err != nil { return n, err }
+		if v < 256 {
+			push(s, window, dst, n, v)
+			n++
+		} else if v == 256 {
+			s[mode] = 0
+		} else {
+			failure := matchLength(r, s, window, pending, v)
+			if failure != nil { return n, failure }
+		}
+	}
+	return n, nil
+}
+
+func read(r &mut io.Reader, s &mut []int, window &mut []byte, status, pending &mut error, dst &mut []byte) (int,error) {
+	if *status != nil { return 0, *status }
+	n, err := inflate(r, s, window, pending, dst)
+	*status = err
+	return n, err
+}
+
+func closeReader(status &mut error) error {
+	if errors.Is(*status, io.EOF) { return nil }
+	return *status
+}

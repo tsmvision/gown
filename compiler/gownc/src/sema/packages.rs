@@ -101,6 +101,7 @@ impl Table {
             }
             self.packages.insert(local, package.to_owned());
             let codec = match path.as_str() {
+                "compress/flate" => Some(crate::Codec::Flate),
                 "encoding/ascii85" => Some(crate::Codec::Ascii85),
                 "encoding/base32" => Some(crate::Codec::Base32),
                 "encoding/base64" => Some(crate::Codec::Base64),
@@ -370,6 +371,14 @@ impl Table {
                 }
                 "encoding/binary" => {
                     standard_source!("encoding/binary/binary.gown", "encoding/binary/varint.gown",)
+                }
+                "compress/flate" => {
+                    self.flate_signatures();
+                    standard_source!(
+                        "compress/flate/inflate.gown",
+                        "compress/flate/huffman.gown",
+                        "compress/flate/dict_decoder.gown"
+                    )
                 }
                 "compress/lzw" => {
                     self.lzw_signatures();

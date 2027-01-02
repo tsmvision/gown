@@ -298,6 +298,21 @@ impl Table {
         }
     }
 
+    pub(super) fn flate_signatures(&mut self) {
+        let ty = Ty::FlateReader;
+        let source = (Mode::Unique, Ty::READER);
+        self.register("flate.NewReader", &[source], &[ty]);
+        self.register(
+            "flate.NewReaderDict",
+            &[source, (Mode::Shared, Ty::Buffer(Element::Byte))],
+            &[ty],
+        );
+        for op in ["Read", "Close"] {
+            self.functions
+                .insert(format!("flate.decompressor.{op}"), io_method(ty, op));
+        }
+    }
+
     pub(super) fn lzw_signatures(&mut self) {
         let int = (Mode::Value, Ty::INT);
         for (name, ty, endpoint, method) in [

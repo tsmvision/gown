@@ -86,6 +86,12 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## DEFLATE reader storage
+
+[The raw DEFLATE reader](language.md#reading-raw-deflate-streams) owns a circular 32 KiB history with one extra input byte and a table of state, code lengths and canonical symbols. A preset dictionary contributes only its last window of bytes. Its loan ends when the constructor returns. The source remains borrowed exclusively. Decoding checks each distance against initialized history before copying. A byte copied by an overlapping match can supply a later byte in the same match. Short destinations suspend the remaining length and distance.
+
+The reader consumes no trailer bytes, preserves an input error delivered with data and retains the terminal status for subsequent reads and Close. The caller keeps ownership of the source. Close returns nil for EOF and preserves read failures. Use a finite destination or a bounded reader when the expanded size is unknown.
+
 ## LZW stream storage
 
 [A reader or writer](language.md#compressing-data-with-lzw) owns an integer slice for its state and dictionary, a byte slice for scratch space and an exclusive loan of the endpoint. The writer keeps 16,384 hash slots with a 4 KiB output buffer. It validates all literals in a call before accepting them. A clear code resets the dictionary without reallocating it. The reader uses 4,096 entries, an 8 KiB expansion buffer and a single input byte. It expands each code iteratively, delivers buffered output before an error and keeps a read error delivered with a byte until that byte has been processed.

@@ -1,0 +1,44 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/flate_test.go, reader_test.go
+// and inflate_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+	"encoding/binary"
+	"io"
+	"os"
+)
+
+func check(dict, wire, want &[]byte) bool {
+	r := bytes.NewReader(wire)
+	z := flate.NewReaderDict(&mut r, dict)
+	out, err := io.ReadAll(&mut z)
+	return err == nil && z.Close() == nil && r.Len() == 0 && bytes.Equal(want, out)
+}
+
+func main() {
+	data, err := os.ReadFile("target/stdlib-research/flate/vectors.bin")
+	if err != nil { println("read failure"); return }
+	at := 0
+	count := 0
+	for at < len(data) {
+		dn := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		dict := data[at:at+dn]
+		at += dn
+		wn := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		wire := data[at:at+wn]
+		at += wn
+		n := int(binary.LittleEndian.Uint32(data[at:]))
+		at += 4
+		want := data[at:at+n]
+		at += n
+		if !check(dict, wire, want) { println("case failed"); println(count); return }
+		count++
+	}
+	println(count)
+}

@@ -328,6 +328,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                                 | crate::Ty::CsvWriter
                                 | crate::Ty::TabWriter
                                 | crate::Ty::LzwReader
+                                | crate::Ty::FlateReader
                                 | crate::Ty::LzwWriter
                         ),
                     bounds: None,
@@ -408,6 +409,7 @@ pub(crate) fn check(f: &Function, results: &view_bounds::Results) -> Result<()> 
                         | crate::Ty::CsvWriter
                         | crate::Ty::TabWriter
                         | crate::Ty::LzwReader
+                        | crate::Ty::FlateReader
                         | crate::Ty::LzwWriter
                 )
             {

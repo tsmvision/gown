@@ -294,6 +294,7 @@ impl Table {
             Ty::TabWriter => Some("tabwriter.Writer"),
             Ty::LzwWriter => Some("lzw.Writer"),
             Ty::LzwReader => Some("lzw.Reader"),
+            Ty::FlateReader => Some("flate.decompressor"),
             Ty::GobEncoder => Some("gob.Encoder"),
             Ty::GobDecoder => Some("gob.Decoder"),
             Ty::Logger => Some("log.Logger"),
@@ -1078,6 +1079,7 @@ impl Builder<'_> {
             Ty::TabWriter => "tabwriter.Writer".into(),
             Ty::LzwWriter => "lzw.Writer".into(),
             Ty::LzwReader => "lzw.Reader".into(),
+            Ty::FlateReader => "flate decompressor".into(),
             Ty::GobEncoder => "gob.Encoder".into(),
             Ty::GobDecoder => "gob.Decoder".into(),
             Ty::Logger => "log.Logger".into(),
@@ -2591,6 +2593,14 @@ impl Builder<'_> {
                         )
                         .help("flush it in its declaring scope or pass &mut csv.Writer"));
                 }
+                if ty == Ty::FlateReader {
+                    return Err(at
+                        .error(
+                            "E205",
+                            "a flate reader cannot move away from its borrowed input",
+                        )
+                        .help("pass &mut io.ReadCloser"));
+                }
                 if matches!(ty, Ty::LzwWriter | Ty::LzwReader) {
                     return Err(at
                         .error(
@@ -3979,6 +3989,7 @@ impl Builder<'_> {
                 | Ty::CsvWriter
                 | Ty::TabWriter
                 | Ty::LzwReader
+                | Ty::FlateReader
                 | Ty::LzwWriter
                 | Ty::GobEncoder
                 | Ty::GobDecoder
@@ -3989,8 +4000,14 @@ impl Builder<'_> {
                 | Ty::MultiWriter),
             )] => {
                 // The checked signatures identify every borrowed endpoint.
-                // Offsets and limits are values and have no loan to retain.
-                let streams: Vec<_> = operands
+                // A flate reader copies the dictionary during construction.
+                // Only its first argument is retained by the returned handle.
+                let retained = if kind == Ty::FlateReader {
+                    &operands[..1]
+                } else {
+                    &operands[..]
+                };
+                let streams: Vec<_> = retained
                     .iter()
                     .filter_map(|arg| match arg {
                         Argument::Borrow(place, ..) => Some(*place),

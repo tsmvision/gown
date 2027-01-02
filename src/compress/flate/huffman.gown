@@ -1,0 +1,145 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/inflate.go. See src/slices/LICENSE and PATENTS.
+
+// Canonical Huffman codes in increasing length and then symbol order.
+// Each table has a maximum length, 15 counts, 16 cursors and the symbols.
+// Empty distance alphabets are legal until a distance is requested.
+func build(s &mut []int, base, first, size int) bool {
+	for i := 0; i < 32; i++ { s[base+i] = 0 }
+	maximum := 0
+	for i := 0; i < size; i++ {
+		n := s[first+i]
+		if n == 0 { continue }
+		if n > maximum { maximum = n }
+		s[base+n]++
+	}
+	s[base] = maximum
+	if maximum == 0 { return true }
+	total := 0
+	code := 0
+	for n := 1; n <= maximum; n++ {
+		s[base+16+n] = total
+		total += s[base+n]
+		code = (code << 1) + s[base+n]
+	}
+	if code != 1 << maximum && !(code == 1 && maximum == 1) { return false }
+	for i := 0; i < size; i++ {
+		n := s[first+i]
+		if n != 0 {
+			pos := s[base+16+n]
+			s[base+32+pos] = i
+			s[base+16+n]++
+		}
+	}
+	return true
+}
+
+// Codes are read high bit first inside the little-endian bit stream.
+// Stop as soon as a symbol matches to avoid consuming a following trailer.
+func symbol(r &mut io.Reader, s &mut []int, window &mut []byte, pending &mut error, base int) (int, error) {
+	code := 0
+	first := 0
+	pos := 0
+	for width := 1; width <= s[base]; width++ {
+		b, err := take(r, s, window, pending, 1)
+		if err != nil { return 0, err }
+		code = (code << 1) | b
+		count := s[base+width]
+		if code >= first && code < first+count { return s[base+32+pos+code-first], nil }
+		pos += count
+		first = (first+count) << 1
+	}
+	return 0, corrupt(s[offset])
+}
+
+func fixed(s &mut []int) {
+	for i := 0; i < 288; i++ {
+		n := 8
+		if i >= 144 && i < 256 { n = 9 }
+		if i >= 256 && i < 280 { n = 7 }
+		s[lengths+i] = n
+	}
+	for i := 0; i < 32; i++ { s[lengths+288+i] = 5 }
+	build(s, litTable, lengths, 288)
+	build(s, distTable, lengths+288, 32)
+}
+
+func dynamic(r &mut io.Reader, s &mut []int, window &mut []byte, pending &mut error) error {
+	header, err := take(r, s, window, pending, 14)
+	if err != nil { return err }
+	nlit := 257 + (header & 31)
+	ndist := 1 + ((header >> 5) & 31)
+	nclen := 4 + (header >> 10)
+	if nlit > 286 || ndist > 30 { return corrupt(s[offset]) }
+	order := []int{16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15}
+	for i := 0; i < 19; i++ {
+		n := 0
+		if i < nclen {
+			w, problem := take(r, s, window, pending, 3)
+			if problem != nil { return problem }
+			n = w
+		}
+		s[lengths+order[i]] = n
+	}
+	if !build(s, litTable, lengths, 19) { return corrupt(s[offset]) }
+	at := 0
+	for at < nlit+ndist {
+		x, failure := symbol(r, s, window, pending, litTable)
+		if failure != nil { return failure }
+		if x < 16 {
+			s[lengths+at] = x
+			at++
+			continue
+		}
+		repeat := 3
+		width := 3
+		value := 0
+		if x == 16 {
+			if at == 0 { return corrupt(s[offset]) }
+			value = s[lengths+at-1]
+			width = 2
+		} else if x == 18 {
+			repeat = 11
+			width = 7
+		}
+		add, problem := take(r, s, window, pending, width)
+		if problem != nil { return problem }
+		repeat += add
+		if at+repeat > nlit+ndist { return corrupt(s[offset]) }
+		for j := 0; j < repeat; j++ {
+			s[lengths+at] = value
+			at++
+		}
+	}
+	if !build(s, litTable, lengths, nlit) || !build(s, distTable, lengths+nlit, ndist) {
+		return corrupt(s[offset])
+	}
+	return nil
+}
+
+func nextBlock(r &mut io.Reader, s &mut []int, window &mut []byte, pending &mut error) error {
+	if s[finalBlock] != 0 { return io.EOF }
+	header, err := take(r, s, window, pending, 3)
+	if err != nil { return err }
+	s[finalBlock] = header & 1
+	kind := header >> 1
+	if kind == 0 {
+		s[nBits] = 0
+		s[bits] = 0
+		pair, failure := take(r, s, window, pending, 32)
+		if failure != nil { return failure }
+		n := pair & 65535
+		if (pair >> 16) != 65535-n { return corrupt(s[offset]) }
+		s[remaining] = n
+		s[mode] = 1
+		return nil
+	}
+	s[mode] = 2
+	if kind == 1 {
+		fixed(s)
+		return nil
+	}
+	if kind == 2 { return dynamic(r, s, window, pending) }
+	return corrupt(s[offset])
+}

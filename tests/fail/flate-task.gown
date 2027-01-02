@@ -1,0 +1,13 @@
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+)
+
+func main() {
+	var b bytes.Buffer
+	p := []byte{1, 2}
+	r := flate.NewReader(&mut b)
+	go func() { r.Close() }()
+}

@@ -1,0 +1,154 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/compress/flate/flate_test.go, reader_test.go
+// and inflate_test.go. See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+	"compress/lzw"
+	"encoding/hex"
+	"errors"
+	"io"
+)
+
+func vector(src, want &string) {
+	raw, bad := hex.DecodeString(src)
+	if bad != nil { println("fixture"); return }
+	r := bytes.NewReader(raw)
+	z := flate.NewReader(&mut r)
+	out, err := io.ReadAll(&mut z)
+	if want == "fail" {
+		if err == nil { println("accepted"); println(src) }
+		return
+	}
+	if err != nil || z.Close() != nil { println("rejected"); println(src); return }
+	expect, failure := hex.DecodeString(want)
+	if failure != nil || !bytes.Equal(expect, out) { println("unexpected bytes"); println(src) }
+}
+
+func vectors() {
+	vector("05e001000000000010000000000000000000000000000000000000000000000000000000000000000004", "fail")
+	vector("05e001040000000000000000000000000000000000000000000000000000000000000000000000000010", "fail")
+	vector("05e001000000000000000000000000000000000000000000000000000000000000000000000000000010", "fail")
+	vector("000100feff000de00104000000001000000000000000000000000000000000000000000000000000000000000000002c", "fail")
+	vector("000100feff000de001000000000000000000000000000000000000000000000000000000000000000610000000004070", "fail")
+	vector("05e00104000000001004000000000000000000000000000000000000000000000000000000000000000000000008", "fail")
+	vector("05e00104000000001004000000000000000000000000000000000000000000000000000000000000000800000008", "fail")
+	vector("05e00104000000001000000000000000000000000000000000000000000000000000000000000000001c", "fail")
+	vector("edff870500000000200400000000000000000000000000000000000000000000000000000000000000080000000000000004", "fail")
+	vector("edfd870500000000200400000000000000000000000000000000000000000000000000000000000000e8b100", "fail")
+	vector("05fd01240000000000f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff07000000fe01", "")
+	vector("05fe01240000000000f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff07000000fc03", "fail")
+	vector("05e001240000000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff07f00f", "fail")
+	vector("05e001240000000000fcfffffffffffffffffffffffffffffffffffffffffffffffffffffcffffffff07f00f", "fail")
+	vector("05e001240000000000f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff07f00f", "01")
+	vector("05e301240000000000f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff07807f", "01")
+	vector("000100feff000de00104000000001000000000000000000000000000000000000000000000000000000000000000003c", "00000000")
+	vector("05e00104000000001000000000000000000000000000000000000000000000000000000000000000000c", "")
+	vector("05e001040000000010000000000000000000000000000000000000000000000000000000000000000004", "")
+	vector("edfd870500000000200400000000000000000000000000000000000000000000000000000000000000e8b000", "")
+	vector("ede00104000000001000000000000000000000000000000000000000000000000000000000000000000400004000", "")
+	vector("000100feff00ede0010400000000100000000000000000000000000000000000000000000000000000000000000000040000407f00", "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+	vector("0cc2010d00000082b0ac4aff0eb07d27060000ffff", "616263616263")
+	vector("33180700", "fail")
+	vector("010100feff11", "11")
+	vector("344c4a4e494d4b070000ff2e2eff2e2e2e2e2eff", "fail")
+	vector("05c0070600000080400fff37a0ca", "")
+	vector("050fb109c020cca5d017dcbca044881ee1034ec149c8980bbc413c2ab35be9dcb1473449922449922411202306ee97b0383a521b4ffdcf3217f9f7d3adb701", "3130303634342068652e706870005d05355f7ed957ff084a90925d19e3ebc6d0c6d7")
+}
+
+func truncated() {
+	raw, _ := hex.DecodeString("000c00f3ff68656c6c6f2c20776f726c64010000ffff")
+	for n := 0; n < len(raw); n++ {
+		r := bytes.NewReader(raw[:n])
+		z := flate.NewReader(&mut r)
+		out, err := io.ReadAll(&mut z)
+		if !errors.Is(err, io.ErrUnexpectedEOF) || !errors.Is(z.Close(), io.ErrUnexpectedEOF) { println("short") }
+		expected := n-5
+		if expected < 0 { expected = 0 }
+		if expected > 12 { expected = 12 }
+		if !bytes.Equal(out, raw[5:5+expected]) { println("partial") }
+	}
+}
+
+func dictionary() {
+	dict := make([]byte, 36000)
+	for i := 0; i < len(dict); i++ { dict[i] = 97+i%6 }
+	raw, _ := hex.DecodeString("2295040c00aa")
+	r := bytes.NewReader(raw)
+	z := flate.NewReaderDict(&mut r, dict)
+	for i := 0; i < len(dict); i++ { dict[i] = 0 }
+	p := make([]byte, 1)
+	for i := 0; i < 48; i++ {
+		n, err := z.Read(&mut p)
+		if n != 1 || err != nil || p[0] != 97+i%6 { println("history"); return }
+	}
+	_, err := z.Read(&mut p)
+	if !errors.Is(err, io.EOF) || z.Close() != nil || r.Len() != 1 { println("trailer") }
+}
+
+func corruptInput(raw []byte, before int) {
+	r := bytes.NewReader(raw)
+	z := flate.NewReader(&mut r)
+	_, err := io.ReadAll(&mut z)
+	var cause flate.CorruptInputError
+	if !errors.As(err, &mut cause) || int(cause) != before { println("offset") }
+	if !errors.As(z.Close(), &mut cause) || int(cause) != before { println("close") }
+	var p []byte
+	_, sticky := z.Read(&mut p)
+	if !errors.As(sticky, &mut cause) { println("sticky") }
+}
+
+type Steps struct { mode int; calls int }
+
+func (s &mut Steps) Read(p &mut []byte) (int, error) {
+	s.calls++
+	if s.mode == 0 { return 0, nil }
+	if s.mode == 1 { return -1, nil }
+	if s.calls == 1 { p[0] = 3; return 1, nil }
+	if s.mode == 2 { p[0] = 0; return 1, io.EOF }
+	return 0, io.ErrShortBuffer
+}
+
+func failures() {
+	for mode := 0; mode < 4; mode++ {
+		src := Steps{mode: mode}
+		z := flate.NewReader(&mut src)
+		out, err := io.ReadAll(&mut z)
+		if len(out) != 0 { println("empty") }
+		if mode == 0 && (!errors.Is(err, io.ErrNoProgress) || src.calls != 100) { println("idle") }
+		if mode == 1 && err == nil { println("invalid read") }
+		if mode == 2 && (err != nil || src.calls != 2) { println("last byte") }
+		if mode == 3 && !errors.Is(err, io.ErrShortBuffer) { println("reader failure") }
+	}
+}
+
+func consume(z &mut io.ReadCloser) {
+	out, err := io.ReadAll(z)
+	if err != nil || len(out) != 3 || out[2] != 99 { println("stream") }
+}
+
+func coexist() {
+	raw := []byte{1,3,0,252,255,97,98,99,1,1}
+	src := bytes.NewReader(raw)
+	z := flate.NewReader(&mut src)
+	consume(&mut z)
+	z.Close()
+	other := lzw.NewReader(&mut src, lzw.LSB, 8)
+	empty, err := io.ReadAll(&mut other)
+	if len(empty) != 0 || err != nil { println("tail") }
+}
+
+func main() {
+	vectors()
+	truncated()
+	dictionary()
+	corruptInput([]byte{7}, 1)
+	corruptInput([]byte{1,1,0,0,0}, 5)
+	corruptInput([]byte{252,254,54}, 3)
+	failures()
+	coexist()
+	println("ok")
+}
