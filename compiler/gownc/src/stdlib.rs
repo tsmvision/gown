@@ -196,6 +196,13 @@ const PACKAGES: &[Entry] = &[
             "text/template/exec.gown"
         ),
     ),
+    (
+        "text/template/parse",
+        source!(
+            "text/template/parse/node.gown",
+            "text/template/parse/lex.gown"
+        ),
+    ),
     ("time", None),
     ("unicode", None),
     ("unicode/utf16", source!("unicode/utf16/utf16.gown")),

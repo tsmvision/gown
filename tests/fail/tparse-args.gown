@@ -1,0 +1,7 @@
+package main
+import ("text/template/parse"; "text/template")
+func main() {
+	t := parse.New("page")
+	t.Parse("{{.}}", "", "")
+	t.Parse("x")
+}

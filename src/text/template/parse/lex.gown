@@ -1,0 +1,207 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/template/parse/lex.go and parse.go.
+// See src/slices/LICENSE and PATENTS.
+
+func space(c int) bool { return c == 32 || c == 9 || c == 10 || c == 13 }
+
+func trimStart(s &string, pos int) int {
+	i := pos
+	for i < len(s) && space(s[i]) { i++ }
+	return i
+}
+
+func trimEnd(s &string, lo, hi int) int {
+	i := hi
+	for i > lo && space(s[i-1]) { i-- }
+	return i
+}
+
+func rightAt(s, right &string, i int) bool {
+	return strings.HasPrefix(s[i:], right)
+}
+
+func rightTrim(s, right &string, i int) bool {
+	return i+1 < len(s) && space(s[i]) && s[i+1] == 45 && rightAt(s, right, i+2)
+}
+
+func validName(s &string, field bool) bool {
+	first := true
+	for i := 0; i < len(s); {
+		ch, width := utf8.DecodeRuneInString(s[i:])
+		if field && ch == 46 && !first {
+			first = true
+		} else {
+			if ch != 95 && !unicode.IsLetter(ch) && !(unicode.IsDigit(ch) && (!first || field)) { return false }
+			first = false
+		}
+		i += width
+	}
+	return !first
+}
+
+func word(s &string, mode int) int {
+	if s == "." { return NodeDot }
+	if s == "true" || s == "false" { return NodeBool }
+	if s == "nil" { return NodeNil }
+	if s[0] == 46 && validName(s[1:], true) && (s[1] < 48 || s[1] > 57) { return NodeField }
+	if s[0] == 43 || s[0] == 45 || s[0] >= 48 && s[0] <= 57 {
+		_, err := strconv.ParseInt(s, 0, 64)
+		if err == nil { return NodeNumber }
+		return -1
+	}
+	if mode & SkipFuncCheck == 0 || !validName(s, false) { return -1 }
+	if s == "if" || s == "else" || s == "end" || s == "range" || s == "with" ||
+		s == "define" || s == "template" || s == "block" || s == "break" || s == "continue" {
+		return -1
+	}
+	return NodeIdentifier
+}
+
+func quotedEnd(s &string, start int) int {
+	quote := s[start]
+	for i := start+1; i < len(s); i++ {
+		if s[i] == quote {
+			_, err := strconv.Unquote(s[start:i+1])
+			if err != nil { return -1 }
+			return i+1
+		}
+		if quote == 34 {
+			if s[i] == 10 { return -1 }
+			if s[i] == 92 { i++ }
+		}
+	}
+	return -1
+}
+
+// Only slice at code point boundaries, including for non-ASCII delimiters.
+func operand(s, right &string, start, mode int) (int, int) {
+	if s[start] == 34 || s[start] == 96 {
+		return NodeString, quotedEnd(s, start)
+	}
+	i := start
+	for i < len(s) && !space(s[i]) && s[i] != 124 && !rightAt(s, right, i) {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+	}
+	if i == start { return -1, i }
+	return word(s[start:i], mode), i
+}
+
+func action(s, left, right &string, start, mode int) (Node, int, error) {
+	i := start
+	var args []Term
+	var b strings.Builder
+	b.WriteString(left)
+	first := true
+	at := -1
+	pipe := -1
+	for i < len(s) {
+		trim := rightTrim(s, right, i)
+		if trim || rightAt(s, right, i) {
+			if at < 0 { return Node{}, 0, errors.New("template: empty action") }
+			if trim { i += 2 }
+			i += len(right)
+			if trim { i = trimStart(s, i) }
+			b.WriteString(right)
+			return Node{NodeType: NodeAction, Pos: at, Terms: args, rendered: b.String()}, i, nil
+		}
+		if space(s[i]) { i++; continue }
+		if s[i] == 124 {
+			if first { return Node{}, 0, errors.New("template: empty command") }
+			pipe = i
+			first = true
+			i++
+			continue
+		}
+		kind, end := operand(s, right, i, mode)
+		if kind < 0 || end < 0 { return Node{}, 0, errors.New("template: unknown function or invalid operand") }
+		if end < len(s) && !space(s[end]) && s[end] != 124 && !rightAt(s, right, end) {
+			return Node{}, 0, errors.New("template: expected argument separator")
+		}
+		if at < 0 {
+			at = i
+		} else if first {
+			if kind != NodeIdentifier && kind != NodeField {
+				return Node{}, 0, errors.New("template: non executable command")
+			}
+			// Go drops a final pipe before the right delimiter. Materialize a
+			// separator only once the following command has an operand.
+			args = append(args, Term{NodeType: NodePipe, Pos: pipe, Text: "|"})
+			b.WriteString(" | ")
+		} else {
+			b.WriteString(" ")
+		}
+		b.WriteString(s[i:end])
+		args = append(args, Term{NodeType: kind, Pos: i, Text: strings.Clone(s[i:end])})
+		first = false
+		i = end
+	}
+	return Node{}, 0, errors.New("template: unclosed action")
+}
+
+func parseList(s, left, right &string, mode int) (ListNode, error) {
+	var list []Node
+	first := len(s)
+	i := 0
+	for i < len(s) {
+		x := strings.Index(s[i:], left)
+		at := len(s)
+		if x >= 0 { at = i+x }
+		lo := at+len(left)
+		hi := at
+		if lo+1 < len(s) && s[lo] == 45 && space(s[lo+1]) {
+			hi = trimEnd(s, i, at)
+			lo += 2
+		}
+		if hi > i {
+			if len(list) == 0 { first = i }
+			list = append(list, Node{NodeType: NodeText, Pos: i, rendered: strings.Clone(s[i:hi])})
+		}
+		if x < 0 { break }
+		if strings.HasPrefix(s[lo:], "/*") {
+			off := strings.Index(s[lo+2:], "*/")
+			if off < 0 { return ListNode{}, errors.New("template: unclosed comment") }
+			hi = lo+off+4
+			i = hi
+			trim := rightTrim(s, right, i)
+			if trim { i += 2 }
+			if !rightAt(s, right, i) {
+				return ListNode{}, errors.New("template: comment ends before closing delimiter")
+			}
+			i += len(right)
+			if trim { i = trimStart(s, i) }
+			if mode & ParseComments != 0 {
+				if len(list) == 0 { first = lo }
+				text := strings.Clone(left) + strings.Clone(s[lo:hi]) + strings.Clone(right)
+				list = append(list, Node{NodeType: NodeComment, Pos: lo, rendered: text})
+			}
+		} else {
+			n, next, err := action(s, left, right, lo, mode)
+			if err != nil { return ListNode{}, err }
+			if len(list) == 0 { first = at }
+			list = append(list, n)
+			i = next
+		}
+	}
+	return ListNode{Pos: first, Nodes: list}, nil
+}
+
+func (t &mut Tree) Parse(text, left, right &string) error {
+	l := strings.Clone(left)
+	r := strings.Clone(right)
+	if len(l) == 0 { l = "{{" }
+	if len(r) == 0 { r = "}}" }
+	root, err := parseList(text, l, r, t.Mode)
+	if err != nil { return err }
+	t.Root = root
+	t.ParseName = strings.Clone(t.Name)
+	t.text = strings.Clone(text)
+	return nil
+}
+
+func Parse(name, text, left, right &string) (Tree, error) {
+	t := New(name)
+	err := t.Parse(text, left, right)
+	return t, err
+}

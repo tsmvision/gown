@@ -109,7 +109,7 @@ func main() {
 	wrong("{{html}}")
 	wrong("{{3 2}}")
 	invalid("{{}}")
-	invalid("{{ . | }}")
+	render("{{ . | }}", "ok", "ok")
 	invalid("{{.||len}}")
 	invalid("{{unknown}}")
 	invalid("{{. | 3}}")

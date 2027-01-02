@@ -86,6 +86,10 @@ The [map implementation](../compiler/gownc/src/llvm/map.ll) stores alternating k
 
 Lookups and updates scan the pairs in linear time. This implementation targets small maps. The [map fixture](../tests/pass/map-keys.gown) covers escaped and non-ASCII keys, missing entries, a stored zero, replacement, deletion and ownership transfer.
 
+## Template tree storage
+
+The [template parser](../src/text/template/parse/lex.gown) records byte positions before trimming. A tree owns its original text, root list, nodes and terms. Each explicit copy owns fresh storage. The interpreter compiles offsets from a private tree and discards that tree once it has checked every operation. Editing an unrelated tree supplied by an application cannot change the executable offsets. Delimiter changes apply to future parses. A failed parse releases temporary storage and preserves the last compiled program.
+
 ## Text scanner storage
 
 [Scanner.Init](../src/text/scanner/scanner.gown) reads through io.ReadAll. The source loan ends when Init returns, including on partial reads with errors. The scanner owns the resulting bytes, file name and last error message. Private byte indices track the start, end and lookahead position independently of user edits to the public Position. TokenBytes, TokenText and Pos return independent owners. Initializing again drops the previous byte buffer and error text. A custom identifier predicate runs synchronously and has no stored state.

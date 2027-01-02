@@ -1869,6 +1869,40 @@ Import `"reflect"` under `alloc` or `std`. The call `reflect.TypeOf(x)` returns 
 
 The [supported inputs](../tests/pass/go-reflect.gown) are `nil`, integers, floating-point values, Booleans and strings. `reflect.DeepEqual(a, b)` evaluates both arguments in order. Two nil inputs compare equal. Different types compare unequal. Matching scalar types compare by value. Gown treats `byte` as `uint8` and `int64` as `int`. A named string is borrowed, so `reflect.DeepEqual(s, strings.Clone(s))` preserves `s`. An [earlier transfer](../tests/fail/reflect-moved.gown) prevents even a type query. Aggregate reflection and dynamic method lookup remain unsupported.
 
+## Parsing text templates
+
+Import `"text/template/parse"` in alloc or std to inspect a single template. For execution use [text/template](#text-templates). Both use the same parser. An empty delimiter selects the default for that side.
+
+```gown
+package main
+
+import "text/template/parse"
+
+func main() {
+    tree := parse.New("welcome")
+    tree.Mode = parse.SkipFuncCheck
+    err := tree.Parse("Hi  [[- . | html ]]!", "[[", "]]")
+    if err != nil { return }
+    root := &tree.Root
+    println(root.String())
+}
+```
+
+This prints `Hi[[. | html]]!`. Use a minus sign with whitespace just inside either delimiter to trim adjacent spaces, tabs and line breaks. In `{{-3}}` the sign belongs to the number. A comment starts with `/*` immediately after the opening delimiter or its trim marker and ends with `*/` immediately before the closing delimiter or its marker.
+
+| Operation | Result |
+|---|---|
+| `parse.New(name)`, `tree.Parse(text, left, right)` | Set Mode before parsing. A failed parse returns an error and preserves the previous root. |
+| `parse.Parse(name, text, left, right)` | Return one owned Tree and an error. A tree has Name, ParseName, Mode and Root. |
+| `parse.ParseComments`, `parse.SkipFuncCheck` | Combine mode bits to retain comment nodes and allow function names without a function map. Default parsing skips comments and rejects unknown functions. |
+| `parse.IsEmptyTree(root)` | True for a list containing only whitespace and comments. |
+| `root.Nodes`, `node.Terms` | Borrow nodes in order. Terms contain operands and pipe separators. Each term owns its spelling in Text. |
+| `Type()`, `Position()`, `String()` | Inspect a list, node or term. Offsets count original bytes from zero. String normalizes spacing between operands and preserves delimiters. |
+| `tree.ErrorContext(node)` | Return a location and rendered node text. Lines start at one, byte columns at zero. |
+| `tree.Copy()`, `root.CopyList()`, `root.Copy()`, `node.Copy()` | Independent snapshots. A tree copy discards parsing mode. |
+
+Lists use `NodeList`. Nodes use `NodeText`, `NodeAction` or `NodeComment`. Terms use `NodeDot`, `NodeField`, `NodeIdentifier`, `NodeNumber`, `NodeString`, `NodeBool`, `NodeNil` or `NodePipe`. [The tests](../tests/pass/go-template-parse.gown) show inspection and execution. The parser covers flat pipelines with signed integers and Gown-representable strings. Function maps, control blocks, nested pipelines and multiple definitions remain open. Execution also checks which operands and functions it can evaluate.
+
 ## Reading source tokens with text/scanner
 
 Import `"text/scanner"` in alloc or std. `Init(&mut reader)` reads a finite input into private storage and returns any read error. It keeps the bytes already received. The reader is free for reuse when Init returns.
@@ -2069,7 +2103,7 @@ Call `t.Execute(&mut w, "A&B")` with an `io.Writer` to write `Hello A&amp;B`. Ch
 
 Text templates write `{{.}}` verbatim. Use `{{. | html}}` for HTML text. The `html` function does not infer whether an action appears in a URL, script, style or attribute. The [template escaping functions](#template-escaping-functions) in `html/template` require the caller to choose the context.
 
-The [supported actions](../tests/pass/go-template.gown) use string data (`.`), decimal integers, plain double-quoted strings or raw strings between backticks. `len` counts string bytes. `html`, `js` and `urlquery` each escape one input. `printf` takes a format string and integer arguments. The pipe supplies the final argument, so `{{5 | printf "%d:%d" 4}}` produces `4:5`. The engine rejects a mismatched fixed argument or variadic element before calling the function. Escaped string literals, user function maps, variables, conditionals, loops and nested templates are still unsupported.
+The [supported actions](../tests/pass/go-template.gown) use string data (`.`), signed integers with base prefixes and separators, escaped double-quoted strings or raw strings between backticks. `len` counts string bytes. `html`, `js` and `urlquery` each escape one input. `printf` takes a format string and integer arguments. The pipe supplies the final argument, so `{{5 | printf "%d:%d" 4}}` produces `4:5`. The engine rejects a mismatched fixed argument or variadic element before calling the function. Call `t.Delims(left, right)` to set delimiters for future parses. Use empty strings to restore the defaults. [Trimming and comments](#parsing-text-templates) work with either form. A final pipe such as `{{. | }}` leaves the preceding expression intact. Consecutive pipes are invalid. User function maps, fields, booleans, variables, conditionals, loops and nested templates remain unsupported.
 
 ## HTML text and URL queries
 

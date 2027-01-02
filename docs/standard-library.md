@@ -20,7 +20,7 @@ Before this port, Gown could import 36 of those paths. Homebrew revision 2 passe
 
 ## Current ports
 
-The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 64 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
+The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lists 45 ordinary imports at `44d0b33`. The development compiler lists 65 ordinary import paths out of 180 in the inventory. This counts imports only. The [example](../examples/stdlib.gown) and its [Go reference](../tests/stdlib/oracle.go) cover the first eight additions. Both produced the same 25 output lines on Apple silicon. Use the same Go tag as the [inventory](../upstream/go1.27.5/stdlib.json) to reproduce the reference. A passed example establishes only the behavior it exercises.
 
 | Package | Source and supported scope | Gown ownership and remaining differences |
 |---|---|---|
@@ -66,6 +66,7 @@ The [Homebrew revision 3 installation](install.md#homebrew-on-apple-silicon) lis
 | [encoding/base64](../src/encoding/base64/base64.gown) | Go base64.go. Both padded and raw forms of StdEncoding and URLEncoding with the same eight methods as Base32. | Preserve valid output before bad padding or trailing data. Offsets count the original bytes. [NewEncoder and NewDecoder](../src/encoding/base64/stream.gown) cover all four encodings. Custom alphabets, configurable padding and strict mode remain open. |
 | [encoding/binary](../src/encoding/binary/varint.gown) | Go varint.go. Signed and unsigned varint readers, writers, appenders and slice decoders. Three maximum length constants. Fixed-width operations support both endian orders. | Read calls borrow io.ByteReader exclusively and stop after ten bytes. Put needs an initialized writable region. Append consumes the prefix. Reflection-based struct serialization remains open. |
 | [encoding/json/jsontext](../src/encoding/json/jsontext/quote.gown) | [AppendQuote and AppendUnquote](language.md#quoting-and-unquoting-json-strings) and their string forms | Destination moves, input borrows and the result owns its bytes. UTF-8 and UTF-16 decoding with recoverable errors. [Value and AppendFormat](language.md#owning-and-formatting-json-values) support strict validation and raw formatting. [AppendFloat and Canonicalize](language.md#canonical-json-and-floating-point-numbers) require std. Kind uses integer constants. Options, tokens, streaming and typed syntax errors remain open. |
+| [text/template/parse](../src/text/template/parse/node.gown) | [Tree, ListNode, Node and Term, Parse, New, IsEmptyTree and modes](language.md#parsing-text-templates) | One root with owned text, comments and flat pipelines. Delims, whitespace trimming and literal parsing also apply to text/template. Function maps, control blocks, nested pipelines and definitions remain open. |
 | [text/scanner](../src/text/scanner/scanner.gown) | [Scanner, Position, TokenString, token and mode constants](language.md#reading-source-tokens-with-textscanner) | Init takes a finite io.Reader snapshot. Use ScanWith for an identifier predicate and TokenBytes for unmodified bytes. Lazy reads, stored callbacks and implicit standard error output remain open. |
 | [text/tabwriter](../src/text/tabwriter/tabwriter.gown) | [NewWriter, Write, Flush, Escape and six formatting flags](language.md#aligning-text-columns-with-tabs) | Exclusive output loan, owned pending data, no recursive column traversal. Use a new writer to change the destination. The Go method Init remains open. |
 | [text/template](../src/text/template/funcs.gown), [html/template](../src/html/template/escape.gown) | [HTMLEscape, HTMLEscapeString, HTMLEscaper, JSEscape, JSEscapeString, JSEscaper and URLQueryEscaper](language.md#template-escaping-functions). The text interpreter also supports the `js` action. | Explicit escaping with borrowed inputs or owned string arguments, in alloc and std. HTML context analysis and arbitrary argument types remain open. |
@@ -120,6 +121,29 @@ do
     "$base/varints-$level" > "$base/varints-$level.txt"
     cmp "$base/varints.expected" "$base/varints-$level.txt"
     wc -l "$base/varints-$level.txt"
+done
+```
+
+## Reproduce the template tree comparison
+
+Use [the comparison setup](#reproduce-the-division-comparison). [The driver](../tests/stdlib/template-parse.gown) tries 36 inputs under four parsing modes with seven combinations of surrounding text and delimiters. Compare parse failures, positions, node kinds, normalized spelling, copies, contexts and whitespace-only trees. Both builds matched 2,780 lines.
+
+```sh
+test "$(go env GOVERSION)" = go1.27.5
+base=target/stdlib-research/template-parse
+mkdir -p "$base"
+sed 's/\&parse\./*parse./g;s/\&string/string/g;s/nodes := \&list.Nodes/nodes := list.Nodes/;s/n := \&nodes/n := nodes/;
+s/t.Mode = mode/t.Mode = parse.Mode(mode)/;s/err := t.Parse(src, left, right)/_, err := t.Parse(src, left, right, map[string]*parse.Tree{})/;
+s/report(\&c,/report(c,/' tests/stdlib/template-parse.gown > "$base/main.go"
+go run "$base/main.go" > "$base/template-parse.expected"
+test "$(wc -l < "$base/template-parse.expected")" -eq 2780
+"$GOWN" emit-llvm tests/stdlib/template-parse.gown > "$base/template-parse.ll"
+for level in 0 2
+do
+    "$GOWN_CLANG" -Wno-override-module -O"$level" "$base/template-parse.ll" -o "$base/template-parse-$level"
+    "$base/template-parse-$level" > "$base/template-parse-$level.txt"
+    cmp "$base/template-parse.expected" "$base/template-parse-$level.txt"
+    wc -l "$base/template-parse-$level.txt"
 done
 ```
 

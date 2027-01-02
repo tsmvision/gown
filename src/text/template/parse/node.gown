@@ -1,0 +1,134 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/template/parse/node.go and parse.go.
+// See src/slices/LICENSE and PATENTS.
+package parse
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+const (
+	ParseComments = 1
+	SkipFuncCheck = 2
+	NodeText = 0
+	NodeAction = 1
+	NodeBool = 2
+	NodeDot = 5
+	NodeField = 8
+	NodeIdentifier = 9
+	NodeList = 11
+	NodeNil = 12
+	NodeNumber = 13
+	NodePipe = 14
+	NodeString = 16
+	NodeComment = 20
+)
+
+// Each action owns a flat sequence of operands and pipeline separators.
+// Positions are byte offsets in the original untrimmed input.
+type Term struct {
+	NodeType int
+	Pos int
+	Text string
+}
+
+func (a &Term) Type() int { return a.NodeType }
+func (a &Term) Position() int { return a.Pos }
+func (a &Term) String() string { return strings.Clone(a.Text) }
+
+type Node struct {
+	NodeType int
+	Pos int
+	Terms []Term
+	rendered string
+}
+
+func (n &Node) Type() int { return n.NodeType }
+func (n &Node) Position() int { return n.Pos }
+func (n &Node) String() string { return strings.Clone(n.rendered) }
+
+func (n &Node) Copy() Node {
+	terms := &n.Terms
+	return Node{NodeType: n.NodeType, Pos: n.Pos, Terms: slices.Clone(terms), rendered: n.String()}
+}
+
+type ListNode struct {
+	Pos int
+	Nodes []Node
+}
+
+func (l &ListNode) Type() int { return NodeList }
+func (l &ListNode) Position() int { return l.Pos }
+
+func (l &ListNode) String() string {
+	var b strings.Builder
+	list := &l.Nodes
+	for i := 0; i < len(list); i++ {
+		n := &list[i]
+		b.WriteString(n.rendered)
+	}
+	return b.String()
+}
+
+func (l &ListNode) CopyList() ListNode {
+	var out []Node
+	list := &l.Nodes
+	for i := 0; i < len(list); i++ {
+		n := &list[i]
+		out = append(out, n.Copy())
+	}
+	return ListNode{Pos: l.Pos, Nodes: out}
+}
+
+func (l &ListNode) Copy() ListNode { return l.CopyList() }
+
+func IsEmptyTree(root &ListNode) bool {
+	list := &root.Nodes
+	for i := 0; i < len(list); i++ {
+		n := &list[i]
+		if n.NodeType == NodeComment { continue }
+		if n.NodeType != NodeText || len(strings.TrimSpace(n.rendered)) > 0 { return false }
+	}
+	return true
+}
+
+type Tree struct {
+	Name string
+	ParseName string
+	Root ListNode
+	Mode int
+	text string
+}
+
+func New(name &string) Tree {
+	return Tree{Name: strings.Clone(name)}
+}
+
+func copyList(root &ListNode) ListNode { return root.CopyList() }
+
+func (t &Tree) Copy() Tree {
+	return Tree{Name: strings.Clone(t.Name), ParseName: strings.Clone(t.ParseName),
+		Root: copyList(t.Root), text: strings.Clone(t.text)}
+}
+
+// Count bytes on the final line. Never form a UTF-8 slice from an offset
+// supplied by the caller, who may have edited a node's public fields.
+func location(text, name &string, pos int) string {
+	if pos < 0 || pos > len(text) { return "" }
+	line := 1
+	start := 0
+	for i := 0; i < pos; i++ {
+		if text[i] == 10 { line++; start = i+1 }
+	}
+	return strings.Clone(name) + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(pos-start)
+}
+
+func (t &Tree) ErrorContext(n &Node) (string, string) {
+	return location(t.text, t.ParseName, n.Pos), n.String()
+}

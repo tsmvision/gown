@@ -1,0 +1,81 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/template/parse/parse_test.go and lex_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"bytes"
+	"text/template"
+	"text/template/parse"
+)
+
+func show(root &parse.ListNode) string { return root.String() }
+
+func terms(args &[]parse.Term) {
+	if len(args) != 3 { println("count"); return }
+	a := &args[0]
+	b := &args[1]
+	c := &args[2]
+	if a.Type() != parse.NodeDot || a.Position() != 7 || a.String() != "." { println("dot") }
+	if b.Type() != parse.NodePipe || b.Position() != 9 { println("separator") }
+	if c.Type() != parse.NodeIdentifier || c.String() != "html" { println("identifier") }
+}
+
+func inspect(t &parse.Tree, root &parse.ListNode) {
+	nodes := &root.Nodes
+	if root.Type() != parse.NodeList || root.Position() != 0 || len(nodes) != 3 { println("list"); return }
+	n := &nodes[1]
+	where, text := t.ErrorContext(n)
+	if where != "page:2:4" || text != "{{. | html}}" { println("context") }
+	if n.Type() != parse.NodeAction || n.Position() != 7 { println("node") }
+	clone := n.Copy()
+	terms(clone.Terms)
+}
+
+func tree() {
+	t := parse.New("page")
+	t.Mode = parse.ParseComments | parse.SkipFuncCheck
+	src := "a \n{{- . | html -}}\n b"
+	if t.Parse(src, "", "") != nil { println("parse"); return }
+	src = "changed"
+	inspect(&t, t.Root)
+	c := t.Copy()
+	if t.Parse("{{/*x*/}} ", "", "") != nil || !parse.IsEmptyTree(t.Root) { println("comments") }
+	if show(t.Root) != "{{/*x*/}} " || show(c.Root) != "a{{. | html}}b" { println("copy") }
+	if t.Parse("{{.||len}}", "", "") == nil || show(t.Root) != "{{/*x*/}} " { println("rollback") }
+	l := &c.Root
+	another := l.CopyList()
+	if another.String() != "a{{. | html}}b" || c.Mode != 0 { println("snapshot") }
+}
+
+func defaults() {
+	t, err := parse.Parse("x", "« .A.B » «- 0x10»", "«", "»")
+	if err != nil || show(t.Root) != "«.A.B»«0x10»" { println("delimiters"); println(show(t.Root)) }
+	bad := []string{"{{ .", "{{}}", "{{/*missing}}", "{{name}}", "{{. | 3}}", "{{/*ok*/ }}", "{{08}}", "{{\"bad\\z\"}}", "{{if .}}"}
+	for _, src := range bad {
+		if t.Parse(src, "", "") == nil { println("accepted"); println(src) }
+	}
+}
+
+func render() {
+	t := template.New("message")
+	t.Delims("[[", "]]")
+	src := "x \n[[- /*gone*/ -]] [[ . | html ]] [[0x2A]] [[\"a\\nb\"]] [[. | ]]"
+	if t.Parse(src) != nil { println("template"); return }
+	src = "changed"
+	t.Delims("", "")
+	if t.Parse("{{unknown}}") == nil { println("unknown") }
+	var dst bytes.Buffer
+	if t.Execute(&mut dst, "<>") != nil || dst.String() != "x&lt;&gt; 42 a\nb <>" { println("execution"); println(dst.String()) }
+	if t.Parse("{{ . }}") != nil { println("reset") }
+	dst.Reset()
+	if t.Execute(&mut dst, "λ") != nil || dst.String() != "λ" { println("reuse") }
+}
+
+func main() {
+	tree()
+	defaults()
+	render()
+	println("ok")
+}

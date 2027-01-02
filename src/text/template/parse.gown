@@ -2,11 +2,13 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 //
-// Adapted from go1.0.1 text/template/template.go and parse/lex.go.
-// See upstream/go1.0.1/LICENSE and PATENTS.
+// Adapted from go1.27.5 src/text/template/template.go.
+// See src/slices/LICENSE and PATENTS.
 
 type Template struct {
 	name string
+	left string
+	right string
 	source string
 	program []int
 	ready int
@@ -42,92 +44,66 @@ func emitToken(code []int, kind, start, end int) []int {
 	return append(code, end)
 }
 
-func word(s &string) int {
-	if s == "." { return dotToken }
-	if s == "len" { return lenToken }
-	if s == "html" { return htmlToken }
-	if s == "js" { return jsToken }
-	if s == "urlquery" { return queryToken }
-	if s == "printf" { return printfToken }
-	// Other Go bases and unsigned literals require a wider number parser.
-	offset := 0
-	if s[0] == 45 || s[0] == 43 { offset = 1 }
-	if len(s) > offset+1 && s[offset] == 48 { return -1 }
-	n, err := strconv.Atoi(s)
-	if err == nil { return intToken }
+func (t &mut Template) Delims(left, right &string) {
+	t.left = strings.Clone(left)
+	t.right = strings.Clone(right)
+}
+
+func kindOf(a &parse.Term) int {
+	switch a.NodeType {
+	case parse.NodePipe: return pipeToken
+	case parse.NodeNumber: return intToken
+	case parse.NodeString: return stringToken
+	case parse.NodeDot: return dotToken
+	case parse.NodeIdentifier:
+		if a.Text == "len" { return lenToken }
+		if a.Text == "html" { return htmlToken }
+		if a.Text == "js" { return jsToken }
+		if a.Text == "urlquery" { return queryToken }
+		if a.Text == "printf" { return printfToken }
+	}
 	return -1
 }
 
-func whitespace(c int) bool {
-	return c == 32 || c == 9 || c == 13 || c == 10
+// Only the private, freshly parsed tree can produce instruction offsets.
+// Keep the previous executable program until every operation is supported.
+func compileAction(code []int, args &[]parse.Term) ([]int, error) {
+	first := true
+	for i := 0; i < len(args); i++ {
+		a := &args[i]
+		kind := kindOf(a)
+		if kind < 0 { return code, errors.New("template: unknown function or operand") }
+		if !first && kind >= lenToken && kind != pipeToken {
+			return code, errors.New("template: invalid pipeline command")
+		}
+		code = emitToken(code, kind, a.Pos, a.Pos+len(a.Text))
+		first = kind == pipeToken
+	}
+	return emitToken(code, endToken, 0, 0), nil
 }
 
-func scan(s &string) ([]int, error) {
+func compile(root &parse.ListNode) ([]int, error) {
 	var code []int
-	i := 0
-	for i < len(s) {
-		start := i
-		for i < len(s) && (s[i] != 123 || i+1 == len(s) || s[i+1] != 123) { i++ }
-		if start != i { code = emitToken(code, textToken, start, i) }
-		if i == len(s) { break }
-		i += 2
-		first := true
-		piped := false
-		for {
-			for i < len(s) && whitespace(s[i]) { i++ }
-			if i == len(s) { return code, errors.New("template: unclosed action") }
-			c := s[i]
-			if c == 124 || c == 125 && i+1 < len(s) && s[i+1] == 125 {
-				if first { return code, errors.New("template: empty command") }
-				if c == 125 {
-					code = emitToken(code, endToken, i, i+2)
-					i += 2
-					break
-				}
-				code = emitToken(code, pipeToken, i, i+1)
-				i++
-				first = true
-				piped = true
-				continue
-			}
-			lo := i
-			kind := -1
-			hi := i
-			if c == 34 || c == 96 {
-				i++
-				lo = i
-				for i < len(s) && s[i] != c {
-					if c == 34 && (s[i] == 92 || s[i] == 10 || s[i] == 13) {
-						return code, errors.New("template: use raw quotes for this literal")
-					}
-					i++
-				}
-				if i == len(s) { return code, errors.New("template: unterminated string") }
-				hi = i
-				i++
-				kind = stringToken
-			} else {
-				for i < len(s) && !whitespace(s[i]) && s[i] != 124 && s[i] != 125 { i++ }
-				if i == lo { return code, errors.New("template: invalid delimiter") }
-				hi = i
-				kind = word(s[lo:hi])
-				if kind < 0 { return code, errors.New("template: unknown function or operand") }
-			}
-			if i < len(s) && !whitespace(s[i]) && s[i] != 124 && s[i] != 125 {
-				return code, errors.New("template: expected argument separator")
-			}
-			if first && piped && kind < lenToken || !first && kind >= lenToken {
-				return code, errors.New("template: invalid pipeline command")
-			}
-			code = emitToken(code, kind, lo, hi)
-			first = false
+	nodes := &root.Nodes
+	for i := 0; i < len(nodes); i++ {
+		n := &nodes[i]
+		if n.NodeType == parse.NodeText {
+			text := n.String()
+			code = emitToken(code, textToken, n.Pos, n.Pos+len(text))
+		} else if n.NodeType == parse.NodeAction {
+			next, err := compileAction(code, n.Terms)
+			if err != nil { return next, err }
+			code = next
 		}
 	}
 	return code, nil
 }
 
 func (t &mut Template) Parse(text &string) error {
-	code, err := scan(text)
+	tree := parse.New(t.name)
+	tree.Mode = parse.SkipFuncCheck
+	if failure := tree.Parse(text, t.left, t.right); failure != nil { return failure }
+	code, err := compile(tree.Root)
 	if err != nil { return err }
 	t.source = strings.Clone(text)
 	t.program = code

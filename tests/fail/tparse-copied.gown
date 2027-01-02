@@ -1,0 +1,10 @@
+package main
+import ("text/template/parse"; "text/template")
+func main() {
+	t := parse.New("page")
+	t.Parse("{{.}}", "", "")
+	dup := t.Copy()
+	newTree := dup
+	dup.Copy()
+	newTree.Copy()
+}

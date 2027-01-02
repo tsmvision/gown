@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"text/template/parse"
 	"unicode"
 	"unicode/utf8"
 )

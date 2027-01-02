@@ -27,10 +27,12 @@ func operand(s, dot &string, code &[]int, i int) (int, string) {
 	lo := code[i+1]
 	hi := code[i+2]
 	if kind == intToken {
-		n, err := strconv.Atoi(s[lo:hi])
+		n, err := strconv.ParseInt(s[lo:hi], 0, 64)
 		return intToken, fmt.Sprint(n)
 	}
-	return stringToken, strings.Clone(s[lo:hi])
+	// The parser has already checked this literal with Unquote.
+	text, _ := strconv.Unquote(s[lo:hi])
+	return stringToken, text
 }
 
 // A command has one fixed argument and optionally a variadic tail.

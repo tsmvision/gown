@@ -1,0 +1,61 @@
+// Copyright 2011 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/text/template/parse/parse_test.go and lex_test.go.
+// See src/slices/LICENSE and PATENTS.
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"text/template/parse"
+)
+
+func report(tree &parse.Tree, list &parse.ListNode) {
+	nodes := &list.Nodes
+	fmt.Println(list.Type(), list.Position(), parse.IsEmptyTree(list), strconv.Quote(list.String()))
+	for i := 0; i < len(nodes); i++ {
+		n := &nodes[i]
+		where, text := tree.ErrorContext(n)
+		fmt.Println(n.Type(), n.Position(), where, strconv.Quote(text))
+	}
+}
+
+func compare(src, left, right &string, mode int) {
+	t := parse.New("page")
+	t.Mode = mode
+	err := t.Parse(src, left, right)
+	if err != nil { fmt.Println("error"); return }
+	c := t.Copy()
+	report(&c, c.Root)
+}
+
+func run(input, left, right &string) {
+	s := strings.ReplaceAll(input, "{{", left)
+	text := strings.ReplaceAll(s, "}}", right)
+	for mode := 0; mode < 4; mode++ {
+		compare(text, left, right, mode)
+	}
+}
+
+func main() {
+	cases := []string{
+		"", "hello", " \t\n", "한글 λ\n   ", "{{.}}", "a{{ . }}b", "{{. | }}", "{{ .Name.X | html }}",
+		"{{true}} {{false}} {{nil}}", "{{123}} {{-12}} {{+3}} {{0xff}}", "x{{ `a|b` }}y", "{{\"a\\nb\"}}",
+		"{{/*skip*/}}", "a{{/*hi*/}}b", "  {{- /*x*/ -}} \nb", "{{/* hi\n */}}  {{ . }}", "{{/*hi*/}}{{/*ho*/}}",
+		"x{{ . | len | printf \"%d\" }}!", "{{len  .}}", "{{urlquery \"a b\"}}", "{{λ .}}", "x\n {{\n .\n}} y",
+		"{{}}", "{{ .", "{{/*x}}", "{{ . | 3 }}", "{{.||len}}", "{{/*x*/ }}", "{{\"bad}}", "{{08}}",
+		"{{- . -}}", "{{- 3}}", "{{-3}}", "{{ . -}} \t\n", "  {{- /*end*/ -}}  ", "{{ . }}{{ . }}"}
+	for _, src := range cases {
+		run(src, "{{", "}}")
+		run(src, "[[", "]]")
+		run(src, "«", "»")
+		for lead := 0; lead < 2; lead++ {
+			before := "a \n\t"
+			if lead == 1 { before = "  " }
+			wrapped := strings.Clone(before) + strings.Clone(src) + "\n\tb"
+			run(wrapped, "{{", "}}")
+			run(wrapped, "<%", "%>")
+		}
+	}
+}

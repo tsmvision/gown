@@ -333,6 +333,10 @@ The [results fixture](../tests/pass/results.gown) forwards two owners and an err
 
 The [native tests](../tests/pass/go-block-stream.gown) check six encodings across 155 input and write-size pairs, with partial groups, short reads, padding errors, long newline runs, a stalled reader and a short writer. Verify native output at both optimization levels and run AddressSanitizer. The [compiler cases](../compiler/gownc/tests/block_streams.rs) cover aliases, the error location for a wrong encoding (E102), conflicting endpoint access (E201), missing exclusive borrows (E203), moves (E205) and deferred cleanup (E206). The desktop rejection cases must generate no IR or executable. Run the [Go comparison](standard-library.md#reproduce-the-base32-and-base64-stream-comparison) after changing read sizes or error timing.
 
+## Template tree checks
+
+Compare the [template tree driver](standard-library.md#reproduce-the-template-tree-comparison) against Go at O0 and O2. For the [native cases](../tests/pass/go-template-parse.gown), require `ok`, 238 acquisitions, 238 releases and 28 resizes in both builds. Retain independent copies across delimiter and source changes, preserve the previous root on failure and check the interpreter with escaped strings and base prefixes. The [compiler tests](../compiler/gownc/tests/template_parse.rs) cover aliases, shared parser symbols, profiles and 18 invalid programs. Require all four commands to reject them.
+
 ## Text scanner checks
 
 For [the native cases](../tests/pass/go-text-scanner.gown), require `ok`, 168 acquisitions, 168 releases and three resizes at O0 and O2. Exercise failed reads with a complete prefix, malformed UTF-8, NUL, repeated EOF and live snapshots across a second Init. Run [the Go comparison](standard-library.md#reproduce-the-text-scanner-comparison) at both levels. The [compiler tests](../compiler/gownc/tests/text_scanner.rs) cover profiles, aliases and 20 invalid programs. Require all four actions to reject them before output.
@@ -355,7 +359,7 @@ The [quoting fixture](../tests/pass/go-jsontext-quote.gown) must print `ok` at O
 
 ## Template escaping checks
 
-Run the [two-package fixture](../tests/pass/go-template-escape.gown) at O0 and O2. Require `ok`, 277 acquisitions and releases and 16 resizes. Check [70,032 lines](standard-library.md#reproduce-the-template-escaping-comparison), the original text template suite, short and failed writes and the 19 tesc rejections across all four actions. [Compiler tests](../compiler/gownc/tests/template_escape.rs) check both import orders, profile limits, link symbols, alias diagnostics and private functions.
+Run the [two-package fixture](../tests/pass/go-template-escape.gown) at O0 and O2. Require `ok`, 291 acquisitions and releases and 18 resizes. The parsed `js` pipeline now constructs a temporary tree. Check [70,032 lines](standard-library.md#reproduce-the-template-escaping-comparison), the original text template suite, short and failed writes and the 19 tesc rejections across all four actions. [Compiler tests](../compiler/gownc/tests/template_escape.rs) check both import orders, profile limits, link symbols, alias diagnostics and private functions.
 
 ## Regular expression replacement checks
 
