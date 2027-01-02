@@ -253,6 +253,7 @@ CASES = {
     "tests/pass/go-ctxdeadline.gown": "ok\n",
     "tests/pass/go-ctxcause.gown": "ok\n",
     "tests/pass/go-ctxafter.gown": "ok\n",
+    "tests/pass/go-atomic.gown": "ok\n",
     "tests/pass/go-list-ring.gown": "11\n22\n0\nok\n",
     "tests/pass/go-varint.gown": "ok\n",
     "tests/pass/go-checksums.gown": "ok\n",

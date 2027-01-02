@@ -1,0 +1,9 @@
+package main
+
+import "sync/atomic"
+
+func main() {
+	var m atomic.Int32
+	var n int32
+	atomic.StoreInt32(&n, 1)
+}

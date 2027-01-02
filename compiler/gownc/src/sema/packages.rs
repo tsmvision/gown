@@ -201,13 +201,14 @@ impl Table {
                         "time/format.gown",
                     )
                 }
-                "database/sql" | "context" | "sync" => {
+                "database/sql" | "context" | "sync" | "sync/atomic" => {
                     if self.options.profile != Profile::Std {
                         return Err(at.error("E302", format!("{path} requires the std profile")));
                     }
                     match package {
                         "context" => self.context_signatures(),
                         "sync" => self.sync_signatures(),
+                        "atomic" => self.atomic_signatures(),
                         _ => self.sql_signatures(),
                     }
                     continue;

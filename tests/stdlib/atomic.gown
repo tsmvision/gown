@@ -1,0 +1,117 @@
+// Copyright 2022 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/atomic/type.go and atomic_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync/atomic"
+
+func report(ok bool) {
+	if ok { println(1) } else { println(0) }
+}
+
+func main() {
+	var flag atomic.Bool
+	var count atomic.Int32
+	var signed atomic.Int64
+	var mask atomic.Uint32
+	var wide atomic.Uint64
+	var addr atomic.Uintptr
+	var a int32
+	var b int64
+	var c uint32
+	var d uint64
+	var p uint64
+	for i := 0; i < 512; i++ {
+		next := i%3 == 0
+		report(flag.Swap(next))
+		report(flag.CompareAndSwap(i%2 == 0, true))
+		report(flag.Load())
+		flag.Store(i%5 == 0)
+		s := int32(i*1777-699999)
+		t := int64(i*658239373-457997)
+		u := uint32(i*3010307)
+		v := uint64(i*212847334567)
+		w := uint64(i*7000000001)
+		count.Store(2147483647)
+		println(count.Add(s))
+		println(count.And(s))
+		println(count.Or(7))
+		println(count.Swap(s))
+		report(count.CompareAndSwap(0, 1))
+		report(count.CompareAndSwap(s, 42))
+		println(count.Load())
+		atomic.StoreInt32(&mut a, 2147483647)
+		println(atomic.AddInt32(&mut a, s))
+		println(atomic.AndInt32(&mut a, s))
+		println(atomic.OrInt32(&mut a, 7))
+		println(atomic.SwapInt32(&mut a, s))
+		report(atomic.CompareAndSwapInt32(&mut a, 0, 1))
+		report(atomic.CompareAndSwapInt32(&mut a, s, 42))
+		println(atomic.LoadInt32(&a))
+		signed.Store(9223372036854775807)
+		println(signed.Add(t))
+		println(signed.And(t))
+		println(signed.Or(7))
+		println(signed.Swap(t))
+		report(signed.CompareAndSwap(0, 1))
+		report(signed.CompareAndSwap(t, 42))
+		println(signed.Load())
+		atomic.StoreInt64(&mut b, 9223372036854775807)
+		println(atomic.AddInt64(&mut b, t))
+		println(atomic.AndInt64(&mut b, t))
+		println(atomic.OrInt64(&mut b, 7))
+		println(atomic.SwapInt64(&mut b, t))
+		report(atomic.CompareAndSwapInt64(&mut b, 0, 1))
+		report(atomic.CompareAndSwapInt64(&mut b, t, 42))
+		println(atomic.LoadInt64(&b))
+		mask.Store(4294967295)
+		println(mask.Add(u))
+		println(mask.And(u))
+		println(mask.Or(7))
+		println(mask.Swap(u))
+		report(mask.CompareAndSwap(0, 1))
+		report(mask.CompareAndSwap(u, 42))
+		println(mask.Load())
+		atomic.StoreUint32(&mut c, 4294967295)
+		println(atomic.AddUint32(&mut c, u))
+		println(atomic.AndUint32(&mut c, u))
+		println(atomic.OrUint32(&mut c, 7))
+		println(atomic.SwapUint32(&mut c, u))
+		report(atomic.CompareAndSwapUint32(&mut c, 0, 1))
+		report(atomic.CompareAndSwapUint32(&mut c, u, 42))
+		println(atomic.LoadUint32(&c))
+		wide.Store(18446744073709551615)
+		println(wide.Add(v))
+		println(wide.And(v))
+		println(wide.Or(7))
+		println(wide.Swap(v))
+		report(wide.CompareAndSwap(0, 1))
+		report(wide.CompareAndSwap(v, 42))
+		println(wide.Load())
+		atomic.StoreUint64(&mut d, 18446744073709551615)
+		println(atomic.AddUint64(&mut d, v))
+		println(atomic.AndUint64(&mut d, v))
+		println(atomic.OrUint64(&mut d, 7))
+		println(atomic.SwapUint64(&mut d, v))
+		report(atomic.CompareAndSwapUint64(&mut d, 0, 1))
+		report(atomic.CompareAndSwapUint64(&mut d, v, 42))
+		println(atomic.LoadUint64(&d))
+		addr.Store(18446744073709551615)
+		println(addr.Add(w))
+		println(addr.And(w))
+		println(addr.Or(7))
+		println(addr.Swap(w))
+		report(addr.CompareAndSwap(0, 1))
+		report(addr.CompareAndSwap(w, 42))
+		println(addr.Load())
+		atomic.StoreUintptr(&mut p, 18446744073709551615)
+		println(atomic.AddUintptr(&mut p, w))
+		println(atomic.AndUintptr(&mut p, w))
+		println(atomic.OrUintptr(&mut p, 7))
+		println(atomic.SwapUintptr(&mut p, w))
+		report(atomic.CompareAndSwapUintptr(&mut p, 0, 1))
+		report(atomic.CompareAndSwapUintptr(&mut p, w, 42))
+		println(atomic.LoadUintptr(&p))
+	}
+}

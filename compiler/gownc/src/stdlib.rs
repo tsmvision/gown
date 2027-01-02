@@ -284,6 +284,7 @@ const PACKAGES: &[Entry] = &[
         ),
     ),
     ("sync", None),
+    ("sync/atomic", None),
     ("text/scanner", source!("text/scanner/scanner.gown")),
     ("text/tabwriter", None),
     (

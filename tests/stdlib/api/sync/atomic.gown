@@ -1,0 +1,97 @@
+// Check the package's declared surface separately from behavior in tests/pass.
+package main
+
+import "sync/atomic"
+
+func main() {
+	var flag atomic.Bool
+	flag.Load()
+	flag.Store(true)
+	flag.Swap(false)
+	flag.CompareAndSwap(false, true)
+
+	var c0 atomic.Int32
+	c0.Load()
+	c0.Store(1)
+	c0.Swap(0)
+	c0.CompareAndSwap(0, 1)
+	c0.Add(1)
+	c0.And(3)
+	c0.Or(4)
+	var n0 int32
+	atomic.LoadInt32(&n0)
+	atomic.StoreInt32(&mut n0, 1)
+	atomic.SwapInt32(&mut n0, 0)
+	atomic.CompareAndSwapInt32(&mut n0, 0, 1)
+	atomic.AddInt32(&mut n0, 1)
+	atomic.AndInt32(&mut n0, 3)
+	atomic.OrInt32(&mut n0, 4)
+
+	var c1 atomic.Int64
+	c1.Load()
+	c1.Store(1)
+	c1.Swap(0)
+	c1.CompareAndSwap(0, 1)
+	c1.Add(1)
+	c1.And(3)
+	c1.Or(4)
+	var n1 int64
+	atomic.LoadInt64(&n1)
+	atomic.StoreInt64(&mut n1, 1)
+	atomic.SwapInt64(&mut n1, 0)
+	atomic.CompareAndSwapInt64(&mut n1, 0, 1)
+	atomic.AddInt64(&mut n1, 1)
+	atomic.AndInt64(&mut n1, 3)
+	atomic.OrInt64(&mut n1, 4)
+
+	var c2 atomic.Uint32
+	c2.Load()
+	c2.Store(1)
+	c2.Swap(0)
+	c2.CompareAndSwap(0, 1)
+	c2.Add(1)
+	c2.And(3)
+	c2.Or(4)
+	var n2 uint32
+	atomic.LoadUint32(&n2)
+	atomic.StoreUint32(&mut n2, 1)
+	atomic.SwapUint32(&mut n2, 0)
+	atomic.CompareAndSwapUint32(&mut n2, 0, 1)
+	atomic.AddUint32(&mut n2, 1)
+	atomic.AndUint32(&mut n2, 3)
+	atomic.OrUint32(&mut n2, 4)
+
+	var c3 atomic.Uint64
+	c3.Load()
+	c3.Store(1)
+	c3.Swap(0)
+	c3.CompareAndSwap(0, 1)
+	c3.Add(1)
+	c3.And(3)
+	c3.Or(4)
+	var n3 uint64
+	atomic.LoadUint64(&n3)
+	atomic.StoreUint64(&mut n3, 1)
+	atomic.SwapUint64(&mut n3, 0)
+	atomic.CompareAndSwapUint64(&mut n3, 0, 1)
+	atomic.AddUint64(&mut n3, 1)
+	atomic.AndUint64(&mut n3, 3)
+	atomic.OrUint64(&mut n3, 4)
+
+	var c4 atomic.Uintptr
+	c4.Load()
+	c4.Store(1)
+	c4.Swap(0)
+	c4.CompareAndSwap(0, 1)
+	c4.Add(1)
+	c4.And(3)
+	c4.Or(4)
+	var n4 uint64
+	atomic.LoadUintptr(&n4)
+	atomic.StoreUintptr(&mut n4, 1)
+	atomic.SwapUintptr(&mut n4, 0)
+	atomic.CompareAndSwapUintptr(&mut n4, 0, 1)
+	atomic.AddUintptr(&mut n4, 1)
+	atomic.AndUintptr(&mut n4, 3)
+	atomic.OrUintptr(&mut n4, 4)
+}

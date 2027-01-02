@@ -1,5 +1,6 @@
 //! Gown's source compiler. Every public code generation path checks loans first.
 #![forbid(unsafe_code)]
+mod atomic;
 mod borrowck;
 pub mod embed;
 mod float;
@@ -176,6 +177,7 @@ pub(crate) enum Ty {
     CondLocker,
     SyncMap,
     SyncPool,
+    Atomic(atomic::Atomic),
     // Local callable with an interned, copyable result signature.
     OnceFn(usize),
     ReadLocker,
@@ -553,6 +555,7 @@ impl Ty {
                 | Self::CondLocker
                 | Self::SyncMap
                 | Self::SyncPool
+                | Self::Atomic(_)
                 | Self::OnceFn(_)
                 | Self::ReadLocker
                 | Self::String

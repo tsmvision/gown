@@ -1,0 +1,39 @@
+// Copyright 2022 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license.
+// Adapted from go1.27.5 src/sync/atomic/type.go and atomic_test.go.
+// See compiler/gownc/src/llvm/scheduler/LICENSE and PATENTS.
+package main
+
+import "sync/atomic"
+
+func read(n &atomic.Int32) int32 { return n.Load() }
+func add(n &mut atomic.Int32) int32 { return n.Add(1) }
+
+func main() {
+	var flag atomic.Bool
+	if flag.Load() || flag.Swap(true) || !flag.CompareAndSwap(true, false) { println("bool"); return }
+	flag.Store(true)
+	if flag.CompareAndSwap(false, true) || !flag.Load() { println("bool CAS"); return }
+	var small atomic.Int32
+	if read(&small) != 0 { println("zero"); return }
+	small.Store(2147483647)
+	if add(&mut small) != -2147483648 { println("overflow"); return }
+	if small.Swap(12) != -2147483648 || small.And(6) != 12 || small.Or(3) != 4 { println("prior"); return }
+	if !small.CompareAndSwap(7, -1) || small.Load() != -1 { println("CAS"); return }
+	var big atomic.Int64
+	big.Store(9223372036854775807)
+	if big.Add(1) >= 0 || big.Add(-1) != 9223372036854775807 { println("wide"); return }
+	var mask atomic.Uint32
+	mask.Store(4294967295)
+	if mask.Add(1) != 0 || mask.Or(4294967295) != 0 || mask.And(1) != 4294967295 { println("unsigned"); return }
+	var wide atomic.Uint64
+	wide.Store(18446744073709551615)
+	if wide.Add(1) != 0 { println("uint64"); return }
+	var address atomic.Uintptr
+	if address.Add(4294967296) != 4294967296 { println("uintptr"); return }
+	var n int32
+	atomic.StoreInt32(&mut n, 42)
+	if atomic.AddInt32(&mut n, -1) != 41 || !atomic.CompareAndSwapInt32(&mut n, 41, 9) { println("helper"); return }
+	if atomic.LoadInt32(&n) != 9 || n != 9 { println("borrow"); return }
+	println("ok")
+}

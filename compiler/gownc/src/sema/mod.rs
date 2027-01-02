@@ -346,6 +346,7 @@ impl Table {
             Ty::Cond => Some("sync.Cond"),
             Ty::SyncMap => Some("sync.Map"),
             Ty::SyncPool => Some("sync.Pool"),
+            Ty::Atomic(k) => Some(k.name()),
             Ty::CondLocker => Some("sync.condLocker"),
             Ty::ReadLocker => Some("sync.rlocker"),
             Ty::Row => Some("sql.Row"),
@@ -826,6 +827,7 @@ fn lower_declarations(
                         | Ty::CondLocker
                         | Ty::SyncMap
                         | Ty::SyncPool
+                        | Ty::Atomic(_)
                         | Ty::ReadLocker
                         | Ty::Location
                         | Ty::Instant
@@ -1171,6 +1173,7 @@ impl Builder<'_> {
             Ty::Cond => "sync.Cond".into(),
             Ty::SyncMap => "sync.Map".into(),
             Ty::SyncPool => "sync.Pool".into(),
+            Ty::Atomic(k) => k.name().into(),
             Ty::CondLocker | Ty::ReadLocker => "sync.Locker".into(),
             Ty::Signal => "struct{}".into(),
             Ty::Timer => "time.Timer".into(),
@@ -2910,12 +2913,18 @@ impl Builder<'_> {
                 }
                 if matches!(
                     ty,
-                    Ty::Mutex | Ty::RwMutex | Ty::Once | Ty::Cond | Ty::SyncMap | Ty::SyncPool
+                    Ty::Mutex
+                        | Ty::RwMutex
+                        | Ty::Once
+                        | Ty::Cond
+                        | Ty::SyncMap
+                        | Ty::SyncPool
+                        | Ty::Atomic(_)
                 ) {
                     return Err(at
                         .error(
                             "E205",
-                            format!("a {} cannot be copied or moved", self.type_name(ty)),
+                            format!("{} cannot be copied or moved", self.type_name(ty)),
                         )
                         .help("use the original binding or pass a mutable reference"));
                 }

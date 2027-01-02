@@ -4345,6 +4345,31 @@ This prints `42`. Use a channel or a wait group when you need to wait for the ca
 
 The one-shot callback can take ownership of a buffer at registration. Using `payload` in the caller afterward fails with `E204`, even when the callback is stopped. A borrowed local cannot escape into the callback. Cancel the context or use the stop function to retire a pending registration. Discarding the returned function alone leaves the callback active.
 
+### Sharing atomic counters
+
+Import `sync/atomic` for a shared counter or flag. Declare one zero-initialized variable. Each worker that captures it uses the same state. Pass a shared borrow to read it in a helper and an exclusive borrow to change it. Copying the variable or sending a borrow to a worker is a compile error.
+
+```gown
+package main
+
+import "sync"
+import "sync/atomic"
+
+func main() {
+	var group sync.WaitGroup
+	var total atomic.Int64
+	for i := 0; i < 6; i++ {
+		group.Go(func() { total.Add(7) })
+	}
+	group.Wait()
+	println(total.Load())
+}
+```
+
+The program prints `42`. `atomic.Bool`, `atomic.Int32`, `atomic.Int64`, `atomic.Uint32`, `atomic.Uint64` and `atomic.Uintptr` support `Load`, `Store`, `Swap` and `CompareAndSwap(old, new)`. Swap returns the previous value. CompareAndSwap returns whether the exchange succeeded. Integer types add `Add`, which returns the wrapped sum, and `And` and `Or`, which return the previous value. All operations are sequentially consistent.
+
+The integer functions accept checked borrows. For a local `var n int32`, use `atomic.LoadInt32(&n)` and `atomic.AddInt32(&mut n, 1)`. Capturing an ordinary integer copies it into the worker. Choose a typed atomic variable for a shared counter. The Uintptr operations take `uint64` on the supported desktops. They provide integer arithmetic without converting an address to a pointer.
+
 ### Cancellation and deadlines
 
 In `std`, import `"context"` and `"time"`. A task can wait for its output channel or for cancellation. In the [producer example](../examples/cancel.gown) the output has no receiver. Canceling the parent lets the child report `7`.

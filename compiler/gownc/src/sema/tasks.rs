@@ -760,6 +760,7 @@ impl Builder<'_> {
                     | Ty::CondLocker
                     | Ty::SyncMap
                     | Ty::SyncPool
+                    | Ty::Atomic(_)
             ) {
                 // Retain the heap state while still in the parent. The
                 // child never receives a pointer to the enclosing slot.

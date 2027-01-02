@@ -539,6 +539,12 @@ Only programs with launches need task support. Host builds use the [bounded sche
 
 An unconditional registration keeps evaluated values in the current frame. For a registration in a nested block the [compiler](../compiler/gownc/src/sema/defer/queue.rs) builds a checked function taking only the saved values. The [runtime stack](../compiler/gownc/src/llvm/defer.ll) stores a link, the entry point, the number of earlier unconditional registrations and the argument values in a single allocation. Each return drains newer nested calls before each unconditional call, then drains the remainder. It releases each packet and any unused result once. A function without nested registrations needs no such stack.
 
+## Atomic counters
+
+[Typed atomics](../compiler/gownc/src/llvm/atomic.rs) use the [reference-counted synchronization state](../compiler/gownc/src/llvm/sync.ll). A read of an untouched local returns zero. The first update or worker capture allocates a zeroed state. Capture retains it before starting the worker. Each task owns its local handle and releases it on exit. Only the aligned payload at word two is shared for scalar updates. The lifetime fields use separate words.
+
+Loads, stores, compare-and-exchange and read-modify-write instructions use sequential consistency. Bool uses Gown's i64 representation. Arithmetic wraps at the declared width. Add returns the new sum and the bit operations return the old word. The standalone integer functions operate directly on a borrowed scalar. They cannot make a borrowed stack address outlive its owner.
+
 ## Context callbacks
 
 [AfterFunc](../compiler/gownc/src/llvm/afterfunc.ll) retains the supplied context and a typed packet. A registration on an inert root or across a cancellation barrier needs no waiter. A cancelable registration schedules one waiter through the selected scheduler. A pool waiter yields while a native waiter sleeps between checks. Pending registrations live until a stop, cancellation or expiry. Keep a stop function or cancel the context when finished.

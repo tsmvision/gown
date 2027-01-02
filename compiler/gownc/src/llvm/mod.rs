@@ -1,5 +1,6 @@
 //! LLVM IR using opaque pointers and the C ABI for console output.
 mod afterfunc;
+mod atomic;
 mod bool_abi;
 mod channels;
 mod debug;
@@ -87,6 +88,7 @@ fn ty(t: Ty) -> String {
         | Ty::CondLocker
         | Ty::SyncMap
         | Ty::SyncPool
+        | Ty::Atomic(_)
         | Ty::OnceFn(_)
         | Ty::ReadLocker
         | Ty::Request
@@ -328,7 +330,10 @@ fn drop_value(kind: Ty, value: &str, id: usize) -> String {
     if let Ty::Owners(k, _) = kind {
         return format!("call void @owners.drop.{}(%buf {value})", owners::symbol(k));
     }
-    if matches!(kind, Ty::Mutex | Ty::RwMutex | Ty::ReadLocker | Ty::Once) {
+    if matches!(
+        kind,
+        Ty::Mutex | Ty::RwMutex | Ty::ReadLocker | Ty::Once | Ty::Atomic(_)
+    ) {
         return format!("call void @sync.release(ptr {value})");
     }
     if matches!(kind, Ty::OnceFn(_)) {
@@ -1080,7 +1085,24 @@ done:
         || calls("sync.newLinkedCond");
     let locks = conditions || uses(Ty::Mutex) || uses(Ty::RwMutex) || uses(Ty::ReadLocker);
     let wrappers = calls("sync.onceNew");
-    if uses(Ty::WaitGroup) || sync_maps || uses(Ty::SyncPool) || locks || uses(Ty::Once) || wrappers
+    let atomics = crate::atomic::Atomic::ALL
+        .into_iter()
+        .any(|v| uses(Ty::Atomic(v)));
+    if atomics
+        || fs
+            .iter()
+            .flat_map(|f| &f.code)
+            .any(|i| matches!(&i.op,Action::Call(_,n,_) if n.starts_with("atomic.")))
+    {
+        atomic::library(&mut header, calls);
+    }
+    if atomics
+        || uses(Ty::WaitGroup)
+        || sync_maps
+        || uses(Ty::SyncPool)
+        || locks
+        || uses(Ty::Once)
+        || wrappers
     {
         if !channels {
             writeln!(header, "declare i32 @{yield_fn}()").unwrap();

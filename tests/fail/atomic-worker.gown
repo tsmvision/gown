@@ -1,0 +1,11 @@
+package main
+
+import "sync/atomic"
+
+func main() {
+	var m atomic.Int32
+	var n int32
+	p := &mut n
+	go func() { atomic.AddInt32(p, 1) }()
+	println(n)
+}

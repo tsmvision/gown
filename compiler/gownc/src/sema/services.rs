@@ -77,6 +77,35 @@ impl Table {
             &[Ty::String],
         );
     }
+    pub(super) fn atomic_signatures(&mut self) {
+        for kind in crate::atomic::Atomic::ALL {
+            let receiver = Ty::Atomic(kind);
+            self.types.insert(kind.name().into(), receiver);
+            let scalar = kind.scalar();
+            kind.operations(|name, op, method| {
+                let place = if method { receiver } else { scalar };
+                let mode = if op == "Load" {
+                    Mode::Shared
+                } else {
+                    Mode::Unique
+                };
+                let mut args = vec![(mode, place)];
+                if op != "Load" {
+                    args.push((Mode::Value, scalar));
+                }
+                if op == "CompareAndSwap" {
+                    args.push((Mode::Value, scalar));
+                }
+                let output = [if op == "CompareAndSwap" {
+                    Ty::Bool
+                } else {
+                    scalar
+                }];
+                self.register(&name, &args, if op == "Store" { &[] } else { &output });
+            });
+        }
+    }
+
     pub(super) fn sync_signatures(&mut self) {
         self.types.insert("sync.Locker".into(), interfaces::LOCKER);
         self.types.insert("sync.Pool".into(), Ty::SyncPool);
